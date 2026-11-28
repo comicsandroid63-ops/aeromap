@@ -63379,11 +63379,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         url = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
         attr = 'OpenTopoMap';
       } else if (type === 'carto_light') {
-        url = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-        attr = 'CartoDB Positron';
+        url = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+        attr = 'Esri Light Gray';
       } else {
-        url = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-        attr = 'CartoDB Dark Matter';
+        url = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+        attr = 'Esri Dark Gray';
       }
 
       state.baseLayer = L.tileLayer(url, { maxZoom: 19, attribution: attr }).addTo(state.map);
@@ -63469,7 +63469,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
   </div>
   <script>
     const map = L.map('map', { preferCanvas:true }).setView([${center[0]}, ${center[1]}], ${zoom});
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom:19 }).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom:19 }).addTo(map);
     const layersData = ${layersJson};
     layersData.forEach(l => {
       if (l.geoJson && l.visible !== false) {
@@ -64392,27 +64392,36 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         box.style.cssText = `position:absolute; left:${w.x}%; top:${w.y}%; width:${w.w}%; height:${w.h}%; z-index:${w.z || 1}; background:${w.bg || '#fff'}; color:${w.color || '#18181b'}; border-radius:${w.radius || 0}px; opacity:${w.opacity != null ? w.opacity : 1}; outline:${isSel ? '2px solid #4f46e5' : '1px dashed rgba(99,102,241,0.35)'}; box-sizing:border-box; overflow:hidden;`;
 
         const inner = document.createElement('div');
-        inner.className = 'w-full h-full ' + (w.type === 'map' ? 'pointer-events-none' : '');
+        inner.className = 'w-full h-full pointer-events-none';
         inner.innerHTML = _renderGvWidgetInnerHtml(w, _gvBuilderDoc, false);
         box.appendChild(inner);
 
         // Drag handle pill on top-left
         const handle = document.createElement('div');
-        handle.className = 'absolute top-1 left-1 z-30 px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold flex items-center gap-1 cursor-move shadow opacity-85 hover:opacity-100';
+        handle.className = 'absolute top-1 left-1 z-40 px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold flex items-center gap-1 cursor-move shadow';
         handle.innerHTML = `<span class="material-symbols-outlined text-[12px]">drag_indicator</span>${escHtml(_GV_WIDGET_META[w.type]?.label || w.type)}`;
-        handle.onmousedown = (ev) => startGvWidgetDrag(ev, w.id);
         box.appendChild(handle);
+
+        // Direct Delete button on top-right
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = 'Eliminar bloque';
+        delBtn.className = 'absolute top-1 right-1 z-40 w-5 h-5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold flex items-center justify-center shadow cursor-pointer';
+        delBtn.innerHTML = '<span class="material-symbols-outlined text-[13px]">close</span>';
+        delBtn.onmousedown = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+        delBtn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); deleteGvWidgetById(w.id); };
+        box.appendChild(delBtn);
 
         // Resize corner handle on bottom-right
         const resizer = document.createElement('div');
-        resizer.className = 'absolute bottom-0 right-0 z-30 w-3.5 h-3.5 bg-indigo-600 rounded-tl cursor-nwse-resize';
+        resizer.className = 'absolute bottom-0 right-0 z-40 w-4 h-4 bg-indigo-600 rounded-tl cursor-nwse-resize';
         resizer.onmousedown = (ev) => startGvWidgetResize(ev, w.id);
         box.appendChild(resizer);
 
+        box.style.cursor = 'move';
         box.onmousedown = (ev) => {
-          if (ev.target === handle || ev.target === resizer) return;
-          ev.stopPropagation();
-          selectGvCanvasWidget(w.id);
+          if (ev.target === resizer || delBtn.contains(ev.target)) return;
+          startGvWidgetDrag(ev, w.id);
         };
 
         stage.appendChild(box);
@@ -64516,12 +64525,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       renderGvCanvasStage();
     }
 
-    function deleteSelectedGvWidget() {
-      if (!_gvBuilderDoc || !_gvSelectedWidgetId) return;
-      _gvBuilderDoc.config.canvasWidgets = (_gvBuilderDoc.config.canvasWidgets || []).filter(w => w.id !== _gvSelectedWidgetId);
-      _gvSelectedWidgetId = null;
+    function deleteGvWidgetById(id) {
+      if (!_gvBuilderDoc || !id) return;
+      _gvBuilderDoc.config.canvasWidgets = (_gvBuilderDoc.config.canvasWidgets || []).filter(w => w.id !== id);
+      if (_gvSelectedWidgetId === id) _gvSelectedWidgetId = null;
       renderGvCanvasStage();
       renderGvWidgetInspector();
+    }
+
+    function deleteSelectedGvWidget() {
+      if (_gvSelectedWidgetId) deleteGvWidgetById(_gvSelectedWidgetId);
     }
 
     function renderGvWidgetInspector() {
@@ -64743,11 +64756,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (mapInst._gvBaseLayer) {
         try { mapInst.removeLayer(mapInst._gvBaseLayer); } catch (_) {}
       }
-      let url = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-      if (type === 'carto_dark') url = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+      let url = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+      if (type === 'carto_dark') url = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
       else if (type === 'esri_sat') url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-      else if (type === 'osm') url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-      else if (type === 'topo') url = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+      else if (type === 'osm') url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      else if (type === 'topo') url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
       const tl = L.tileLayer(url, { maxZoom: 19 }).addTo(mapInst);
       tl.bringToBack();
       mapInst._gvBaseLayer = tl;
@@ -65005,6 +65018,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.selectGvCanvasWidget = selectGvCanvasWidget;
     window.updateSelectedGvWidget = updateSelectedGvWidget;
     window.deleteSelectedGvWidget = deleteSelectedGvWidget;
+    window.deleteGvWidgetById = deleteGvWidgetById;
     window.uploadGvWidgetImage = uploadGvWidgetImage;
     window.openGvBuilderLayersModal = openGvBuilderLayersModal;
     window.loadDemoCesarCropsLayer = loadDemoCesarCropsLayer;
