@@ -606,6 +606,11 @@
     body.geovisor-mode #layoutToolsPanel {
       display: none !important;
     }
+    body {
+      --geo-dock-w: 0px;
+      --geo-left-w: 0px;
+      --geo-right-w: 0px;
+    }
     body:not(.geovisor-mode) #geovisorTopBar,
     body:not(.geovisor-mode) #geovisorLayersDrawer,
     body:not(.geovisor-mode) #geovisorTableDrawer,
@@ -613,31 +618,60 @@
     body:not(.geovisor-mode) #geovisorInfoCard,
     body:not(.geovisor-mode) #geovisorMeasureHUD,
     body:not(.geovisor-mode) #geovisorPrivateScreen,
+    body:not(.geovisor-mode) #geoSlotLeft,
+    body:not(.geovisor-mode) #geoSlotRight,
     body:not(.geovisor-studio-mode) #geovisorStudioSidebar {
       display: none !important;
     }
     body.geovisor-studio-mode #geovisorStudioSidebar {
       display: flex !important;
-      z-index: 10010 !important;
+      z-index: 10015 !important;
+    }
+    @media (min-width: 768px) {
+      body.geovisor-studio-mode {
+        --geo-dock-w: 340px;
+      }
     }
     @media (min-width: 640px) {
-      body.geovisor-studio-mode #geovisorTopBar {
-        left: 370px !important;
+      body.geo-has-left {
+        --geo-left-w: 310px;
       }
-      body.geovisor-studio-mode #map {
-        left: 370px !important;
-        width: calc(100% - 370px) !important;
-      }
-      body.geovisor-studio-mode #geovisorInfoCard {
-        left: 390px !important;
-      }
-      body.geovisor-studio-mode #geovisorTableDrawer {
-        left: 386px !important;
+      body.geo-has-right {
+        --geo-right-w: 310px;
       }
     }
     body.geovisor-mode #geovisorTopBar {
       display: flex !important;
-      z-index: 10001 !important;
+      left: var(--geo-dock-w) !important;
+      right: 0 !important;
+      height: 54px !important;
+      z-index: 10005 !important;
+    }
+    body.geovisor-mode #geoSlotLeft {
+      position: fixed !important;
+      top: 54px !important;
+      bottom: 0 !important;
+      left: var(--geo-dock-w) !important;
+      width: var(--geo-left-w) !important;
+      z-index: 10003 !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    body.geovisor-mode:not(.geo-has-left) #geoSlotLeft {
+      display: none !important;
+    }
+    body.geovisor-mode #geoSlotRight {
+      position: fixed !important;
+      top: 54px !important;
+      bottom: 0 !important;
+      right: 0 !important;
+      width: var(--geo-right-w) !important;
+      z-index: 10003 !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    body.geovisor-mode:not(.geo-has-right) #geoSlotRight {
+      display: none !important;
     }
     body.geovisor-mode #geovisorLayersDrawer,
     body.geovisor-mode #geovisorInfoCard,
@@ -645,15 +679,21 @@
     body.geovisor-mode #geovisorTableDrawer,
     body.geovisor-mode #geovisorCoordsHud,
     body.geovisor-mode #geovisorSearchResults {
-      z-index: 10002 !important;
+      z-index: 10006 !important;
     }
     body.geovisor-mode #geovisorPrivateScreen {
       z-index: 10020 !important;
     }
     body.geovisor-theme-light #geovisorTopBar {
-      background: rgba(255, 255, 255, 0.94) !important;
+      background: rgba(255, 255, 255, 0.98) !important;
       color: #18181b !important;
-      border-bottom-color: rgba(24, 24, 27, 0.1) !important;
+      border-bottom-color: rgba(24, 24, 27, 0.12) !important;
+    }
+    body.geovisor-theme-light #geoSlotLeft,
+    body.geovisor-theme-light #geoSlotRight {
+      background: #ffffff !important;
+      color: #18181b !important;
+      border-color: rgba(24, 24, 27, 0.12) !important;
     }
     body.geovisor-theme-light #geovisorTopBar h1,
     body.geovisor-theme-light #geovisorTopBar .geo-brand-text {
@@ -697,10 +737,13 @@
     }
     body.geovisor-mode #map {
       position: absolute !important;
-      inset: 0 !important;
-      width: 100% !important;
-      height: 100% !important;
+      top: 54px !important;
+      bottom: 0 !important;
+      left: calc(var(--geo-dock-w) + var(--geo-left-w)) !important;
+      width: calc(100% - var(--geo-dock-w) - var(--geo-left-w) - var(--geo-right-w)) !important;
+      height: calc(100% - 54px) !important;
       z-index: 1 !important;
+      transition: left 0.2s ease, width 0.2s ease;
     }
     .geovisor-card {
       transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -3535,6 +3578,10 @@
     </div>
   </div>
 
+  <!-- Geovisor Flexible Left & Right Panel Slots (Populated dynamically from user layout!) -->
+  <div id="geoSlotLeft" class="hidden bg-zinc-900/95 backdrop-blur-md border-r border-white/10 text-white overflow-y-auto custom-scrollbar p-3 space-y-3 shadow-xl"></div>
+  <div id="geoSlotRight" class="hidden bg-zinc-900/95 backdrop-blur-md border-l border-white/10 text-white overflow-y-auto custom-scrollbar p-3 space-y-3 shadow-xl"></div>
+
   <!-- Geovisor Floating Layers / Leyenda Drawer -->
   <div id="geovisorLayersDrawer" class="hidden fixed top-14 right-4 z-[1400] w-72 sm:w-80 max-h-[calc(100vh-72px)] bg-zinc-900/95 backdrop-blur-md border border-white/10 rounded-2xl shadow-2xl text-white flex flex-col overflow-hidden animate-fade-in">
     <div class="flex items-center justify-between p-3.5 border-b border-white/10 shrink-0">
@@ -3604,20 +3651,20 @@
     </div>
   </div>
 
-  <!-- ═══ GEOVISOR STUDIO WORKSPACE SIDEBAR (Split-Screen Editor) ═══ -->
-  <aside id="geovisorStudioSidebar" class="hidden fixed top-0 left-0 bottom-0 w-full sm:w-[370px] bg-white border-r border-zinc-200 shadow-2xl flex-col text-zinc-900 select-none">
+  <!-- ═══ GEOVISOR VISUAL LAYOUT DESIGNER SIDEBAR ═══ -->
+  <aside id="geovisorStudioSidebar" class="hidden fixed top-0 left-0 bottom-0 w-full md:w-[340px] bg-white border-r border-zinc-200 shadow-2xl flex-col text-zinc-900 select-none">
     <!-- Studio Header -->
-    <div class="px-4 py-3 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2 shrink-0">
+    <div class="px-3.5 py-2.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-          <span class="material-symbols-outlined text-[18px]">dashboard_customize</span>
+          <span class="material-symbols-outlined text-[18px]">view_quilt</span>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <h3 class="text-xs font-extrabold text-zinc-900 truncate">Estudio Geovisor</h3>
+            <h3 class="text-xs font-extrabold text-zinc-900 truncate">Diseñador de Geovisor</h3>
             <span id="studioVisibilityBadge" class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">PRIVADO</span>
           </div>
-          <p class="text-[10px] text-zinc-500 truncate">Edita en vivo antes de publicar</p>
+          <p class="text-[10px] text-zinc-500 truncate">Elige dónde va cada bloque y cómo se ve</p>
         </div>
       </div>
       <button onclick="closeGeovisorStudioWorkspace()" class="p-1.5 rounded-lg hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900 cursor-pointer" title="Volver al Panel">
@@ -3626,16 +3673,64 @@
     </div>
 
     <!-- Studio Tabs -->
-    <div class="grid grid-cols-3 gap-1 p-2 border-b border-zinc-200 bg-white shrink-0">
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('brand')" id="studioTabBtnBrand" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors">Marca</button>
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('layers')" id="studioTabBtnLayers" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Capas / BD (<span id="studioLayersCount">0</span>)</button>
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('tools')" id="studioTabBtnTools" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Permisos</button>
+    <div class="grid grid-cols-4 gap-1 p-1.5 border-b border-zinc-200 bg-white shrink-0">
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('layout')" id="studioTabBtnLayout" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors">Diseño</button>
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('layers')" id="studioTabBtnLayers" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Capas (<span id="studioLayersCount">0</span>)</button>
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('brand')" id="studioTabBtnBrand" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Marca</button>
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('tools')" id="studioTabBtnTools" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Permisos</button>
     </div>
 
     <!-- Studio Body -->
-    <div class="flex-1 overflow-y-auto custom-scrollbar p-3.5 space-y-3.5 text-xs">
+    <div class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3 text-xs">
+      <!-- TAB LAYOUT (UBICACIÓN DE MÓDULOS Y PLANTILLAS) -->
+      <div id="studioTabLayout" class="space-y-3">
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1.5">Plantillas de Diseño Rápido</label>
+          <div class="grid grid-cols-1 gap-1.5">
+            <button type="button" onclick="applyGeovisorLayoutPreset('geoportal')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-2.5 cursor-pointer transition-colors">
+              <span class="material-symbols-outlined text-rose-700 text-[20px]">vertical_split</span>
+              <div>
+                <div class="text-[11px] font-bold text-zinc-900">Geoportal Institucional (Estilo DANE)</div>
+                <div class="text-[10px] text-zinc-500">Tema claro · Temas a la izquierda · Leyenda e Info a la derecha</div>
+              </div>
+            </button>
+            <button type="button" onclick="applyGeovisorLayoutPreset('dark_gis')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-2.5 cursor-pointer transition-colors">
+              <span class="material-symbols-outlined text-indigo-600 text-[20px]">dark_mode</span>
+              <div>
+                <div class="text-[11px] font-bold text-zinc-900">WebGIS Oscuro Clásico</div>
+                <div class="text-[10px] text-zinc-500">Tema oscuro · Capas a la derecha · Mapa amplio</div>
+              </div>
+            </button>
+            <button type="button" onclick="applyGeovisorLayoutPreset('minimal')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-2.5 cursor-pointer transition-colors">
+              <span class="material-symbols-outlined text-emerald-600 text-[20px]">fullscreen</span>
+              <div>
+                <div class="text-[11px] font-bold text-zinc-900">Mapa Limpio + Leyenda Flotante</div>
+                <div class="text-[10px] text-zinc-500">Sin paneles fijos · Máximo espacio para el mapa</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1.5">Ubicación y Orden de Bloques</label>
+          <div id="studioWidgetsConfigList" class="space-y-2">
+            <!-- Rendered by _renderStudioWidgetsList() -->
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Posición del Buscador en Barra Superior</label>
+          <select id="studioSearchPos" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
+            <option value="center">Centro</option>
+            <option value="right">Derecha</option>
+            <option value="left">Izquierda</option>
+            <option value="hidden">Oculto</option>
+          </select>
+        </div>
+      </div>
+
       <!-- TAB BRAND -->
-      <div id="studioTabBrand" class="space-y-3">
+      <div id="studioTabBrand" class="hidden space-y-3">
         <div class="p-2.5 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2">
           <div>
             <div class="text-[11px] font-bold text-zinc-900">Visibilidad Pública</div>
@@ -62888,6 +62983,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       renderGeovisorLayersList();
       _populateGeovisorTableSelect();
+      renderGeovisorSlotPanels(geo);
     }
 
     function restoreGeovisorLayers(layersList) {
@@ -63218,8 +63314,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           </div>`;
       }).join('');
 
-      body.innerHTML = geomInfo + (rows || '<div class="text-zinc-500 italic py-2">Sin atributos visibles</div>');
-      card.classList.remove('hidden');
+      const htmlInfo = geomInfo + (rows || '<div class="text-zinc-500 italic py-2">Sin atributos visibles</div>');
+      const slotInfoBody = document.getElementById('geoSlotInfoBody');
+      const slotInfoTitle = document.getElementById('geoSlotInfoTitle');
+      if (slotInfoBody) {
+        if (slotInfoTitle) slotInfoTitle.textContent = layerInfo?.name || 'Elemento Espacial';
+        slotInfoBody.innerHTML = htmlInfo;
+      } else {
+        body.innerHTML = htmlInfo;
+        card.classList.remove('hidden');
+      }
     }
 
     function closeGeovisorInfoCard() {
@@ -63334,7 +63438,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function exitGeovisorMode() {
       if (window.__geovisorStrictVisitor) return;
       window.__isGeovisorMode = false;
-      document.body.classList.remove('geovisor-mode', 'geovisor-theme-light');
+      document.body.classList.remove('geovisor-mode', 'geovisor-theme-light', 'geovisor-studio-mode', 'geo-has-left', 'geo-has-right');
       const topBar = document.getElementById('geovisorTopBar');
       if (topBar) {
         topBar.classList.add('hidden');
@@ -63450,173 +63554,331 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     // ═══════════════════════════════════════════════════════════
-    // Geovisor Full Workspace Editor (Opens real #workspace canvas)
+    // Geovisor Visual Layout Designer (Flexible Widget Placement)
     // ═══════════════════════════════════════════════════════════
 
     let _studioWorkingGeovisor = null;
     let _editingWorkspaceGeovisor = null;
 
-    async function openGeovisorStudioWorkspace(id, directGeo) {
+    function _getDefaultGeovisorLayout() {
+      return {
+        searchPos: 'center',
+        widgets: [
+          { id: 'catalog', title: 'Temas y Capas', zone: 'left', order: 0 },
+          { id: 'legend', title: 'Leyenda y Opacidad', zone: 'right', order: 0 },
+          { id: 'info', title: 'Información / Indicador', zone: 'right', order: 1 }
+        ]
+      };
+    }
+
+    function _ensureGeovisorLayout(geo) {
+      if (!geo.config) geo.config = {};
+      if (!geo.config.layout || !Array.isArray(geo.config.layout.widgets)) {
+        geo.config.layout = _getDefaultGeovisorLayout();
+        if (geo.config.drawerSide === 'right_closed') {
+          // Preserve minimal floating behavior only if explicitly created without layout
+          geo.config.layout.widgets[0].zone = 'floating';
+          geo.config.layout.widgets[1].zone = 'floating';
+          geo.config.layout.widgets[2].zone = 'floating';
+        }
+      }
+      return geo.config.layout;
+    }
+
+    function _buildGeovisorWidgetHtml(widgetId, geo) {
+      const cfg = geo.config || {};
+      const accent = cfg.accentColor || '#4f46e5';
+      const isLight = cfg.themeMode === 'light';
+      const cardCls = isLight ? 'bg-zinc-50 border border-zinc-200 text-zinc-900' : 'bg-white/5 border border-white/10 text-white';
+      const mutedCls = isLight ? 'text-zinc-500' : 'text-zinc-400';
+      const layers = geo.layers || [];
+
+      if (widgetId === 'catalog') {
+        const grouped = new Map();
+        layers.forEach((l, i) => {
+          const cat = (l.category || 'Capas del Geovisor').trim();
+          if (!grouped.has(cat)) grouped.set(cat, []);
+          grouped.get(cat).push({ l, i });
+        });
+
+        const groupsHtml = layers.length === 0
+          ? `<div class="text-center py-4 ${mutedCls} text-[11px]">No hay capas cargadas aún.</div>`
+          : Array.from(grouped.entries()).map(([cat, items]) => `
+            <div class="rounded-xl ${cardCls} overflow-hidden">
+              <div class="px-3 py-2 font-bold text-[11px] flex items-center justify-between border-b ${isLight ? 'border-zinc-200 bg-zinc-100/70' : 'border-white/10 bg-white/5'}">
+                <span class="flex items-center gap-1.5 truncate">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background:${escHtml(accent)};"></span>
+                  ${escHtml(cat)}
+                </span>
+                <span class="text-[10px] ${mutedCls}">${items.length}</span>
+              </div>
+              <div class="p-2 space-y-1.5">
+                ${items.map(({ l, i }) => `
+                  <div class="geo-catalog-item flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg ${isLight ? 'hover:bg-zinc-100' : 'hover:bg-white/10'}" data-name="${escHtml((l.name || '').toLowerCase())}">
+                    <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                      <input type="checkbox" ${l.visible !== false ? 'checked' : ''} onchange="toggleGeovisorLayerVisible(${i}, this.checked)" class="accent-indigo-600 rounded">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escHtml(l.color || '#38bdf8')};"></span>
+                      <span class="text-[11px] font-semibold truncate">${escHtml(l.name)}</span>
+                    </label>
+                    <button onclick="zoomToGeovisorLayer(${i})" class="${mutedCls} hover:text-indigo-500 cursor-pointer" title="Enfocar">
+                      <span class="material-symbols-outlined text-[15px]">zoom_in</span>
+                    </button>
+                  </div>`).join('')}
+              </div>
+            </div>`).join('');
+
+        return `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px]" style="color:${escHtml(accent)};">category</span>
+                Temas y Capas
+              </span>
+            </div>
+            <input type="text" oninput="filterGeovisorCatalog(this.value)" placeholder="Filtrar temática o capa..." class="w-full px-2.5 py-1.5 rounded-lg text-[11px] outline-none border ${isLight ? 'bg-white border-zinc-200 text-zinc-800' : 'bg-black/30 border-white/15 text-white'}">
+            <div class="space-y-2">${groupsHtml}</div>
+          </div>`;
+      }
+
+      if (widgetId === 'legend') {
+        const legendHtml = layers.length === 0
+          ? `<div class="text-[11px] ${mutedCls}">Sin capas para mostrar simbología.</div>`
+          : layers.map((l, i) => `
+            <div class="p-2.5 rounded-xl ${cardCls} space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-sm shrink-0" style="background:${escHtml(l.color || '#38bdf8')};"></span>
+                  <span class="text-[11px] font-bold truncate">${escHtml(l.name)}</span>
+                </div>
+                <span class="text-[10px] font-mono ${mutedCls}">${Math.round((l.opacity != null ? l.opacity : 1) * 100)}%</span>
+              </div>
+              <input type="range" min="0" max="1" step="0.05" value="${l.opacity != null ? l.opacity : 1}" oninput="setGeovisorLayerOpacity(${i}, this.value); this.previousElementSibling.lastElementChild.textContent=Math.round(this.value*100)+'%'" class="w-full h-1 accent-indigo-600 cursor-pointer">
+            </div>`).join('');
+
+        return `
+          <div class="space-y-2 pt-1 border-t ${isLight ? 'border-zinc-200' : 'border-white/10'}">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px]" style="color:${escHtml(accent)};">layers</span>
+              Leyenda y Opacidad
+            </div>
+            <div class="space-y-2">${legendHtml}</div>
+          </div>`;
+      }
+
+      if (widgetId === 'info') {
+        return `
+          <div class="space-y-2 pt-1 border-t ${isLight ? 'border-zinc-200' : 'border-white/10'}">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px]" style="color:${escHtml(accent)};">analytics</span>
+              <span id="geoSlotInfoTitle">Información / Indicador</span>
+            </div>
+            <div id="geoSlotInfoBody" class="p-2.5 rounded-xl ${cardCls} text-[11px] leading-relaxed">
+              <div class="font-bold mb-1">${escHtml(geo.title || 'Geovisor')}</div>
+              <p class="${mutedCls}">${escHtml(geo.description || 'Haz clic sobre cualquier elemento del mapa para consultar sus atributos y metadatos.')}</p>
+            </div>
+          </div>`;
+      }
+
+      return '';
+    }
+
+    function filterGeovisorCatalog(q) {
+      const term = (q || '').trim().toLowerCase();
+      document.querySelectorAll('.geo-catalog-item').forEach(el => {
+        const name = el.getAttribute('data-name') || '';
+        el.classList.toggle('hidden', Boolean(term && !name.includes(term)));
+      });
+    }
+
+    function renderGeovisorSlotPanels(geo) {
+      const layout = _ensureGeovisorLayout(geo);
+      const widgets = [...layout.widgets].sort((a, b) => (a.order || 0) - (b.order || 0));
+      const leftWidgets = widgets.filter(w => w.zone === 'left');
+      const rightWidgets = widgets.filter(w => w.zone === 'right');
+
+      const slotL = document.getElementById('geoSlotLeft');
+      const slotR = document.getElementById('geoSlotRight');
+      if (slotL) slotL.innerHTML = leftWidgets.map(w => _buildGeovisorWidgetHtml(w.id, geo)).join('');
+      if (slotR) slotR.innerHTML = rightWidgets.map(w => _buildGeovisorWidgetHtml(w.id, geo)).join('');
+
+      document.body.classList.toggle('geo-has-left', leftWidgets.length > 0);
+      document.body.classList.toggle('geo-has-right', rightWidgets.length > 0);
+
+      // Search position in TopBar
+      const searchWrap = document.getElementById('geovisorSearchWrap');
+      if (searchWrap) {
+        searchWrap.classList.remove('mr-auto', 'ml-auto', 'mx-2');
+        if (layout.searchPos === 'hidden' || geo.config?.allowSearch === false) {
+          searchWrap.classList.add('hidden');
+        } else {
+          searchWrap.classList.remove('hidden');
+          if (layout.searchPos === 'left') searchWrap.classList.add('mr-auto', 'mx-2');
+          else if (layout.searchPos === 'right') searchWrap.classList.add('ml-auto', 'mx-2');
+          else searchWrap.classList.add('mx-2');
+        }
+      }
+
+      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 150);
+    }
+
+    function openGeovisorStudioWorkspace(id, directGeo) {
       let geo = directGeo || getSavedGeovisores().find(g => g.id === id);
       if (!geo) {
         toast('Geovisor no encontrado', 'warning');
         return;
       }
+      _studioWorkingGeovisor = JSON.parse(JSON.stringify(geo));
+      _ensureGeovisorLayout(_studioWorkingGeovisor);
+      _editingGeovisorId = _studioWorkingGeovisor.id;
+      _geovisorBuilderLayers = _studioWorkingGeovisor.layers || [];
+      _geovisorBuilderLogo = _studioWorkingGeovisor.config?.logoUrl || '';
 
-      _editingWorkspaceGeovisor = JSON.parse(JSON.stringify(geo));
-      _editingGeovisorId = _editingWorkspaceGeovisor.id;
-      _geovisorBuilderLogo = _editingWorkspaceGeovisor.config?.logoUrl || '';
+      const cfg = _studioWorkingGeovisor.config || {};
+      const setVal = (eid, val) => { const el = document.getElementById(eid); if (el) el.value = val; };
+      const setChk = (eid, val) => { const el = document.getElementById(eid); if (el) el.checked = Boolean(val); };
 
-      // Exit viewer-only mode & open the FULL Map Creation Workspace (#workspace)
-      window.__isGeovisorMode = false;
-      window.__geovisorStrictVisitor = false;
-      document.body.classList.remove('geovisor-mode', 'geovisor-theme-light', 'geovisor-studio-mode');
-      const topBar = document.getElementById('geovisorTopBar');
-      if (topBar) { topBar.classList.add('hidden'); topBar.style.display = 'none'; }
-      document.getElementById('geovisorStudioSidebar')?.classList.add('hidden');
-      document.getElementById('geovisorLayersDrawer')?.classList.add('hidden');
-      document.getElementById('geovisorTableDrawer')?.classList.add('hidden');
-      document.getElementById('geovisorCoordsHud')?.classList.add('hidden');
-      document.getElementById('geovisorInfoCard')?.classList.add('hidden');
-      document.getElementById('geovisorMeasureHUD')?.classList.add('hidden');
-      document.getElementById('geovisorPrivateScreen')?.classList.add('hidden');
+      setVal('studioSearchPos', cfg.layout?.searchPos || 'center');
+      setChk('studioIsPublicToggle', _studioWorkingGeovisor.isPublic);
+      setVal('studioTitleInput', _studioWorkingGeovisor.title || '');
+      setVal('studioOrgInput', cfg.orgName || '');
+      setVal('studioDescInput', _studioWorkingGeovisor.description || '');
+      setVal('studioThemeMode', cfg.themeMode || 'dark');
+      setVal('studioAccentColor', cfg.accentColor || '#4f46e5');
+      setVal('studioDefaultBasemap', _studioWorkingGeovisor.basemap || 'carto_dark');
+      setVal('studioDrawerSide', cfg.drawerSide || 'right_closed');
 
-      document.getElementById('landingPage')?.classList.add('hidden');
-      document.getElementById('loginDashboard')?.classList.add('hidden');
-      document.getElementById('projectDashboard')?.classList.add('hidden');
-      document.getElementById('workspace')?.classList.remove('hidden');
+      setChk('studioOptLayers', cfg.allowLayers !== false);
+      setChk('studioOptInspect', cfg.allowInspect !== false);
+      setChk('studioOptSearch', cfg.allowSearch !== false);
+      setChk('studioOptTable', cfg.allowTable !== false);
+      setChk('studioOptMeasure', cfg.allowMeasure !== false);
+      setChk('studioOptBasemap', cfg.allowBasemap !== false);
+      setChk('studioOptCoords', cfg.allowCoords !== false);
+      setChk('studioOptExport', cfg.allowExport === true);
 
-      // Show editing bar inside full #workspace
-      _updateWorkspaceGeovisorBar();
+      document.body.classList.add('geovisor-studio-mode');
+      switchGeovisorStudioWorkspaceTab('layout');
+      _renderStudioWidgetsList();
+      _renderStudioSidebarLayers();
+      _updateStudioVisibilityBadge();
 
-      // Ensure map is ready & load Geovisor layers into the real workspace
-      if (typeof state !== 'undefined' && state.map) {
-        setTimeout(() => state.map.invalidateSize(), 150);
-        if (_editingWorkspaceGeovisor.center && _editingWorkspaceGeovisor.zoom) {
-          state.map.setView(_editingWorkspaceGeovisor.center, _editingWorkspaceGeovisor.zoom);
-        }
-      }
-
-      // Clear existing workspace layers if any, then load Geovisor layers into state.layers
-      if (typeof state !== 'undefined' && Array.isArray(state.layers)) {
-        const existingIds = state.layers.map(l => l.id);
-        for (const lid of existingIds) {
-          if (typeof removeLayer === 'function') {
-            try { removeLayer(lid, true); } catch (_) {}
-          }
-        }
-      }
-
-      const layers = _editingWorkspaceGeovisor.layers || [];
-      for (const l of layers) {
-        if (l.geoJson && typeof addVectorLayer === 'function') {
-          try {
-            await addVectorLayer(l.geoJson, l.name || 'Capa', {
-              color: l.color || '#38bdf8',
-              silent: true,
-              skipAutoCloudUpload: true
-            });
-          } catch (err) {
-            console.warn('[Geovisor Workspace] Error loading vector layer:', l.name, err);
-          }
-        } else if (l.storageUrl && l.bounds && typeof state !== 'undefined' && state.map) {
-          try {
-            const ov = L.imageOverlay(l.storageUrl, l.bounds, { opacity: l.opacity != null ? l.opacity : 0.9 }).addTo(state.map);
-            const rid = l.id || ('raster_' + Date.now());
-            state.layers.push({
-              id: rid,
-              name: l.name || 'Raster',
-              type: 'raster',
-              visible: l.visible !== false,
-              opacity: l.opacity != null ? l.opacity : 0.9,
-              storageUrl: l.storageUrl,
-              bounds: L.latLngBounds(l.bounds),
-              _imageOverlay: ov,
-              mapLayer: ov
-            });
-          } catch (_) {}
-        }
-      }
-
-      if (typeof updateLayerList === 'function') updateLayerList();
-      if (typeof renderActiveLayers === 'function') renderActiveLayers();
-      toast(`Editando "${_editingWorkspaceGeovisor.title}" en el lienzo. Sube capas, edita estilos y pulsa Guardar o Publicar.`, 'info');
+      openGeovisorViewer(_studioWorkingGeovisor.id, _studioWorkingGeovisor, true);
+      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 250);
     }
 
-    function _updateWorkspaceGeovisorBar() {
-      const bar = document.getElementById('geovisorWorkspaceEditBar');
-      const titleEl = document.getElementById('wsGeoEditTitle');
-      const badgeEl = document.getElementById('wsGeoEditBadge');
-      if (!bar) return;
-      if (!_editingWorkspaceGeovisor) {
-        bar.classList.add('hidden');
-        return;
-      }
-      bar.classList.remove('hidden');
-      if (titleEl) titleEl.textContent = _editingWorkspaceGeovisor.title || 'Geovisor';
-      if (badgeEl) {
-        const isPub = Boolean(_editingWorkspaceGeovisor.isPublic);
-        badgeEl.textContent = isPub ? 'PÚBLICO' : 'PRIVADO';
-        badgeEl.className = isPub
-          ? 'text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-          : 'text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30';
-      }
-    }
-
-    function openWorkspaceGeovisorSettings() {
-      if (!_editingWorkspaceGeovisor) return;
-      _editingWorkspaceGeovisor.layers = _packageWorkspaceLayers();
-      openCreateGeovisorModal(_editingWorkspaceGeovisor.projectId || '', _editingWorkspaceGeovisor);
-    }
-
-    function saveGeovisorFromWorkspace(publishNow = false) {
-      if (!_editingWorkspaceGeovisor) return;
-      _editingWorkspaceGeovisor.layers = _packageWorkspaceLayers();
-      if (typeof state !== 'undefined' && state.map) {
-        const c = state.map.getCenter();
-        _editingWorkspaceGeovisor.center = [c.lat, c.lng];
-        _editingWorkspaceGeovisor.zoom = state.map.getZoom();
-      }
-      if (publishNow) {
-        _editingWorkspaceGeovisor.isPublic = true;
-      }
-      saveGeovisorToStorage(_editingWorkspaceGeovisor);
-      _updateWorkspaceGeovisorBar();
-      if (publishNow) {
-        openGeovisorShareModal(_editingWorkspaceGeovisor);
-        toast('¡Geovisor actualizado y PUBLICADO!', 'success');
+    function applyGeovisorLayoutPreset(preset) {
+      if (!_studioWorkingGeovisor) return;
+      if (preset === 'geoportal') {
+        document.getElementById('studioThemeMode').value = 'light';
+        document.getElementById('studioAccentColor').value = '#9f1239';
+        document.getElementById('studioDefaultBasemap').value = 'carto_light';
+        document.getElementById('studioSearchPos').value = 'right';
+        _studioWorkingGeovisor.config.layout = {
+          searchPos: 'right',
+          widgets: [
+            { id: 'catalog', title: 'Temas y Capas', zone: 'left', order: 0 },
+            { id: 'legend', title: 'Leyenda y Opacidad', zone: 'right', order: 0 },
+            { id: 'info', title: 'Información / Indicador', zone: 'right', order: 1 }
+          ]
+        };
+      } else if (preset === 'dark_gis') {
+        document.getElementById('studioThemeMode').value = 'dark';
+        document.getElementById('studioAccentColor').value = '#4f46e5';
+        document.getElementById('studioDefaultBasemap').value = 'carto_dark';
+        document.getElementById('studioSearchPos').value = 'center';
+        _studioWorkingGeovisor.config.layout = {
+          searchPos: 'center',
+          widgets: [
+            { id: 'catalog', title: 'Temas y Capas', zone: 'right', order: 0 },
+            { id: 'legend', title: 'Leyenda y Opacidad', zone: 'right', order: 1 },
+            { id: 'info', title: 'Información / Indicador', zone: 'floating', order: 2 }
+          ]
+        };
       } else {
-        toast('Cambios del Geovisor guardados.', 'success');
+        document.getElementById('studioSearchPos').value = 'center';
+        _studioWorkingGeovisor.config.layout = {
+          searchPos: 'center',
+          widgets: [
+            { id: 'catalog', title: 'Temas y Capas', zone: 'floating', order: 0 },
+            { id: 'legend', title: 'Leyenda y Opacidad', zone: 'floating', order: 1 },
+            { id: 'info', title: 'Información / Indicador', zone: 'floating', order: 2 }
+          ]
+        };
+      }
+      _renderStudioWidgetsList();
+      syncGeovisorStudioPreview(false);
+    }
+
+    function _renderStudioWidgetsList() {
+      const box = document.getElementById('studioWidgetsConfigList');
+      if (!box || !_studioWorkingGeovisor) return;
+      const layout = _ensureGeovisorLayout(_studioWorkingGeovisor);
+      const sorted = [...layout.widgets].sort((a, b) => (a.order || 0) - (b.order || 0));
+
+      box.innerHTML = sorted.map((w, idx) => `
+        <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="text-[11px] font-bold text-zinc-800 truncate">${escHtml(w.title)}</div>
+            <select onchange="setGeovisorWidgetZone('${w.id}', this.value)" class="mt-1 w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[11px] font-semibold outline-none">
+              <option value="left" ${w.zone === 'left' ? 'selected' : ''}>Panel Izquierdo</option>
+              <option value="right" ${w.zone === 'right' ? 'selected' : ''}>Panel Derecho</option>
+              <option value="floating" ${w.zone === 'floating' ? 'selected' : ''}>Flotante / Botón</option>
+              <option value="hidden" ${w.zone === 'hidden' ? 'selected' : ''}>Oculto</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-0.5 shrink-0">
+            <button type="button" onclick="moveGeovisorWidget('${w.id}', -1)" class="p-0.5 text-zinc-400 hover:text-zinc-900 cursor-pointer" title="Subir"><span class="material-symbols-outlined text-[15px]">keyboard_arrow_up</span></button>
+            <button type="button" onclick="moveGeovisorWidget('${w.id}', 1)" class="p-0.5 text-zinc-400 hover:text-zinc-900 cursor-pointer" title="Bajar"><span class="material-symbols-outlined text-[15px]">keyboard_arrow_down</span></button>
+          </div>
+        </div>`).join('');
+    }
+
+    function setGeovisorWidgetZone(widgetId, zone) {
+      if (!_studioWorkingGeovisor) return;
+      const layout = _ensureGeovisorLayout(_studioWorkingGeovisor);
+      const w = layout.widgets.find(x => x.id === widgetId);
+      if (w) {
+        w.zone = zone;
+        _renderStudioWidgetsList();
+        syncGeovisorStudioPreview(false);
       }
     }
 
-    function previewWorkspaceGeovisor() {
-      if (!_editingWorkspaceGeovisor) return;
-      saveGeovisorFromWorkspace(false);
-      openGeovisorViewer(_editingWorkspaceGeovisor.id, _editingWorkspaceGeovisor, true);
-    }
-
-    function closeGeovisorWorkspaceEditor() {
-      _editingWorkspaceGeovisor = null;
-      _editingGeovisorId = null;
-      _updateWorkspaceGeovisorBar();
+    function moveGeovisorWidget(widgetId, dir) {
+      if (!_studioWorkingGeovisor) return;
+      const layout = _ensureGeovisorLayout(_studioWorkingGeovisor);
+      const sorted = [...layout.widgets].sort((a, b) => (a.order || 0) - (b.order || 0));
+      const idx = sorted.findIndex(x => x.id === widgetId);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= sorted.length) return;
+      const tmp = sorted[idx];
+      sorted[idx] = sorted[target];
+      sorted[target] = tmp;
+      sorted.forEach((x, i) => x.order = i);
+      layout.widgets = sorted;
+      _renderStudioWidgetsList();
+      syncGeovisorStudioPreview(false);
     }
 
     function closeGeovisorStudioWorkspace() {
-      closeGeovisorWorkspaceEditor();
+      document.body.classList.remove('geovisor-studio-mode', 'geo-has-left', 'geo-has-right');
+      _studioWorkingGeovisor = null;
+      _editingWorkspaceGeovisor = null;
+      _editingGeovisorId = null;
       exitGeovisorMode();
+      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 200);
     }
 
     function switchGeovisorStudioWorkspaceTab(tab) {
-      const tabs = { brand: 'studioTabBrand', layers: 'studioTabLayers', tools: 'studioTabTools' };
-      const btns = { brand: 'studioTabBtnBrand', layers: 'studioTabBtnLayers', tools: 'studioTabBtnTools' };
+      const tabs = { layout: 'studioTabLayout', brand: 'studioTabBrand', layers: 'studioTabLayers', tools: 'studioTabTools' };
+      const btns = { layout: 'studioTabBtnLayout', brand: 'studioTabBtnBrand', layers: 'studioTabBtnLayers', tools: 'studioTabBtnTools' };
       Object.keys(tabs).forEach(k => {
         document.getElementById(tabs[k])?.classList.toggle('hidden', k !== tab);
         const b = document.getElementById(btns[k]);
         if (b) {
           b.className = k === tab
-            ? 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors'
-            : 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors';
+            ? 'py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors'
+            : 'py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors';
         }
       });
     }
@@ -63697,6 +63959,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             <button type="button" onclick="moveGeovisorBuilderLayer(${idx}, 1)" class="p-0.5 text-zinc-400 hover:text-zinc-800 cursor-pointer"><span class="material-symbols-outlined text-[14px]">arrow_downward</span></button>
             <button type="button" onclick="removeGeovisorBuilderLayer(${idx})" class="p-0.5 text-zinc-400 hover:text-red-500 cursor-pointer"><span class="material-symbols-outlined text-[14px]">delete</span></button>
           </div>
+          <input type="text" value="${escHtml(l.category || '')}" onchange="_geovisorBuilderLayers[${idx}].category=this.value; syncGeovisorStudioPreview(false);" placeholder="Categoría / Tema (ej: Demografía, Catastro)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] outline-none">
           ${l.geoJson ? `<input type="text" value="${escHtml(l.visibleFields || '')}" onchange="_geovisorBuilderLayers[${idx}].visibleFields=this.value; syncGeovisorStudioPreview(false);" placeholder="Campos visibles (ej: nombre, estado)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] outline-none">` : ''}
         </div>`).join('');
     }
@@ -63706,6 +63969,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _updateStudioVisibilityBadge();
       _renderStudioSidebarLayers();
 
+      const layoutObj = _ensureGeovisorLayout(_studioWorkingGeovisor);
+      layoutObj.searchPos = document.getElementById('studioSearchPos')?.value || layoutObj.searchPos || 'center';
+
       _studioWorkingGeovisor.isPublic = document.getElementById('studioIsPublicToggle')?.checked === true;
       _studioWorkingGeovisor.title = document.getElementById('studioTitleInput')?.value.trim() || 'Geovisor';
       _studioWorkingGeovisor.description = document.getElementById('studioDescInput')?.value.trim() || '';
@@ -63713,6 +63979,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _studioWorkingGeovisor.layers = _geovisorBuilderLayers;
       _studioWorkingGeovisor.config = {
         ...(_studioWorkingGeovisor.config || {}),
+        layout: layoutObj,
         orgName: document.getElementById('studioOrgInput')?.value.trim() || '',
         logoUrl: _geovisorBuilderLogo || '',
         themeMode: document.getElementById('studioThemeMode')?.value || 'dark',
@@ -63755,6 +64022,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         document.getElementById('btnGeoTableExportCsv')?.classList.toggle('hidden', cfg.allowExport !== true);
         _updateActiveGeovisorVisibilityUI();
         renderGeovisorLayersList();
+        renderGeovisorSlotPanels(_studioWorkingGeovisor);
       }
     }
 
@@ -63784,6 +64052,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     // Global window bindings
     window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
+    window.applyGeovisorLayoutPreset = applyGeovisorLayoutPreset;
+    window.setGeovisorWidgetZone = setGeovisorWidgetZone;
+    window.moveGeovisorWidget = moveGeovisorWidget;
+    window.filterGeovisorCatalog = filterGeovisorCatalog;
+    window.renderGeovisorSlotPanels = renderGeovisorSlotPanels;
     window.openWorkspaceGeovisorSettings = openWorkspaceGeovisorSettings;
     window.saveGeovisorFromWorkspace = saveGeovisorFromWorkspace;
     window.previewWorkspaceGeovisor = previewWorkspaceGeovisor;
