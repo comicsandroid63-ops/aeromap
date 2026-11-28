@@ -3805,6 +3805,17 @@
           <input type="file" multiple accept=".csv,.tsv,.xlsx,.xls,.geojson,.json,.zip,.kml,.gpx,.gpkg,.tif,.tiff,.png,.jpg,.jpeg" class="hidden" onchange="handleGvBuilderFilesUpload(this.files); this.value='';">
         </label>
 
+        <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-emerald-950">Capa de Prueba: Cesar — 25 Municipios y Cultivos</div>
+            <div class="text-[10px] text-emerald-700">Polígonos oficiales DANE con área sembrada, cosechada, producción y rendimiento</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="loadDemoCesarCropsLayer()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Cargar al Geovisor</button>
+            <a href="/data/cesar_municipios_cultivos.geojson" download="cesar_municipios_cultivos.geojson" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">GeoJSON</a>
+          </div>
+        </div>
+
         <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
           <div class="text-[10px] font-bold text-zinc-500 uppercase">Conectar Servicio Web (WMS / XYZ / GeoJSON URL)</div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -64513,6 +64524,35 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       r.readAsDataURL(file);
     }
 
+    async function loadDemoCesarCropsLayer() {
+      try {
+        const resp = await fetch('/data/cesar_municipios_cultivos.geojson');
+        if (!resp.ok) throw new Error('No se pudo cargar la capa del Cesar');
+        const gj = await resp.json();
+        if (_gvBuilderDoc) {
+          if (!_gvBuilderDoc.layers) _gvBuilderDoc.layers = [];
+          _gvBuilderDoc.layers.push({
+            id: 'cesar_cultivos_' + Date.now(),
+            name: 'Cesar — Cultivos (25 Municipios)',
+            category: 'Agricultura y Cultivos',
+            type: 'vector',
+            color: '#10b981',
+            visible: true,
+            opacity: 0.85,
+            geoJson: gj
+          });
+          _renderGvBuilderLayersList();
+          renderGvCanvasStage();
+          toast('Capa de Cesar (25 municipios con cultivos) cargada al Geovisor', 'success');
+        } else if (typeof addVectorLayer === 'function') {
+          await addVectorLayer(gj, 'Cesar_Cultivos_25_Municipios', { color: '#10b981' });
+          toast('Capa de Cesar (25 municipios) cargada al mapa', 'success');
+        }
+      } catch (err) {
+        toast('Error cargando capa del Cesar: ' + err.message, 'error');
+      }
+    }
+
     function openGvBuilderLayersModal() {
       _renderGvBuilderLayersList();
       document.getElementById('gvBuilderLayersModal')?.classList.remove('hidden');
@@ -64765,6 +64805,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.deleteSelectedGvWidget = deleteSelectedGvWidget;
     window.uploadGvWidgetImage = uploadGvWidgetImage;
     window.openGvBuilderLayersModal = openGvBuilderLayersModal;
+    window.loadDemoCesarCropsLayer = loadDemoCesarCropsLayer;
     window.handleGvBuilderFilesUpload = handleGvBuilderFilesUpload;
     window.addGvBuilderWebService = addGvBuilderWebService;
     window.saveGvCanvasBuilder = saveGvCanvasBuilder;
