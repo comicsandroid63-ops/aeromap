@@ -3651,239 +3651,185 @@
     </div>
   </div>
 
-  <!-- ═══ GEOVISOR VISUAL LAYOUT DESIGNER SIDEBAR ═══ -->
-  <aside id="geovisorStudioSidebar" class="hidden fixed top-0 left-0 bottom-0 w-full md:w-[340px] bg-white border-r border-zinc-200 shadow-2xl flex-col text-zinc-900 select-none">
-    <!-- Studio Header -->
-    <div class="px-3.5 py-2.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2 min-w-0">
+  <!-- ═══ GEOVISOR CANVAS BUILDER (Canva / Experience Builder Style) ═══ -->
+  <div id="geovisorCanvasBuilder" class="hidden fixed inset-0 z-[10050] flex-col bg-zinc-100 text-zinc-900 select-none" style="z-index:10050;">
+    <!-- Top Builder Toolbar -->
+    <div class="h-14 px-3 sm:px-4 bg-white border-b border-zinc-200 flex items-center justify-between gap-2 shrink-0 shadow-2xs">
+      <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-          <span class="material-symbols-outlined text-[18px]">view_quilt</span>
+          <span class="material-symbols-outlined text-[18px]">dashboard_customize</span>
         </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-1.5">
-            <h3 class="text-xs font-extrabold text-zinc-900 truncate">Diseñador de Geovisor</h3>
-            <span id="studioVisibilityBadge" class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">PRIVADO</span>
-          </div>
-          <p class="text-[10px] text-zinc-500 truncate">Elige dónde va cada bloque y cómo se ve</p>
-        </div>
+        <input type="text" id="gvBuilderTitle" oninput="_gvBuilderDoc.title=this.value" placeholder="Título del Geovisor" class="bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1 text-xs font-extrabold text-zinc-900 w-36 sm:w-52 outline-none focus:border-indigo-600">
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-zinc-200 bg-zinc-50 cursor-pointer shrink-0" title="Cambiar entre Privado (solo tú) y Público (visible por enlace)">
+          <input type="checkbox" id="gvBuilderPublicToggle" onchange="toggleGvBuilderPublic(this.checked)" class="accent-emerald-600 cursor-pointer">
+          <span id="gvBuilderPublicLabel" class="text-[10px] font-black uppercase text-amber-700">PRIVADO</span>
+        </label>
       </div>
-      <button onclick="closeGeovisorStudioWorkspace()" class="p-1.5 rounded-lg hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900 cursor-pointer" title="Volver al Panel">
-        <span class="material-symbols-outlined text-[18px]">close</span>
-      </button>
+
+      <!-- Templates & Canvas Controls -->
+      <div class="hidden lg:flex items-center gap-1.5">
+        <button type="button" onclick="applyGvCanvasPreset('blank')" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-bold text-zinc-700 cursor-pointer">En Blanco</button>
+        <button type="button" onclick="applyGvCanvasPreset('geoportal')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-800 border border-rose-200 cursor-pointer">Geoportal (DANE)</button>
+        <button type="button" onclick="applyGvCanvasPreset('dark')" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-[11px] font-bold text-white cursor-pointer">WebGIS Dark</button>
+        <div class="h-4 w-px bg-zinc-200 mx-1"></div>
+        <label class="flex items-center gap-1 text-[10px] font-bold text-zinc-500 cursor-pointer" title="Color de fondo del lienzo">
+          Fondo
+          <input type="color" id="gvBuilderBgColor" value="#f4f4f5" oninput="setGvCanvasBgColor(this.value)" class="w-6 h-6 rounded border border-zinc-200 cursor-pointer p-0 bg-white">
+        </label>
+        <label class="flex items-center gap-1 text-[10px] font-bold text-zinc-500 cursor-pointer ml-1">
+          <input type="checkbox" id="gvBuilderSnapGrid" checked onchange="document.getElementById('gvCanvasGridOverlay')?.classList.toggle('hidden', !this.checked)" class="accent-indigo-600">
+          Cuadrícula
+        </label>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="openGvBuilderLayersModal()" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">database</span>
+          <span class="hidden sm:inline">Capas / BD</span>
+          <span id="gvBuilderLayersBadge" class="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px]">0</span>
+        </button>
+        <button type="button" onclick="previewGvCanvasBuilder()" class="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Vista Previa">
+          <span class="material-symbols-outlined text-[15px]">visibility</span>
+          <span class="hidden md:inline">Vista Previa</span>
+        </button>
+        <button type="button" onclick="saveGvCanvasBuilder(false)" class="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold cursor-pointer">
+          Guardar
+        </button>
+        <button type="button" onclick="saveGvCanvasBuilder(true)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">rocket_launch</span>
+          Publicar
+        </button>
+        <button type="button" onclick="closeGvCanvasBuilder()" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500 hover:text-zinc-900 cursor-pointer" title="Cerrar Diseñador">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Studio Tabs -->
-    <div class="grid grid-cols-4 gap-1 p-1.5 border-b border-zinc-200 bg-white shrink-0">
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('layout')" id="studioTabBtnLayout" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors">Diseño</button>
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('layers')" id="studioTabBtnLayers" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Capas (<span id="studioLayersCount">0</span>)</button>
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('brand')" id="studioTabBtnBrand" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Marca</button>
-      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('tools')" id="studioTabBtnTools" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Permisos</button>
+    <!-- Main 3-Column Builder Workspace -->
+    <div class="flex-1 flex min-h-0 overflow-hidden">
+      <!-- Left Widget Palette -->
+      <div class="w-52 sm:w-56 bg-white border-r border-zinc-200 flex flex-col shrink-0 overflow-y-auto custom-scrollbar p-3 space-y-3">
+        <div>
+          <div class="text-[10px] font-black uppercase tracking-wider text-zinc-400 mb-2">Arrastra o haz clic para añadir</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'map')" onclick="addGvCanvasWidget('map')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-indigo-600 text-[20px]">map</span>
+              <span class="text-[10px] font-bold text-zinc-700">Mapa</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'header')" onclick="addGvCanvasWidget('header')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-rose-600 text-[20px]">web_asset</span>
+              <span class="text-[10px] font-bold text-zinc-700">Encabezado</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'catalog')" onclick="addGvCanvasWidget('catalog')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-cyan-600 text-[20px]">category</span>
+              <span class="text-[10px] font-bold text-zinc-700">Temas / Capas</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'legend')" onclick="addGvCanvasWidget('legend')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-emerald-600 text-[20px]">layers</span>
+              <span class="text-[10px] font-bold text-zinc-700">Leyenda</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'search')" onclick="addGvCanvasWidget('search')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-amber-600 text-[20px]">search</span>
+              <span class="text-[10px] font-bold text-zinc-700">Buscador</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'info')" onclick="addGvCanvasWidget('info')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-purple-600 text-[20px]">analytics</span>
+              <span class="text-[10px] font-bold text-zinc-700">Ficha / Info</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'table')" onclick="addGvCanvasWidget('table')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-blue-600 text-[20px]">table_chart</span>
+              <span class="text-[10px] font-bold text-zinc-700">Tabla BD</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'tools')" onclick="addGvCanvasWidget('tools')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-zinc-700 text-[20px]">build</span>
+              <span class="text-[10px] font-bold text-zinc-700">Herramientas</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'text')" onclick="addGvCanvasWidget('text')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-zinc-700 text-[20px]">title</span>
+              <span class="text-[10px] font-bold text-zinc-700">Texto</span>
+            </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'image')" onclick="addGvCanvasWidget('image')" class="p-2 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 flex flex-col items-center gap-1 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-pink-600 text-[20px]">image</span>
+              <span class="text-[10px] font-bold text-zinc-700">Logo / Img</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-zinc-200">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-black uppercase tracking-wider text-zinc-400">Capas en Geovisor</span>
+            <button type="button" onclick="openGvBuilderLayersModal()" class="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer">+ Subir</button>
+          </div>
+          <div id="gvBuilderPaletteLayers" class="space-y-1 text-[11px]"></div>
+        </div>
+      </div>
+
+      <!-- Center Free-Form Canvas Stage -->
+      <div class="flex-1 p-3 sm:p-5 overflow-hidden flex items-center justify-center bg-zinc-200/80">
+        <div id="gvCanvasStage"
+             ondragover="event.preventDefault()"
+             ondrop="onGvCanvasDrop(event)"
+             onclick="if(event.target===this||event.target.id==='gvCanvasGridOverlay') selectGvCanvasWidget(null)"
+             class="relative w-full h-full bg-zinc-100 rounded-xl shadow-2xl border border-zinc-300 overflow-hidden">
+          <div id="gvCanvasGridOverlay" class="pointer-events-none absolute inset-0 opacity-35" style="background-image: linear-gradient(to right, rgba(99,102,241,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.18) 1px, transparent 1px); background-size: 5% 5%;"></div>
+          <!-- Widgets rendered dynamically here -->
+        </div>
+      </div>
+
+      <!-- Right Widget Properties Inspector -->
+      <div id="gvWidgetInspector" class="w-60 sm:w-64 bg-white border-l border-zinc-200 flex flex-col shrink-0 overflow-y-auto custom-scrollbar p-3.5 text-xs space-y-3">
+        <div class="text-center py-10 text-zinc-400 space-y-2">
+          <span class="material-symbols-outlined text-3xl text-zinc-300">touch_app</span>
+          <p class="text-[11px] font-medium">Haz clic en cualquier bloque del lienzo para moverlo, redimensionarlo o editar sus estilos.</p>
+        </div>
+      </div>
     </div>
+  </div>
 
-    <!-- Studio Body -->
-    <div class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3 text-xs">
-      <!-- TAB LAYOUT (UBICACIÓN DE MÓDULOS Y PLANTILLAS) -->
-      <div id="studioTabLayout" class="space-y-3">
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1.5">Plantillas de Diseño Rápido</label>
-          <div class="grid grid-cols-1 gap-1.5">
-            <button type="button" onclick="applyGeovisorLayoutPreset('geoportal')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-2.5 cursor-pointer transition-colors">
-              <span class="material-symbols-outlined text-rose-700 text-[20px]">vertical_split</span>
-              <div>
-                <div class="text-[11px] font-bold text-zinc-900">Geoportal Institucional (Estilo DANE)</div>
-                <div class="text-[10px] text-zinc-500">Tema claro · Temas a la izquierda · Leyenda e Info a la derecha</div>
-              </div>
-            </button>
-            <button type="button" onclick="applyGeovisorLayoutPreset('dark_gis')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-2.5 cursor-pointer transition-colors">
-              <span class="material-symbols-outlined text-indigo-600 text-[20px]">dark_mode</span>
-              <div>
-                <div class="text-[11px] font-bold text-zinc-900">WebGIS Oscuro Clásico</div>
-                <div class="text-[10px] text-zinc-500">Tema oscuro · Capas a la derecha · Mapa amplio</div>
-              </div>
-            </button>
-            <button type="button" onclick="applyGeovisorLayoutPreset('minimal')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-2.5 cursor-pointer transition-colors">
-              <span class="material-symbols-outlined text-emerald-600 text-[20px]">fullscreen</span>
-              <div>
-                <div class="text-[11px] font-bold text-zinc-900">Mapa Limpio + Leyenda Flotante</div>
-                <div class="text-[10px] text-zinc-500">Sin paneles fijos · Máximo espacio para el mapa</div>
-              </div>
-            </button>
-          </div>
+  <!-- ═══ MODAL CAPAS / BASE DE DATOS DEL CANVAS BUILDER ═══ -->
+  <div id="gvBuilderLayersModal" class="hidden fixed inset-0 flex items-center justify-center p-4" style="z-index: 10065; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px);">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[88vh] p-5 shadow-2xl border border-zinc-200 flex flex-col overflow-hidden text-zinc-900">
+      <div class="flex items-center justify-between pb-3 border-b border-zinc-100 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-indigo-600 text-[20px]">database</span>
+          <h3 class="text-sm font-bold">Base de Datos y Capas del Geovisor</h3>
         </div>
-
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1.5">Ubicación y Orden de Bloques</label>
-          <div id="studioWidgetsConfigList" class="space-y-2">
-            <!-- Rendered by _renderStudioWidgetsList() -->
-          </div>
-        </div>
-
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Posición del Buscador en Barra Superior</label>
-          <select id="studioSearchPos" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
-            <option value="center">Centro</option>
-            <option value="right">Derecha</option>
-            <option value="left">Izquierda</option>
-            <option value="hidden">Oculto</option>
-          </select>
-        </div>
+        <button onclick="document.getElementById('gvBuilderLayersModal').classList.add('hidden')" class="p-1 rounded-full hover:bg-zinc-100 text-zinc-500 cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
       </div>
-
-      <!-- TAB BRAND -->
-      <div id="studioTabBrand" class="hidden space-y-3">
-        <div class="p-2.5 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2">
-          <div>
-            <div class="text-[11px] font-bold text-zinc-900">Visibilidad Pública</div>
-            <div class="text-[10px] text-zinc-500" id="studioPublicHint">Solo tú ves este borrador</div>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" id="studioIsPublicToggle" onchange="syncGeovisorStudioPreview()" class="sr-only peer">
-            <div class="w-10 h-5 bg-zinc-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
-          </label>
-        </div>
-
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Título del Geovisor</label>
-          <input type="text" id="studioTitleInput" oninput="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold outline-none focus:border-indigo-600">
-        </div>
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Empresa / Cliente</label>
-          <input type="text" id="studioOrgInput" oninput="syncGeovisorStudioPreview()" placeholder="ej. Alcaldía / Empresa" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold outline-none focus:border-indigo-600">
-        </div>
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Descripción</label>
-          <textarea id="studioDescInput" rows="2" oninput="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-600 resize-none"></textarea>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Tema</label>
-            <select id="studioThemeMode" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
-              <option value="dark">Oscuro</option>
-              <option value="light">Claro</option>
-            </select>
-          </div>
-          <div>
-            <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Color Acento</label>
-            <input type="color" id="studioAccentColor" oninput="syncGeovisorStudioPreview()" class="w-full h-9 rounded-xl border border-zinc-200 cursor-pointer p-0.5 bg-white">
-          </div>
-        </div>
-
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Logo del Cliente</label>
-          <div class="flex items-center gap-2">
-            <label class="flex-1 px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer text-center">
-              Subir Logo (PNG/JPG/SVG)
-              <input type="file" accept="image/*" class="hidden" onchange="handleStudioLogoUpload(this)">
-            </label>
-            <button type="button" onclick="_geovisorBuilderLogo=''; syncGeovisorStudioPreview();" class="p-2 rounded-xl border border-zinc-200 text-zinc-400 hover:text-red-500 cursor-pointer" title="Quitar logo">
-              <span class="material-symbols-outlined text-[16px]">delete</span>
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Vista Inicial del Mapa</label>
-          <button type="button" onclick="captureGeovisorStudioView()" class="w-full py-2 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
-            <span class="material-symbols-outlined text-[16px] text-indigo-600">my_location</span>
-            Capturar Encuadre y Zoom Actual
-          </button>
-        </div>
-      </div>
-
-      <!-- TAB LAYERS / DB -->
-      <div id="studioTabLayers" class="hidden space-y-3">
-        <label class="block p-3 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-center cursor-pointer transition-colors">
-          <span class="material-symbols-outlined text-indigo-600 text-[24px]">cloud_upload</span>
-          <div class="text-xs font-bold text-indigo-950 mt-0.5">Subir Base de Datos o Cualquier Capa</div>
-          <div class="text-[10px] text-indigo-700 mt-0.5">CSV, Excel (.xlsx), GeoJSON, SHP (.zip), KML, GPX, GPKG, GeoTIFF</div>
-          <input type="file" multiple accept=".csv,.tsv,.xlsx,.xls,.geojson,.json,.zip,.kml,.gpx,.gpkg,.tif,.tiff,.png,.jpg,.jpeg" class="hidden" onchange="handleGeovisorLayerFilesUpload(this.files); this.value='';">
+      <div class="py-3.5 overflow-y-auto custom-scrollbar space-y-3 flex-1">
+        <label class="block p-4 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-center cursor-pointer transition-colors">
+          <span class="material-symbols-outlined text-indigo-600 text-[26px]">cloud_upload</span>
+          <div class="text-xs font-bold text-indigo-950 mt-1">Subir Base de Datos o Cualquier Tipo de Capa</div>
+          <div class="text-[11px] text-indigo-700 mt-0.5">CSV, Excel (.xlsx/.xls), GeoJSON, Shapefile (.zip), KML, GPX, GeoPackage (.gpkg), GeoTIFF (.tif) o Imagen</div>
+          <input type="file" multiple accept=".csv,.tsv,.xlsx,.xls,.geojson,.json,.zip,.kml,.gpx,.gpkg,.tif,.tiff,.png,.jpg,.jpeg" class="hidden" onchange="handleGvBuilderFilesUpload(this.files); this.value='';">
         </label>
 
-        <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
-          <div class="text-[10px] font-bold text-zinc-500 uppercase">Agregar Servicio Web (WMS / XYZ / GeoJSON)</div>
-          <div class="flex gap-1.5">
-            <select id="studioServiceType" onchange="document.getElementById('studioServiceWmsLayer').classList.toggle('hidden', this.value !== 'wms')" class="bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold outline-none">
+        <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+          <div class="text-[10px] font-bold text-zinc-500 uppercase">Conectar Servicio Web (WMS / XYZ / GeoJSON URL)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <select id="gvSvcType" onchange="document.getElementById('gvSvcWmsLayer').classList.toggle('hidden', this.value!=='wms')" class="sm:col-span-3 bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs font-semibold outline-none">
               <option value="wms">WMS</option>
-              <option value="xyz">XYZ</option>
-              <option value="geojson_url">GeoJSON</option>
+              <option value="xyz">XYZ Tiles</option>
+              <option value="geojson_url">GeoJSON URL</option>
             </select>
-            <input type="text" id="studioServiceName" placeholder="Nombre" class="flex-1 min-w-0 bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] outline-none">
+            <input type="text" id="gvSvcName" placeholder="Nombre" class="sm:col-span-3 bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs outline-none">
+            <input type="text" id="gvSvcUrl" placeholder="https://..." class="sm:col-span-4 bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs outline-none">
+            <button type="button" onclick="addGvBuilderWebService()" class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold cursor-pointer">Agregar</button>
           </div>
-          <input type="text" id="studioServiceUrl" placeholder="https://..." class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] outline-none">
-          <input type="text" id="studioServiceWmsLayer" placeholder="Capa WMS (ej. predios)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] outline-none">
-          <button type="button" onclick="addStudioWebServiceLayer()" class="w-full py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-bold cursor-pointer">+ Conectar Servicio</button>
+          <input type="text" id="gvSvcWmsLayer" placeholder="Capa WMS (ej. catastro:predios)" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs outline-none">
         </div>
 
-        <div id="studioLayersList" class="space-y-2"></div>
+        <div id="gvBuilderLayersModalList" class="space-y-2"></div>
       </div>
-
-      <!-- TAB PERMISSIONS -->
-      <div id="studioTabTools" class="hidden space-y-2">
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Lista de capas y leyenda</span>
-          <input type="checkbox" id="studioOptLayers" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Inspeccionar atributos al clic</span>
-          <input type="checkbox" id="studioOptInspect" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Buscador en base de datos</span>
-          <input type="checkbox" id="studioOptSearch" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Tabla de consulta de registros</span>
-          <input type="checkbox" id="studioOptTable" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Medir distancia y área</span>
-          <input type="checkbox" id="studioOptMeasure" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Cambiar mapa base</span>
-          <input type="checkbox" id="studioOptBasemap" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Coordenadas del cursor</span>
-          <input type="checkbox" id="studioOptCoords" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
-          <span class="font-semibold text-zinc-700">Permitir descarga CSV/GeoJSON</span>
-          <input type="checkbox" id="studioOptExport" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
-        </label>
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1 mt-2">Mapa Base Inicial</label>
-          <select id="studioDefaultBasemap" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
-            <option value="carto_dark">Nocturno (Carto Dark)</option>
-            <option value="carto_light">Claro (Positron)</option>
-            <option value="esri_sat">Satélite (Esri)</option>
-            <option value="osm">Calles (OpenStreetMap)</option>
-            <option value="topo">Topográfico</option>
-          </select>
-        </div>
-        <div>
-          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Panel de Capas al Abrir</label>
-          <select id="studioDrawerSide" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
-            <option value="right_closed">Oculto al inicio</option>
-            <option value="right_open">Abierto a la derecha</option>
-            <option value="left_open">Abierto a la izquierda</option>
-          </select>
-        </div>
+      <div class="pt-3 border-t border-zinc-100 flex justify-end shrink-0">
+        <button onclick="document.getElementById('gvBuilderLayersModal').classList.add('hidden')" class="px-5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">Listo</button>
       </div>
     </div>
+  </div>
 
-    <!-- Studio Footer Actions -->
-    <div class="p-3 border-t border-zinc-200 bg-zinc-50 flex items-center gap-2 shrink-0">
-      <button type="button" onclick="saveGeovisorFromStudio(false)" class="flex-1 py-2.5 px-3 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-800 text-xs font-bold cursor-pointer">
-        Guardar
-      </button>
-      <button type="button" onclick="saveGeovisorFromStudio(true)" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-sm cursor-pointer">
-        <span class="material-symbols-outlined text-[15px]">public</span>
-        Publicar y Compartir
-      </button>
-    </div>
-  </aside>
+  <!-- ═══ GEOVISOR FREE-FORM CANVAS RUNTIME (Public Visitor View) ═══ -->
+  <div id="geovisorCanvasRuntime" class="hidden fixed inset-0 overflow-hidden" style="z-index:10040;"></div>
 
   <!-- ═══ MAP HISTORY WEB STORY VIEWER MODAL ═══ -->
   <div id="mhPresentationModal" class="hidden fixed inset-0 z-[100020] flex flex-col bg-zinc-950 text-white" style="z-index:100020;">
@@ -62392,12 +62338,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function editGeovisor(id) {
-      openGeovisorStudioWorkspace(id);
+      openGvCanvasBuilder(id);
     }
 
     function editCurrentActiveGeovisor() {
       if (_currentActiveGeovisor) {
-        openGeovisorStudioWorkspace(_currentActiveGeovisor.id, _currentActiveGeovisor);
+        openGvCanvasBuilder(_currentActiveGeovisor.id, _currentActiveGeovisor);
       }
     }
 
@@ -62873,6 +62819,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       _currentActiveGeovisor = geo;
       const cfg = geo.config || {};
+
+      if (Array.isArray(cfg.canvasWidgets)) {
+        renderGeovisorCanvasRuntime(geo, openedByOwner);
+        return;
+      }
+      document.getElementById('geovisorCanvasRuntime')?.classList.add('hidden');
 
       // Apply theme & accent color
       document.body.classList.toggle('geovisor-theme-light', cfg.themeMode === 'light');
@@ -64050,7 +64002,779 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
     }
 
+    // ═══════════════════════════════════════════════════════════
+    // GEOVISOR FREE-FORM CANVAS BUILDER (Canva / Experience Builder)
+    // ═══════════════════════════════════════════════════════════
+
+    let _gvBuilderDoc = null;
+    let _gvSelectedWidgetId = null;
+    let _gvBuilderLeafletMap = null;
+    let _gvRuntimeLeafletMap = null;
+    let _gvRuntimeLayerInsts = [];
+    let _gvRuntimePreviewFromBuilder = false;
+
+    const _GV_WIDGET_META = {
+      map:     { label: 'Mapa Interactivo', w: 54, h: 88, bg: '#0f172a', color: '#ffffff', radius: 8 },
+      header:  { label: 'Encabezado / Título', w: 100, h: 10, bg: '#ffffff', color: '#18181b', radius: 0 },
+      catalog: { label: 'Temas y Capas', w: 23, h: 88, bg: '#ffffff', color: '#18181b', radius: 8 },
+      legend:  { label: 'Leyenda', w: 21, h: 44, bg: '#ffffff', color: '#18181b', radius: 8 },
+      search:  { label: 'Buscador', w: 26, h: 8, bg: '#ffffff', color: '#18181b', radius: 10 },
+      info:    { label: 'Ficha / Indicador', w: 21, h: 42, bg: '#ffffff', color: '#18181b', radius: 8 },
+      table:   { label: 'Tabla de Datos', w: 52, h: 28, bg: '#ffffff', color: '#18181b', radius: 10 },
+      tools:   { label: 'Herramientas', w: 24, h: 8, bg: '#18181b', color: '#ffffff', radius: 10 },
+      text:    { label: 'Texto Libre', w: 25, h: 12, bg: 'transparent', color: '#18181b', radius: 6 },
+      image:   { label: 'Logo / Imagen', w: 14, h: 10, bg: 'transparent', color: '#18181b', radius: 6 }
+    };
+
+    function _makeGvPresetWidgets(preset) {
+      if (preset === 'blank') return [];
+      if (preset === 'dark') {
+        return [
+          { id: 'w_hdr', type: 'header', x: 0, y: 0, w: 100, h: 10, z: 10, bg: '#09090b', color: '#ffffff', radius: 0, opacity: 1, props: { title: _gvBuilderDoc?.title || 'Geovisor WebGIS', org: _gvBuilderDoc?.config?.orgName || 'Zima GIS', accent: '#4f46e5', logoUrl: '' } },
+          { id: 'w_map', type: 'map', x: 0, y: 10, w: 76, h: 90, z: 1, bg: '#0f172a', color: '#ffffff', radius: 0, opacity: 1, props: { basemap: 'carto_dark' } },
+          { id: 'w_cat', type: 'catalog', x: 76, y: 10, w: 24, h: 46, z: 5, bg: '#18181b', color: '#ffffff', radius: 0, opacity: 1, props: { title: 'Capas' } },
+          { id: 'w_leg', type: 'legend', x: 76, y: 56, w: 24, h: 44, z: 5, bg: '#18181b', color: '#ffffff', radius: 0, opacity: 1, props: { title: 'Leyenda' } },
+          { id: 'w_srch', type: 'search', x: 35, y: 1.5, w: 30, h: 7, z: 12, bg: '#27272a', color: '#ffffff', radius: 10, opacity: 1, props: { placeholder: 'Buscar en base de datos...' } }
+        ];
+      }
+      // 'geoportal' (DANE-inspired)
+      return [
+        { id: 'w_hdr', type: 'header', x: 0, y: 0, w: 100, h: 10, z: 10, bg: '#ffffff', color: '#18181b', radius: 0, opacity: 1, props: { title: _gvBuilderDoc?.title || 'Geovisor de Servicios Web Geográficos', org: _gvBuilderDoc?.config?.orgName || 'Geoportal', accent: '#9f1239', logoUrl: _gvBuilderDoc?.config?.logoUrl || '' } },
+        { id: 'w_srch', type: 'search', x: 68, y: 1.5, w: 28, h: 7, z: 12, bg: '#f4f4f5', color: '#18181b', radius: 8, opacity: 1, props: { placeholder: 'Escriba una ubicación o registro...' } },
+        { id: 'w_cat', type: 'catalog', x: 0, y: 10, w: 23, h: 90, z: 5, bg: '#ffffff', color: '#18181b', radius: 0, opacity: 1, props: { title: 'Temas y Capas' } },
+        { id: 'w_map', type: 'map', x: 23, y: 10, w: 54, h: 90, z: 1, bg: '#e4e4e7', color: '#18181b', radius: 0, opacity: 1, props: { basemap: 'carto_light' } },
+        { id: 'w_leg', type: 'legend', x: 77, y: 10, w: 23, h: 45, z: 5, bg: '#ffffff', color: '#18181b', radius: 0, opacity: 1, props: { title: 'Leyenda' } },
+        { id: 'w_info', type: 'info', x: 77, y: 55, w: 23, h: 45, z: 5, bg: '#ffffff', color: '#18181b', radius: 0, opacity: 1, props: { title: 'Información indicador', text: _gvBuilderDoc?.description || 'Haz clic sobre un elemento del mapa para ver su ficha.' } }
+      ];
+    }
+
+    function openGvCanvasBuilder(id, directGeo) {
+      let geo = directGeo || getSavedGeovisores().find(g => g.id === id);
+      if (!geo) {
+        geo = {
+          id: id || ('geo_' + Date.now()),
+          ownerId: _getGeovisorCurrentUid(),
+          isPublic: false,
+          title: 'Nuevo Geovisor',
+          description: '',
+          center: [10.46, -73.25],
+          zoom: 11,
+          basemap: 'carto_light',
+          config: {},
+          layers: []
+        };
+      }
+      _gvBuilderDoc = JSON.parse(JSON.stringify(geo));
+      if (!_gvBuilderDoc.config) _gvBuilderDoc.config = {};
+      if (!Array.isArray(_gvBuilderDoc.config.canvasWidgets)) {
+        _gvBuilderDoc.config.canvasWidgets = _makeGvPresetWidgets('geoportal');
+      }
+      if (!_gvBuilderDoc.config.canvasBg) _gvBuilderDoc.config.canvasBg = '#f4f4f5';
+      _gvSelectedWidgetId = null;
+
+      // Sync top bar UI
+      document.getElementById('gvBuilderTitle').value = _gvBuilderDoc.title || '';
+      document.getElementById('gvBuilderPublicToggle').checked = Boolean(_gvBuilderDoc.isPublic);
+      toggleGvBuilderPublic(Boolean(_gvBuilderDoc.isPublic), true);
+      document.getElementById('gvBuilderBgColor').value = _gvBuilderDoc.config.canvasBg;
+
+      document.getElementById('geovisorCanvasBuilder')?.classList.remove('hidden');
+      document.getElementById('geovisorCanvasBuilder')?.classList.add('flex');
+
+      _renderGvBuilderLayersList();
+      renderGvCanvasStage();
+      renderGvWidgetInspector();
+    }
+
+    function closeGvCanvasBuilder() {
+      if (_gvBuilderLeafletMap) {
+        try { _gvBuilderLeafletMap.remove(); } catch (_) {}
+        _gvBuilderLeafletMap = null;
+      }
+      document.getElementById('geovisorCanvasBuilder')?.classList.add('hidden');
+      document.getElementById('geovisorCanvasBuilder')?.classList.remove('flex');
+      _gvBuilderDoc = null;
+      _gvSelectedWidgetId = null;
+    }
+
+    function toggleGvBuilderPublic(isPub, skipToast) {
+      if (!_gvBuilderDoc) return;
+      _gvBuilderDoc.isPublic = Boolean(isPub);
+      const lbl = document.getElementById('gvBuilderPublicLabel');
+      if (lbl) {
+        lbl.textContent = isPub ? 'PÚBLICO' : 'PRIVADO';
+        lbl.className = isPub ? 'text-[10px] font-black uppercase text-emerald-700' : 'text-[10px] font-black uppercase text-amber-700';
+      }
+      if (!skipToast) toast(isPub ? 'El geovisor será PÚBLICO al guardar/publicar' : 'El geovisor quedará en modo PRIVADO', 'info');
+    }
+
+    function setGvCanvasBgColor(col) {
+      if (!_gvBuilderDoc) return;
+      _gvBuilderDoc.config.canvasBg = col;
+      const stage = document.getElementById('gvCanvasStage');
+      if (stage) stage.style.backgroundColor = col;
+    }
+
+    function applyGvCanvasPreset(preset) {
+      if (!_gvBuilderDoc) return;
+      _gvBuilderDoc.config.canvasWidgets = _makeGvPresetWidgets(preset);
+      _gvBuilderDoc.config.canvasBg = preset === 'dark' ? '#09090b' : '#f4f4f5';
+      document.getElementById('gvBuilderBgColor').value = _gvBuilderDoc.config.canvasBg;
+      _gvSelectedWidgetId = null;
+      renderGvCanvasStage();
+      renderGvWidgetInspector();
+    }
+
+    function onGvPaletteDragStart(ev, type) {
+      ev.dataTransfer.setData('text/plain', type);
+    }
+
+    function onGvCanvasDrop(ev) {
+      ev.preventDefault();
+      const type = ev.dataTransfer.getData('text/plain');
+      if (!type || !_GV_WIDGET_META[type]) return;
+      const stage = document.getElementById('gvCanvasStage');
+      const rect = stage.getBoundingClientRect();
+      const meta = _GV_WIDGET_META[type];
+      let x = ((ev.clientX - rect.left) / rect.width) * 100 - meta.w / 2;
+      let y = ((ev.clientY - rect.top) / rect.height) * 100 - meta.h / 2;
+      x = Math.max(0, Math.min(100 - meta.w, Math.round(x * 2) / 2));
+      y = Math.max(0, Math.min(100 - meta.h, Math.round(y * 2) / 2));
+      addGvCanvasWidget(type, x, y);
+    }
+
+    function addGvCanvasWidget(type, xPos, yPos) {
+      if (!_gvBuilderDoc) return;
+      const meta = _GV_WIDGET_META[type];
+      if (!meta) return;
+      const id = 'w_' + type + '_' + Date.now().toString(36);
+      const maxZ = (_gvBuilderDoc.config.canvasWidgets || []).reduce((m, w) => Math.max(m, w.z || 1), 1);
+      const widget = {
+        id,
+        type,
+        x: xPos != null ? xPos : 10,
+        y: yPos != null ? yPos : 12,
+        w: meta.w,
+        h: meta.h,
+        z: maxZ + 1,
+        bg: meta.bg,
+        color: meta.color,
+        radius: meta.radius,
+        opacity: 1,
+        props: {
+          title: meta.label,
+          text: type === 'text' ? 'Título o descripción personalizada' : (type === 'info' ? (_gvBuilderDoc.description || 'Información del indicador') : ''),
+          fontSize: 16,
+          align: 'left',
+          org: _gvBuilderDoc.config?.orgName || 'Organización',
+          accent: '#4f46e5',
+          basemap: 'carto_light',
+          placeholder: 'Buscar registro...',
+          logoUrl: '',
+          imageUrl: '',
+          allowMeasure: true,
+          allowBasemap: true,
+          allowHome: true,
+          allowFullscreen: true
+        }
+      };
+      _gvBuilderDoc.config.canvasWidgets.push(widget);
+      _gvSelectedWidgetId = id;
+      renderGvCanvasStage();
+      renderGvWidgetInspector();
+    }
+
+    function _renderGvWidgetInnerHtml(w, doc, isRuntime) {
+      const p = w.props || {};
+      const layers = doc.layers || [];
+      if (w.type === 'map') {
+        return `<div id="${isRuntime ? 'gvRuntimeMap' : 'gvBuilderMap'}" class="w-full h-full"></div>`;
+      }
+      if (w.type === 'header') {
+        const logoHtml = p.logoUrl ? `<img src="${p.logoUrl}" class="h-7 w-auto max-w-[100px] object-contain">` : `<span class="material-symbols-outlined text-[20px]" style="color:${escHtml(p.accent || '#9f1239')}">public</span>`;
+        return `<div class="w-full h-full px-3 flex items-center gap-2.5 border-b border-black/10 overflow-hidden">
+          ${logoHtml}
+          <span class="text-xs font-black uppercase tracking-wider opacity-75 shrink-0">${escHtml(p.org || '')}</span>
+          <span class="h-4 w-px bg-current opacity-20 shrink-0"></span>
+          <span class="text-sm font-bold truncate">${escHtml(p.title || doc.title || 'Geovisor')}</span>
+        </div>`;
+      }
+      if (w.type === 'catalog') {
+        const grouped = new Map();
+        layers.forEach((l, i) => {
+          const cat = (l.category || 'Capas').trim();
+          if (!grouped.has(cat)) grouped.set(cat, []);
+          grouped.get(cat).push({ l, i });
+        });
+        const listHtml = layers.length === 0
+          ? `<div class="text-[11px] opacity-60 text-center py-6">Sube capas o bases de datos</div>`
+          : Array.from(grouped.entries()).map(([cat, items]) => `
+            <div class="rounded-lg border border-black/10 overflow-hidden mb-2">
+              <div class="px-2.5 py-1.5 text-[11px] font-bold bg-black/5 flex items-center justify-between">
+                <span>${escHtml(cat)}</span><span>${items.length}</span>
+              </div>
+              <div class="p-1.5 space-y-1">
+                ${items.map(({ l, i }) => `
+                  <label class="flex items-center gap-2 text-[11px] px-1 py-0.5 rounded hover:bg-black/5 cursor-pointer">
+                    <input type="checkbox" ${l.visible !== false ? 'checked' : ''} ${isRuntime ? `onchange="toggleGvRuntimeLayer(${i}, this.checked)"` : ''} class="accent-indigo-600">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escHtml(l.color || '#38bdf8')};"></span>
+                    <span class="truncate font-medium">${escHtml(l.name)}</span>
+                  </label>`).join('')}
+              </div>
+            </div>`).join('');
+        return `<div class="w-full h-full p-2.5 flex flex-col overflow-hidden border-r border-black/10">
+          <div class="text-xs font-extrabold uppercase tracking-wider mb-2 shrink-0">${escHtml(p.title || 'Temas y Capas')}</div>
+          <div class="flex-1 overflow-y-auto custom-scrollbar">${listHtml}</div>
+        </div>`;
+      }
+      if (w.type === 'legend') {
+        const legHtml = layers.length === 0
+          ? `<div class="text-[11px] opacity-60">Sin capas</div>`
+          : layers.map((l, i) => `
+            <div class="p-2 rounded-lg border border-black/10 space-y-1">
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span class="flex items-center gap-1.5 truncate"><span class="w-3 h-3 rounded-sm inline-block" style="background:${escHtml(l.color || '#38bdf8')}"></span>${escHtml(l.name)}</span>
+                <span class="text-[10px] opacity-60">${Math.round((l.opacity != null ? l.opacity : 1) * 100)}%</span>
+              </div>
+              <input type="range" min="0" max="1" step="0.05" value="${l.opacity != null ? l.opacity : 1}" ${isRuntime ? `oninput="setGvRuntimeLayerOpacity(${i}, this.value)"` : ''} class="w-full h-1 accent-indigo-600">
+            </div>`).join('');
+        return `<div class="w-full h-full p-2.5 flex flex-col overflow-hidden border border-black/10">
+          <div class="text-xs font-extrabold uppercase tracking-wider mb-2 shrink-0">${escHtml(p.title || 'Leyenda')}</div>
+          <div class="flex-1 overflow-y-auto custom-scrollbar space-y-1.5">${legHtml}</div>
+        </div>`;
+      }
+      if (w.type === 'search') {
+        return `<div class="w-full h-full px-2.5 flex items-center gap-1.5 border border-black/15 relative">
+          <span class="material-symbols-outlined text-[16px] opacity-60">search</span>
+          <input type="text" ${isRuntime ? 'oninput="searchGvRuntimeFeatures(this.value)"' : ''} placeholder="${escHtml(p.placeholder || 'Buscar...')}" class="w-full bg-transparent text-xs outline-none">
+          ${isRuntime ? '<div id="gvRuntimeSearchDrop" class="hidden absolute top-full left-0 right-0 mt-1 bg-white text-zinc-900 rounded-xl shadow-2xl border border-zinc-200 max-h-48 overflow-y-auto z-50 p-1 text-xs"></div>' : ''}
+        </div>`;
+      }
+      if (w.type === 'info') {
+        return `<div class="w-full h-full p-2.5 flex flex-col overflow-hidden border border-black/10">
+          <div id="${isRuntime ? 'gvRuntimeInfoTitle' : ''}" class="text-xs font-extrabold uppercase tracking-wider mb-1.5 shrink-0">${escHtml(p.title || 'Información')}</div>
+          <div id="${isRuntime ? 'gvRuntimeInfoBody' : ''}" class="flex-1 overflow-y-auto custom-scrollbar text-[11px] leading-relaxed opacity-85">${escHtml(p.text || doc.description || 'Haz clic en un elemento del mapa')}</div>
+        </div>`;
+      }
+      if (w.type === 'table') {
+        const firstVec = layers.find(l => l.geoJson?.features?.length);
+        const feats = firstVec?.geoJson?.features || [];
+        const cols = feats.length ? Object.keys(feats[0].properties || {}).filter(k => k !== '_selected').slice(0, 6) : [];
+        const tblHtml = !feats.length
+          ? `<div class="text-[11px] opacity-60 p-3">Tabla de registros (sube CSV/Excel o capa vectorial)</div>`
+          : `<table class="w-full text-left text-[10px] border-collapse">
+              <thead><tr class="border-b border-black/15">${cols.map(c => `<th class="p-1.5 font-bold">${escHtml(c)}</th>`).join('')}</tr></thead>
+              <tbody>${feats.slice(0, 20).map((f, fi) => `<tr ${isRuntime ? `onclick="focusGvRuntimeFeature(0, ${fi})"` : ''} class="border-b border-black/5 hover:bg-black/5 cursor-pointer">${cols.map(c => `<td class="p-1.5 truncate max-w-[120px]">${escHtml(String(f.properties?.[c] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody>
+            </table>`;
+        return `<div class="w-full h-full p-2 flex flex-col overflow-hidden border border-black/10">
+          <div class="text-[11px] font-extrabold uppercase mb-1 shrink-0">${escHtml(p.title || 'Base de Datos')}</div>
+          <div class="flex-1 overflow-auto custom-scrollbar">${tblHtml}</div>
+        </div>`;
+      }
+      if (w.type === 'tools') {
+        return `<div class="w-full h-full px-2 flex items-center justify-around gap-1 border border-white/10 text-[11px] font-bold">
+          ${p.allowHome !== false ? `<button type="button" ${isRuntime ? 'onclick="resetGvRuntimeExtent()"' : ''} class="px-2 py-1 rounded hover:bg-white/15 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">home</span>Inicio</button>` : ''}
+          ${p.allowMeasure !== false ? `<button type="button" ${isRuntime ? 'onclick="toggleGvRuntimeMeasure()"' : ''} class="px-2 py-1 rounded hover:bg-white/15 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">square_foot</span>Medir</button>` : ''}
+          ${p.allowBasemap !== false ? `<button type="button" ${isRuntime ? 'onclick="cycleGvRuntimeBasemap()"' : ''} class="px-2 py-1 rounded hover:bg-white/15 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">map</span>Base</button>` : ''}
+          ${p.allowFullscreen !== false ? `<button type="button" ${isRuntime ? 'onclick="toggleGeovisorFullscreen()"' : ''} class="p-1 rounded hover:bg-white/15 cursor-pointer"><span class="material-symbols-outlined text-[15px]">fullscreen</span></button>` : ''}
+        </div>`;
+      }
+      if (w.type === 'text') {
+        return `<div class="w-full h-full p-2 flex items-center" style="font-size:${p.fontSize || 16}px; text-align:${p.align || 'left'}; font-weight:700;">
+          <div class="w-full">${escHtml(p.text || 'Texto Libre')}</div>
+        </div>`;
+      }
+      if (w.type === 'image') {
+        return p.imageUrl
+          ? `<img src="${p.imageUrl}" class="w-full h-full object-contain p-1">`
+          : `<div class="w-full h-full flex items-center justify-center border border-dashed border-zinc-400 text-[10px] text-zinc-500">Logo / Imagen</div>`;
+      }
+      return '';
+    }
+
+    function renderGvCanvasStage() {
+      const stage = document.getElementById('gvCanvasStage');
+      if (!stage || !_gvBuilderDoc) return;
+      stage.style.backgroundColor = _gvBuilderDoc.config?.canvasBg || '#f4f4f5';
+
+      // Destroy previous builder map instance cleanly before re-rendering
+      if (_gvBuilderLeafletMap) {
+        try { _gvBuilderLeafletMap.remove(); } catch (_) {}
+        _gvBuilderLeafletMap = null;
+      }
+
+      const grid = document.getElementById('gvCanvasGridOverlay');
+      const widgets = _gvBuilderDoc.config?.canvasWidgets || [];
+      stage.innerHTML = '';
+      if (grid) stage.appendChild(grid);
+
+      widgets.forEach(w => {
+        const isSel = w.id === _gvSelectedWidgetId;
+        const box = document.createElement('div');
+        box.setAttribute('data-widget-id', w.id);
+        box.style.cssText = `position:absolute; left:${w.x}%; top:${w.y}%; width:${w.w}%; height:${w.h}%; z-index:${w.z || 1}; background:${w.bg || '#fff'}; color:${w.color || '#18181b'}; border-radius:${w.radius || 0}px; opacity:${w.opacity != null ? w.opacity : 1}; outline:${isSel ? '2px solid #4f46e5' : '1px dashed rgba(99,102,241,0.35)'}; box-sizing:border-box; overflow:hidden;`;
+
+        const inner = document.createElement('div');
+        inner.className = 'w-full h-full ' + (w.type === 'map' ? 'pointer-events-none' : '');
+        inner.innerHTML = _renderGvWidgetInnerHtml(w, _gvBuilderDoc, false);
+        box.appendChild(inner);
+
+        // Drag handle pill on top-left
+        const handle = document.createElement('div');
+        handle.className = 'absolute top-1 left-1 z-30 px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold flex items-center gap-1 cursor-move shadow opacity-85 hover:opacity-100';
+        handle.innerHTML = `<span class="material-symbols-outlined text-[12px]">drag_indicator</span>${escHtml(_GV_WIDGET_META[w.type]?.label || w.type)}`;
+        handle.onmousedown = (ev) => startGvWidgetDrag(ev, w.id);
+        box.appendChild(handle);
+
+        // Resize corner handle on bottom-right
+        const resizer = document.createElement('div');
+        resizer.className = 'absolute bottom-0 right-0 z-30 w-3.5 h-3.5 bg-indigo-600 rounded-tl cursor-nwse-resize';
+        resizer.onmousedown = (ev) => startGvWidgetResize(ev, w.id);
+        box.appendChild(resizer);
+
+        box.onmousedown = (ev) => {
+          if (ev.target === handle || ev.target === resizer) return;
+          ev.stopPropagation();
+          selectGvCanvasWidget(w.id);
+        };
+
+        stage.appendChild(box);
+      });
+
+      // Initialize real Leaflet preview inside #gvBuilderMap if present
+      const mapEl = document.getElementById('gvBuilderMap');
+      if (mapEl && typeof L !== 'undefined') {
+        const mapW = widgets.find(x => x.type === 'map');
+        const bType = mapW?.props?.basemap || _gvBuilderDoc.basemap || 'carto_light';
+        _gvBuilderLeafletMap = L.map(mapEl, { zoomControl: false, attributionControl: false }).setView(_gvBuilderDoc.center || [10.46, -73.25], _gvBuilderDoc.zoom || 11);
+        _addGvBasemapLayer(_gvBuilderLeafletMap, bType);
+        _addGvLayersToMap(_gvBuilderLeafletMap, _gvBuilderDoc.layers || [], false);
+        setTimeout(() => { if (_gvBuilderLeafletMap) _gvBuilderLeafletMap.invalidateSize(); }, 100);
+      }
+    }
+
+    function selectGvCanvasWidget(id) {
+      _gvSelectedWidgetId = id;
+      const stage = document.getElementById('gvCanvasStage');
+      if (stage) {
+        stage.querySelectorAll('[data-widget-id]').forEach(el => {
+          el.style.outline = el.getAttribute('data-widget-id') === id ? '2px solid #4f46e5' : '1px dashed rgba(99,102,241,0.35)';
+        });
+      }
+      renderGvWidgetInspector();
+    }
+
+    function startGvWidgetDrag(ev, id) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectGvCanvasWidget(id);
+      const stage = document.getElementById('gvCanvasStage');
+      const w = (_gvBuilderDoc?.config?.canvasWidgets || []).find(x => x.id === id);
+      if (!stage || !w) return;
+      const rect = stage.getBoundingClientRect();
+      const startX = ev.clientX, startY = ev.clientY;
+      const origX = w.x, origY = w.y;
+      const snap = document.getElementById('gvBuilderSnapGrid')?.checked;
+
+      const onMove = (mEv) => {
+        const dxPct = ((mEv.clientX - startX) / rect.width) * 100;
+        const dyPct = ((mEv.clientY - startY) / rect.height) * 100;
+        let nx = Math.max(0, Math.min(100 - w.w, origX + dxPct));
+        let ny = Math.max(0, Math.min(100 - w.h, origY + dyPct));
+        if (snap) { nx = Math.round(nx * 2) / 2; ny = Math.round(ny * 2) / 2; }
+        w.x = nx; w.y = ny;
+        const el = stage.querySelector(`[data-widget-id="${id}"]`);
+        if (el) { el.style.left = nx + '%'; el.style.top = ny + '%'; }
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        renderGvWidgetInspector();
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    }
+
+    function startGvWidgetResize(ev, id) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectGvCanvasWidget(id);
+      const stage = document.getElementById('gvCanvasStage');
+      const w = (_gvBuilderDoc?.config?.canvasWidgets || []).find(x => x.id === id);
+      if (!stage || !w) return;
+      const rect = stage.getBoundingClientRect();
+      const startX = ev.clientX, startY = ev.clientY;
+      const origW = w.w, origH = w.h;
+      const snap = document.getElementById('gvBuilderSnapGrid')?.checked;
+
+      const onMove = (mEv) => {
+        const dwPct = ((mEv.clientX - startX) / rect.width) * 100;
+        const dhPct = ((mEv.clientY - startY) / rect.height) * 100;
+        let nw = Math.max(6, Math.min(100 - w.x, origW + dwPct));
+        let nh = Math.max(5, Math.min(100 - w.y, origH + dhPct));
+        if (snap) { nw = Math.round(nw * 2) / 2; nh = Math.round(nh * 2) / 2; }
+        w.w = nw; w.h = nh;
+        const el = stage.querySelector(`[data-widget-id="${id}"]`);
+        if (el) { el.style.width = nw + '%'; el.style.height = nh + '%'; }
+        if (w.type === 'map' && _gvBuilderLeafletMap) _gvBuilderLeafletMap.invalidateSize();
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        renderGvWidgetInspector();
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    }
+
+    function updateSelectedGvWidget(field, val, isProp = false) {
+      const w = (_gvBuilderDoc?.config?.canvasWidgets || []).find(x => x.id === _gvSelectedWidgetId);
+      if (!w) return;
+      if (isProp) {
+        if (!w.props) w.props = {};
+        w.props[field] = val;
+      } else {
+        w[field] = val;
+      }
+      renderGvCanvasStage();
+    }
+
+    function deleteSelectedGvWidget() {
+      if (!_gvBuilderDoc || !_gvSelectedWidgetId) return;
+      _gvBuilderDoc.config.canvasWidgets = (_gvBuilderDoc.config.canvasWidgets || []).filter(w => w.id !== _gvSelectedWidgetId);
+      _gvSelectedWidgetId = null;
+      renderGvCanvasStage();
+      renderGvWidgetInspector();
+    }
+
+    function renderGvWidgetInspector() {
+      const box = document.getElementById('gvWidgetInspector');
+      if (!box) return;
+      const w = (_gvBuilderDoc?.config?.canvasWidgets || []).find(x => x.id === _gvSelectedWidgetId);
+      if (!w) {
+        box.innerHTML = `<div class="text-center py-10 text-zinc-400 space-y-2">
+          <span class="material-symbols-outlined text-3xl text-zinc-300">touch_app</span>
+          <p class="text-[11px] font-medium">Haz clic en cualquier bloque del lienzo para moverlo, redimensionarlo o editar sus estilos.</p>
+        </div>`;
+        return;
+      }
+      const p = w.props || {};
+      box.innerHTML = `
+        <div class="flex items-center justify-between pb-2 border-b border-zinc-200">
+          <span class="font-extrabold text-zinc-900">${escHtml(_GV_WIDGET_META[w.type]?.label || w.type)}</span>
+          <button type="button" onclick="deleteSelectedGvWidget()" class="p-1 rounded hover:bg-red-50 text-red-500 cursor-pointer" title="Eliminar bloque"><span class="material-symbols-outlined text-[16px]">delete</span></button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <label>X (%)<input type="number" step="0.5" value="${w.x}" onchange="updateSelectedGvWidget('x', parseFloat(this.value)||0)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+          <label>Y (%)<input type="number" step="0.5" value="${w.y}" onchange="updateSelectedGvWidget('y', parseFloat(this.value)||0)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+          <label>Ancho (%)<input type="number" step="0.5" value="${w.w}" onchange="updateSelectedGvWidget('w', parseFloat(this.value)||10)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+          <label>Alto (%)<input type="number" step="0.5" value="${w.h}" onchange="updateSelectedGvWidget('h', parseFloat(this.value)||10)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <label>Fondo<input type="color" value="${w.bg && w.bg.startsWith('#') ? w.bg : '#ffffff'}" oninput="updateSelectedGvWidget('bg', this.value)" class="w-full h-7 rounded border border-zinc-200 cursor-pointer mt-0.5"></label>
+          <label>Texto<input type="color" value="${w.color && w.color.startsWith('#') ? w.color : '#18181b'}" oninput="updateSelectedGvWidget('color', this.value)" class="w-full h-7 rounded border border-zinc-200 cursor-pointer mt-0.5"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <label>Capa Z<input type="number" value="${w.z || 1}" onchange="updateSelectedGvWidget('z', parseInt(this.value)||1)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+          <label>Borde (px)<input type="number" value="${w.radius || 0}" onchange="updateSelectedGvWidget('radius', parseInt(this.value)||0)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+        </div>
+        ${w.type === 'header' ? `
+          <label class="block text-[11px]">Título<input type="text" value="${escHtml(p.title||'')}" onchange="updateSelectedGvWidget('title', this.value, true)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+          <label class="block text-[11px]">Organización<input type="text" value="${escHtml(p.org||'')}" onchange="updateSelectedGvWidget('org', this.value, true)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+        ` : ''}
+        ${w.type === 'text' || w.type === 'info' ? `
+          <label class="block text-[11px]">Título<input type="text" value="${escHtml(p.title||'')}" onchange="updateSelectedGvWidget('title', this.value, true)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5"></label>
+          <label class="block text-[11px]">Contenido<textarea rows="3" onchange="updateSelectedGvWidget('text', this.value, true)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5">${escHtml(p.text||'')}</textarea></label>
+        ` : ''}
+        ${w.type === 'map' ? `
+          <label class="block text-[11px]">Mapa Base
+            <select onchange="updateSelectedGvWidget('basemap', this.value, true)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5">
+              <option value="carto_light" ${p.basemap==='carto_light'?'selected':''}>Claro (Positron)</option>
+              <option value="carto_dark" ${p.basemap==='carto_dark'?'selected':''}>Nocturno (Dark)</option>
+              <option value="esri_sat" ${p.basemap==='esri_sat'?'selected':''}>Satélite Esri</option>
+              <option value="osm" ${p.basemap==='osm'?'selected':''}>OpenStreetMap</option>
+            </select>
+          </label>
+        ` : ''}
+        ${w.type === 'image' || w.type === 'header' ? `
+          <label class="block py-1.5 px-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-center font-bold cursor-pointer">
+            Subir Imagen / Logo
+            <input type="file" accept="image/*" class="hidden" onchange="uploadGvWidgetImage(this, '${w.type === 'header' ? 'logoUrl' : 'imageUrl'}')">
+          </label>
+        ` : ''}
+      `;
+    }
+
+    function uploadGvWidgetImage(input, propKey) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = (e) => updateSelectedGvWidget(propKey, e.target.result, true);
+      r.readAsDataURL(file);
+    }
+
+    function openGvBuilderLayersModal() {
+      _renderGvBuilderLayersList();
+      document.getElementById('gvBuilderLayersModal')?.classList.remove('hidden');
+    }
+
+    async function handleGvBuilderFilesUpload(files) {
+      if (!_gvBuilderDoc) return;
+      _geovisorBuilderLayers = _gvBuilderDoc.layers || [];
+      await handleGeovisorLayerFilesUpload(files);
+      _gvBuilderDoc.layers = _geovisorBuilderLayers;
+      _renderGvBuilderLayersList();
+      renderGvCanvasStage();
+    }
+
+    async function addGvBuilderWebService() {
+      if (!_gvBuilderDoc) return;
+      const type = document.getElementById('gvSvcType')?.value || 'wms';
+      const name = document.getElementById('gvSvcName')?.value.trim() || 'Servicio Web';
+      const url = document.getElementById('gvSvcUrl')?.value.trim();
+      const wmsLayers = document.getElementById('gvSvcWmsLayer')?.value.trim() || '0';
+      if (!url) { toast('Ingresa la URL', 'warning'); return; }
+      if (!_gvBuilderDoc.layers) _gvBuilderDoc.layers = [];
+      if (type === 'geojson_url') {
+        try {
+          const resp = await fetch(url);
+          _gvBuilderDoc.layers.push({ id: 'url_' + Date.now(), name, type: 'vector', color: '#38bdf8', visible: true, opacity: 0.85, geoJson: await resp.json() });
+        } catch (e) { toast(e.message, 'error'); return; }
+      } else if (type === 'wms') {
+        _gvBuilderDoc.layers.push({ id: 'wms_' + Date.now(), name, type: 'wms', color: '#10b981', visible: true, opacity: 0.9, wmsUrl: url, wmsLayers });
+      } else {
+        _gvBuilderDoc.layers.push({ id: 'xyz_' + Date.now(), name, type: 'xyz', color: '#f59e0b', visible: true, opacity: 0.9, xyzUrl: url });
+      }
+      document.getElementById('gvSvcName').value = '';
+      document.getElementById('gvSvcUrl').value = '';
+      _renderGvBuilderLayersList();
+      renderGvCanvasStage();
+    }
+
+    function _renderGvBuilderLayersList() {
+      const layers = _gvBuilderDoc?.layers || [];
+      const badge = document.getElementById('gvBuilderLayersBadge');
+      if (badge) badge.textContent = String(layers.length);
+
+      const pal = document.getElementById('gvBuilderPaletteLayers');
+      if (pal) {
+        pal.innerHTML = layers.length === 0
+          ? '<div class="text-zinc-400 text-[10px]">Sin capas cargadas</div>'
+          : layers.map(l => `<div class="flex items-center gap-1.5 truncate text-zinc-700"><span class="w-2 h-2 rounded-full shrink-0" style="background:${escHtml(l.color||'#38bdf8')}"></span><span class="truncate">${escHtml(l.name)}</span></div>`).join('');
+      }
+
+      const modalList = document.getElementById('gvBuilderLayersModalList');
+      if (modalList) {
+        modalList.innerHTML = layers.map((l, idx) => `
+          <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5 text-xs">
+            <div class="flex items-center gap-2">
+              <input type="checkbox" ${l.visible !== false ? 'checked' : ''} onchange="_gvBuilderDoc.layers[${idx}].visible=this.checked; renderGvCanvasStage();" class="accent-indigo-600">
+              <input type="color" value="${escHtml(l.color || '#38bdf8')}" onchange="_gvBuilderDoc.layers[${idx}].color=this.value; renderGvCanvasStage();" class="w-6 h-6 rounded border cursor-pointer p-0 bg-white">
+              <input type="text" value="${escHtml(l.name || 'Capa')}" onchange="_gvBuilderDoc.layers[${idx}].name=this.value; _renderGvBuilderLayersList(); renderGvCanvasStage();" class="flex-1 bg-white border border-zinc-200 rounded px-2 py-1 font-bold">
+              <button type="button" onclick="_gvBuilderDoc.layers.splice(${idx}, 1); _renderGvBuilderLayersList(); renderGvCanvasStage();" class="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"><span class="material-symbols-outlined text-[16px]">delete</span></button>
+            </div>
+            <input type="text" value="${escHtml(l.category || '')}" onchange="_gvBuilderDoc.layers[${idx}].category=this.value; renderGvCanvasStage();" placeholder="Categoría / Tema (ej: Demografía, Catastro)" class="w-full bg-white border border-zinc-200 rounded px-2 py-1 text-[11px]">
+          </div>`).join('');
+      }
+    }
+
+    function saveGvCanvasBuilder(publishNow = false) {
+      if (!_gvBuilderDoc) return;
+      _gvBuilderDoc.title = document.getElementById('gvBuilderTitle')?.value.trim() || 'Geovisor';
+      if (publishNow) {
+        _gvBuilderDoc.isPublic = true;
+        document.getElementById('gvBuilderPublicToggle').checked = true;
+        toggleGvBuilderPublic(true, true);
+      }
+      if (_gvBuilderLeafletMap) {
+        const c = _gvBuilderLeafletMap.getCenter();
+        _gvBuilderDoc.center = [c.lat, c.lng];
+        _gvBuilderDoc.zoom = _gvBuilderLeafletMap.getZoom();
+      }
+      saveGeovisorToStorage(_gvBuilderDoc);
+      if (publishNow) {
+        openGeovisorShareModal(_gvBuilderDoc);
+        toast('¡Geovisor publicado! Comparte el enlace o QR con tu cliente.', 'success');
+      } else {
+        toast(_gvBuilderDoc.isPublic ? 'Geovisor guardado (Público)' : 'Borrador privado guardado', 'success');
+      }
+    }
+
+    function previewGvCanvasBuilder() {
+      if (!_gvBuilderDoc) return;
+      saveGvCanvasBuilder(false);
+      _gvRuntimePreviewFromBuilder = true;
+      renderGeovisorCanvasRuntime(_gvBuilderDoc, true);
+    }
+
+    function _addGvBasemapLayer(mapInst, type) {
+      let url = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+      if (type === 'carto_dark') url = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+      else if (type === 'esri_sat') url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      else if (type === 'osm') url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+      return L.tileLayer(url, { maxZoom: 19 }).addTo(mapInst);
+    }
+
+    function _addGvLayersToMap(mapInst, layers, interactive) {
+      const insts = [];
+      const boundsArr = [];
+      layers.forEach(l => {
+        let inst = null;
+        const op = l.opacity != null ? l.opacity : 1;
+        const col = l.color || '#38bdf8';
+        if (l.geoJson) {
+          inst = L.geoJSON(l.geoJson, {
+            style: (f) => ({ color: f.properties?.color || col, fillColor: f.properties?.color || col, weight: 2.5, opacity: op * 0.9, fillOpacity: op * 0.3 }),
+            pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: f.properties?.color || col, fillOpacity: op * 0.95 }),
+            onEachFeature: interactive ? (feat, layerInst) => {
+              layerInst.on('click', () => {
+                const t = document.getElementById('gvRuntimeInfoTitle');
+                const b = document.getElementById('gvRuntimeInfoBody');
+                if (t) t.textContent = l.name || 'Elemento';
+                if (b) {
+                  b.innerHTML = Object.entries(feat.properties || {}).filter(([k]) => k !== '_selected').map(([k, v]) =>
+                    `<div class="flex justify-between py-0.5 border-b border-black/10"><span>${escHtml(k)}</span><b>${escHtml(String(v ?? ''))}</b></div>`
+                  ).join('');
+                }
+              });
+            } : undefined
+          });
+          if (l.visible !== false) { inst.addTo(mapInst); try { boundsArr.push(inst.getBounds()); } catch(_) {} }
+        } else if (l.type === 'wms' && l.wmsUrl) {
+          inst = L.tileLayer.wms(l.wmsUrl, { layers: l.wmsLayers || '0', format: 'image/png', transparent: true, opacity: op });
+          if (l.visible !== false) inst.addTo(mapInst);
+        } else if (l.type === 'xyz' && l.xyzUrl) {
+          inst = L.tileLayer(l.xyzUrl, { opacity: op });
+          if (l.visible !== false) inst.addTo(mapInst);
+        } else if (l.storageUrl && l.bounds) {
+          inst = L.imageOverlay(l.storageUrl, l.bounds, { opacity: op });
+          if (l.visible !== false) { inst.addTo(mapInst); boundsArr.push(L.latLngBounds(l.bounds)); }
+        }
+        insts.push({ config: l, instance: inst });
+      });
+      if (boundsArr.length > 0) {
+        try {
+          const gb = boundsArr.reduce((acc, b) => acc.extend(b), L.latLngBounds(boundsArr[0]));
+          if (gb.isValid()) mapInst.fitBounds(gb, { padding: [40, 40], maxZoom: 15 });
+        } catch (_) {}
+      }
+      return insts;
+    }
+
+    function renderGeovisorCanvasRuntime(geo, openedByOwner) {
+      const rt = document.getElementById('geovisorCanvasRuntime');
+      if (!rt) return;
+      document.getElementById('geovisorTopBar')?.classList.add('hidden');
+      document.getElementById('geoSlotLeft')?.classList.add('hidden');
+      document.getElementById('geoSlotRight')?.classList.add('hidden');
+      rt.style.backgroundColor = geo.config?.canvasBg || '#f4f4f5';
+      rt.innerHTML = '';
+      rt.classList.remove('hidden');
+
+      if (_gvRuntimeLeafletMap) {
+        try { _gvRuntimeLeafletMap.remove(); } catch (_) {}
+        _gvRuntimeLeafletMap = null;
+      }
+
+      const widgets = geo.config?.canvasWidgets || [];
+      widgets.forEach(w => {
+        const el = document.createElement('div');
+        el.style.cssText = `position:absolute; left:${w.x}%; top:${w.y}%; width:${w.w}%; height:${w.h}%; z-index:${w.z || 1}; background:${w.bg || '#fff'}; color:${w.color || '#18181b'}; border-radius:${w.radius || 0}px; opacity:${w.opacity != null ? w.opacity : 1}; overflow:hidden;`;
+        el.innerHTML = _renderGvWidgetInnerHtml(w, geo, true);
+        rt.appendChild(el);
+      });
+
+      if (openedByOwner && _gvRuntimePreviewFromBuilder) {
+        const backBtn = document.createElement('button');
+        backBtn.className = 'fixed bottom-4 right-4 z-[10055] px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold shadow-2xl cursor-pointer';
+        backBtn.textContent = '← Volver al Diseñador';
+        backBtn.onclick = () => {
+          rt.classList.add('hidden');
+          _gvRuntimePreviewFromBuilder = false;
+        };
+        rt.appendChild(backBtn);
+      }
+
+      const mapEl = document.getElementById('gvRuntimeMap');
+      if (mapEl && typeof L !== 'undefined') {
+        const mapW = widgets.find(x => x.type === 'map');
+        _gvRuntimeLeafletMap = L.map(mapEl, { preferCanvas: true }).setView(geo.center || [10.46, -73.25], geo.zoom || 11);
+        _addGvBasemapLayer(_gvRuntimeLeafletMap, mapW?.props?.basemap || geo.basemap || 'carto_light');
+        _gvRuntimeLayerInsts = _addGvLayersToMap(_gvRuntimeLeafletMap, geo.layers || [], true);
+        setTimeout(() => { if (_gvRuntimeLeafletMap) _gvRuntimeLeafletMap.invalidateSize(); }, 150);
+      }
+    }
+
+    function toggleGvRuntimeLayer(idx, vis) {
+      const item = _gvRuntimeLayerInsts[idx];
+      if (!item?.instance || !_gvRuntimeLeafletMap) return;
+      if (vis) item.instance.addTo(_gvRuntimeLeafletMap);
+      else _gvRuntimeLeafletMap.removeLayer(item.instance);
+    }
+
+    function setGvRuntimeLayerOpacity(idx, op) {
+      const item = _gvRuntimeLayerInsts[idx];
+      if (!item?.instance) return;
+      const v = parseFloat(op);
+      if (item.instance.setStyle) item.instance.setStyle({ fillOpacity: v * 0.35, opacity: v });
+      else if (item.instance.setOpacity) item.instance.setOpacity(v);
+    }
+
+    function searchGvRuntimeFeatures(q) {
+      const drop = document.getElementById('gvRuntimeSearchDrop');
+      if (!drop || !_currentActiveGeovisor) return;
+      const term = (q || '').trim().toLowerCase();
+      if (term.length < 2) { drop.classList.add('hidden'); return; }
+      const hits = [];
+      (_currentActiveGeovisor.layers || []).forEach((l, li) => {
+        (l.geoJson?.features || []).forEach((f, fi) => {
+          const hit = Object.entries(f.properties || {}).find(([k, v]) => k !== '_selected' && String(v).toLowerCase().includes(term));
+          if (hit && hits.length < 15) hits.push({ li, fi, label: String(hit[1]), layer: l.name });
+        });
+      });
+      drop.innerHTML = hits.length ? hits.map(h => `<button onclick="focusGvRuntimeFeature(${h.li},${h.fi}); document.getElementById('gvRuntimeSearchDrop').classList.add('hidden');" class="w-full text-left px-2 py-1 hover:bg-zinc-100 rounded flex justify-between"><b>${escHtml(h.label)}</b><span class="opacity-60">${escHtml(h.layer)}</span></button>`).join('') : '<div class="p-2 opacity-60">Sin resultados</div>';
+      drop.classList.remove('hidden');
+    }
+
+    function focusGvRuntimeFeature(li, fi) {
+      const feat = _currentActiveGeovisor?.layers?.[li]?.geoJson?.features?.[fi];
+      if (!feat || !_gvRuntimeLeafletMap) return;
+      try {
+        const b = L.geoJSON(feat).getBounds();
+        if (b.isValid()) _gvRuntimeLeafletMap.fitBounds(b, { padding: [50, 50], maxZoom: 16 });
+      } catch (_) {}
+    }
+
+    function resetGvRuntimeExtent() {
+      if (_gvRuntimeLeafletMap && _currentActiveGeovisor) {
+        _gvRuntimeLeafletMap.setView(_currentActiveGeovisor.center || [10.46, -73.25], _currentActiveGeovisor.zoom || 11);
+      }
+    }
+
     // Global window bindings
+    window.openGvCanvasBuilder = openGvCanvasBuilder;
+    window.closeGvCanvasBuilder = closeGvCanvasBuilder;
+    window.toggleGvBuilderPublic = toggleGvBuilderPublic;
+    window.setGvCanvasBgColor = setGvCanvasBgColor;
+    window.applyGvCanvasPreset = applyGvCanvasPreset;
+    window.onGvPaletteDragStart = onGvPaletteDragStart;
+    window.onGvCanvasDrop = onGvCanvasDrop;
+    window.addGvCanvasWidget = addGvCanvasWidget;
+    window.selectGvCanvasWidget = selectGvCanvasWidget;
+    window.updateSelectedGvWidget = updateSelectedGvWidget;
+    window.deleteSelectedGvWidget = deleteSelectedGvWidget;
+    window.uploadGvWidgetImage = uploadGvWidgetImage;
+    window.openGvBuilderLayersModal = openGvBuilderLayersModal;
+    window.handleGvBuilderFilesUpload = handleGvBuilderFilesUpload;
+    window.addGvBuilderWebService = addGvBuilderWebService;
+    window.saveGvCanvasBuilder = saveGvCanvasBuilder;
+    window.previewGvCanvasBuilder = previewGvCanvasBuilder;
+    window.renderGeovisorCanvasRuntime = renderGeovisorCanvasRuntime;
+    window.toggleGvRuntimeLayer = toggleGvRuntimeLayer;
+    window.setGvRuntimeLayerOpacity = setGvRuntimeLayerOpacity;
+    window.searchGvRuntimeFeatures = searchGvRuntimeFeatures;
+    window.focusGvRuntimeFeature = focusGvRuntimeFeature;
+    window.resetGvRuntimeExtent = resetGvRuntimeExtent;
     window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
     window.applyGeovisorLayoutPreset = applyGeovisorLayoutPreset;
     window.setGeovisorWidgetZone = setGeovisorWidgetZone;
