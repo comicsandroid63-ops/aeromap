@@ -601,6 +601,7 @@
     body.geovisor-mode #supervisedMapDock,
     body.geovisor-mode #symbologyPanel,
     body.geovisor-mode #floatingVectorStylePanel,
+    body.geovisor-mode #geovisorWorkspaceEditBar,
     body.geovisor-mode #layoutPaper,
     body.geovisor-mode #layoutToolsPanel {
       display: none !important;
@@ -3909,6 +3910,38 @@
         <span class="material-symbols-outlined text-[16px]">public</span>
         Geovisor
       </button>
+
+      <!-- Floating Geovisor Workspace Editing Bar (visible when editing a Geovisor inside full #workspace) -->
+      <div id="geovisorWorkspaceEditBar" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-[1200] bg-zinc-900/95 backdrop-blur-md text-white px-4 py-2 rounded-2xl shadow-2xl border border-indigo-400/40 flex items-center gap-2.5 flex-wrap max-w-[95vw]">
+        <div class="flex items-center gap-2 pr-2 border-r border-white/15">
+          <span class="material-symbols-outlined text-indigo-400 text-[18px]">public</span>
+          <div class="leading-tight">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">Editando Geovisor</span>
+              <span id="wsGeoEditBadge" class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">PRIVADO</span>
+            </div>
+            <div id="wsGeoEditTitle" class="text-xs font-bold text-white max-w-[180px] truncate">Geovisor</div>
+          </div>
+        </div>
+        <button type="button" onclick="openWorkspaceGeovisorSettings()" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">tune</span>
+          Marca y Permisos
+        </button>
+        <button type="button" onclick="saveGeovisorFromWorkspace(false)" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">save</span>
+          Guardar
+        </button>
+        <button type="button" onclick="saveGeovisorFromWorkspace(true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold flex items-center gap-1 cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">rocket_launch</span>
+          Publicar
+        </button>
+        <button type="button" onclick="previewWorkspaceGeovisor()" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1 cursor-pointer" title="Ver como visitante">
+          <span class="material-symbols-outlined text-[15px]">visibility</span>
+        </button>
+        <button type="button" onclick="closeGeovisorWorkspaceEditor()" class="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer" title="Cerrar barra de edición">
+          <span class="material-symbols-outlined text-[16px]">close</span>
+        </button>
+      </div>
 
       <div class="flex items-center gap-2 border-l border-zinc-200 pl-4 ml-2">
         <button class="w-8 h-8 rounded-full hover:bg-zinc-100 flex items-center justify-center" onclick="saveMapBookmark()" title="Guardar marcador espacial">
@@ -62394,6 +62427,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function openPublishGeovisorModal() {
+      if (_editingWorkspaceGeovisor) {
+        openWorkspaceGeovisorSettings();
+        return;
+      }
       const currentPid = (typeof _currentProject !== 'undefined' && _currentProject?.id) || '';
       openCreateGeovisorModal(currentPid);
     }
@@ -62462,7 +62499,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       saveGeovisorToStorage(geovisor);
       closeCreateGeovisorModal();
 
-      if (window.__isGeovisorMode && _currentActiveGeovisor?.id === geovisor.id) {
+      if (_editingWorkspaceGeovisor && _editingWorkspaceGeovisor.id === geovisor.id) {
+        _editingWorkspaceGeovisor = geovisor;
+        _updateWorkspaceGeovisorBar();
+        toast(isPublic ? '¡Geovisor actualizado y PUBLICADO!' : 'Configuración del Geovisor guardada.', 'success');
+      } else if (window.__isGeovisorMode && _currentActiveGeovisor?.id === geovisor.id) {
         openGeovisorViewer(geovisor.id, geovisor, true);
       } else {
         openGeovisorShareModal(geovisor);
@@ -63409,60 +63450,161 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     // ═══════════════════════════════════════════════════════════
-    // Geovisor Studio Workspace (Split-Screen Live Editor)
+    // Geovisor Full Workspace Editor (Opens real #workspace canvas)
     // ═══════════════════════════════════════════════════════════
 
     let _studioWorkingGeovisor = null;
+    let _editingWorkspaceGeovisor = null;
 
-    function openGeovisorStudioWorkspace(id, directGeo) {
+    async function openGeovisorStudioWorkspace(id, directGeo) {
       let geo = directGeo || getSavedGeovisores().find(g => g.id === id);
       if (!geo) {
         toast('Geovisor no encontrado', 'warning');
         return;
       }
-      _studioWorkingGeovisor = JSON.parse(JSON.stringify(geo));
-      _editingGeovisorId = _studioWorkingGeovisor.id;
-      _geovisorBuilderLayers = _studioWorkingGeovisor.layers || [];
-      _geovisorBuilderLogo = _studioWorkingGeovisor.config?.logoUrl || '';
 
-      const cfg = _studioWorkingGeovisor.config || {};
-      const setVal = (eid, val) => { const el = document.getElementById(eid); if (el) el.value = val; };
-      const setChk = (eid, val) => { const el = document.getElementById(eid); if (el) el.checked = Boolean(val); };
+      _editingWorkspaceGeovisor = JSON.parse(JSON.stringify(geo));
+      _editingGeovisorId = _editingWorkspaceGeovisor.id;
+      _geovisorBuilderLogo = _editingWorkspaceGeovisor.config?.logoUrl || '';
 
-      setChk('studioIsPublicToggle', _studioWorkingGeovisor.isPublic);
-      setVal('studioTitleInput', _studioWorkingGeovisor.title || '');
-      setVal('studioOrgInput', cfg.orgName || '');
-      setVal('studioDescInput', _studioWorkingGeovisor.description || '');
-      setVal('studioThemeMode', cfg.themeMode || 'dark');
-      setVal('studioAccentColor', cfg.accentColor || '#4f46e5');
-      setVal('studioDefaultBasemap', _studioWorkingGeovisor.basemap || 'carto_dark');
-      setVal('studioDrawerSide', cfg.drawerSide || 'right_closed');
+      // Exit viewer-only mode & open the FULL Map Creation Workspace (#workspace)
+      window.__isGeovisorMode = false;
+      window.__geovisorStrictVisitor = false;
+      document.body.classList.remove('geovisor-mode', 'geovisor-theme-light', 'geovisor-studio-mode');
+      const topBar = document.getElementById('geovisorTopBar');
+      if (topBar) { topBar.classList.add('hidden'); topBar.style.display = 'none'; }
+      document.getElementById('geovisorStudioSidebar')?.classList.add('hidden');
+      document.getElementById('geovisorLayersDrawer')?.classList.add('hidden');
+      document.getElementById('geovisorTableDrawer')?.classList.add('hidden');
+      document.getElementById('geovisorCoordsHud')?.classList.add('hidden');
+      document.getElementById('geovisorInfoCard')?.classList.add('hidden');
+      document.getElementById('geovisorMeasureHUD')?.classList.add('hidden');
+      document.getElementById('geovisorPrivateScreen')?.classList.add('hidden');
 
-      setChk('studioOptLayers', cfg.allowLayers !== false);
-      setChk('studioOptInspect', cfg.allowInspect !== false);
-      setChk('studioOptSearch', cfg.allowSearch !== false);
-      setChk('studioOptTable', cfg.allowTable !== false);
-      setChk('studioOptMeasure', cfg.allowMeasure !== false);
-      setChk('studioOptBasemap', cfg.allowBasemap !== false);
-      setChk('studioOptCoords', cfg.allowCoords !== false);
-      setChk('studioOptExport', cfg.allowExport === true);
+      document.getElementById('landingPage')?.classList.add('hidden');
+      document.getElementById('loginDashboard')?.classList.add('hidden');
+      document.getElementById('projectDashboard')?.classList.add('hidden');
+      document.getElementById('workspace')?.classList.remove('hidden');
 
-      document.body.classList.add('geovisor-studio-mode');
-      switchGeovisorStudioWorkspaceTab('layers');
-      _renderStudioSidebarLayers();
-      _updateStudioVisibilityBadge();
+      // Show editing bar inside full #workspace
+      _updateWorkspaceGeovisorBar();
 
-      // Open live geovisor preview on the right side
-      openGeovisorViewer(_studioWorkingGeovisor.id, _studioWorkingGeovisor, true);
-      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 250);
+      // Ensure map is ready & load Geovisor layers into the real workspace
+      if (typeof state !== 'undefined' && state.map) {
+        setTimeout(() => state.map.invalidateSize(), 150);
+        if (_editingWorkspaceGeovisor.center && _editingWorkspaceGeovisor.zoom) {
+          state.map.setView(_editingWorkspaceGeovisor.center, _editingWorkspaceGeovisor.zoom);
+        }
+      }
+
+      // Clear existing workspace layers if any, then load Geovisor layers into state.layers
+      if (typeof state !== 'undefined' && Array.isArray(state.layers)) {
+        const existingIds = state.layers.map(l => l.id);
+        for (const lid of existingIds) {
+          if (typeof removeLayer === 'function') {
+            try { removeLayer(lid, true); } catch (_) {}
+          }
+        }
+      }
+
+      const layers = _editingWorkspaceGeovisor.layers || [];
+      for (const l of layers) {
+        if (l.geoJson && typeof addVectorLayer === 'function') {
+          try {
+            await addVectorLayer(l.geoJson, l.name || 'Capa', {
+              color: l.color || '#38bdf8',
+              silent: true,
+              skipAutoCloudUpload: true
+            });
+          } catch (err) {
+            console.warn('[Geovisor Workspace] Error loading vector layer:', l.name, err);
+          }
+        } else if (l.storageUrl && l.bounds && typeof state !== 'undefined' && state.map) {
+          try {
+            const ov = L.imageOverlay(l.storageUrl, l.bounds, { opacity: l.opacity != null ? l.opacity : 0.9 }).addTo(state.map);
+            const rid = l.id || ('raster_' + Date.now());
+            state.layers.push({
+              id: rid,
+              name: l.name || 'Raster',
+              type: 'raster',
+              visible: l.visible !== false,
+              opacity: l.opacity != null ? l.opacity : 0.9,
+              storageUrl: l.storageUrl,
+              bounds: L.latLngBounds(l.bounds),
+              _imageOverlay: ov,
+              mapLayer: ov
+            });
+          } catch (_) {}
+        }
+      }
+
+      if (typeof updateLayerList === 'function') updateLayerList();
+      if (typeof renderActiveLayers === 'function') renderActiveLayers();
+      toast(`Editando "${_editingWorkspaceGeovisor.title}" en el lienzo. Sube capas, edita estilos y pulsa Guardar o Publicar.`, 'info');
+    }
+
+    function _updateWorkspaceGeovisorBar() {
+      const bar = document.getElementById('geovisorWorkspaceEditBar');
+      const titleEl = document.getElementById('wsGeoEditTitle');
+      const badgeEl = document.getElementById('wsGeoEditBadge');
+      if (!bar) return;
+      if (!_editingWorkspaceGeovisor) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = _editingWorkspaceGeovisor.title || 'Geovisor';
+      if (badgeEl) {
+        const isPub = Boolean(_editingWorkspaceGeovisor.isPublic);
+        badgeEl.textContent = isPub ? 'PÚBLICO' : 'PRIVADO';
+        badgeEl.className = isPub
+          ? 'text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+          : 'text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30';
+      }
+    }
+
+    function openWorkspaceGeovisorSettings() {
+      if (!_editingWorkspaceGeovisor) return;
+      _editingWorkspaceGeovisor.layers = _packageWorkspaceLayers();
+      openCreateGeovisorModal(_editingWorkspaceGeovisor.projectId || '', _editingWorkspaceGeovisor);
+    }
+
+    function saveGeovisorFromWorkspace(publishNow = false) {
+      if (!_editingWorkspaceGeovisor) return;
+      _editingWorkspaceGeovisor.layers = _packageWorkspaceLayers();
+      if (typeof state !== 'undefined' && state.map) {
+        const c = state.map.getCenter();
+        _editingWorkspaceGeovisor.center = [c.lat, c.lng];
+        _editingWorkspaceGeovisor.zoom = state.map.getZoom();
+      }
+      if (publishNow) {
+        _editingWorkspaceGeovisor.isPublic = true;
+      }
+      saveGeovisorToStorage(_editingWorkspaceGeovisor);
+      _updateWorkspaceGeovisorBar();
+      if (publishNow) {
+        openGeovisorShareModal(_editingWorkspaceGeovisor);
+        toast('¡Geovisor actualizado y PUBLICADO!', 'success');
+      } else {
+        toast('Cambios del Geovisor guardados.', 'success');
+      }
+    }
+
+    function previewWorkspaceGeovisor() {
+      if (!_editingWorkspaceGeovisor) return;
+      saveGeovisorFromWorkspace(false);
+      openGeovisorViewer(_editingWorkspaceGeovisor.id, _editingWorkspaceGeovisor, true);
+    }
+
+    function closeGeovisorWorkspaceEditor() {
+      _editingWorkspaceGeovisor = null;
+      _editingGeovisorId = null;
+      _updateWorkspaceGeovisorBar();
     }
 
     function closeGeovisorStudioWorkspace() {
-      document.body.classList.remove('geovisor-studio-mode');
-      _studioWorkingGeovisor = null;
-      _editingGeovisorId = null;
+      closeGeovisorWorkspaceEditor();
       exitGeovisorMode();
-      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 200);
     }
 
     function switchGeovisorStudioWorkspaceTab(tab) {
@@ -63642,6 +63784,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     // Global window bindings
     window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
+    window.openWorkspaceGeovisorSettings = openWorkspaceGeovisorSettings;
+    window.saveGeovisorFromWorkspace = saveGeovisorFromWorkspace;
+    window.previewWorkspaceGeovisor = previewWorkspaceGeovisor;
+    window.closeGeovisorWorkspaceEditor = closeGeovisorWorkspaceEditor;
     window.closeGeovisorStudioWorkspace = closeGeovisorStudioWorkspace;
     window.switchGeovisorStudioWorkspaceTab = switchGeovisorStudioWorkspaceTab;
     window.handleStudioLogoUpload = handleStudioLogoUpload;
