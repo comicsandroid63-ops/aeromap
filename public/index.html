@@ -3753,6 +3753,10 @@
               <span class="material-symbols-outlined text-pink-600 text-[20px]">image</span>
               <span class="text-[10px] font-bold text-zinc-700">Logo / Img</span>
             </button>
+            <button type="button" draggable="true" ondragstart="onGvPaletteDragStart(event, 'download')" onclick="addGvCanvasWidget('download')" class="col-span-2 p-2 rounded-xl border border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 hover:bg-emerald-50 flex items-center justify-center gap-1.5 text-center cursor-grab active:cursor-grabbing transition-colors">
+              <span class="material-symbols-outlined text-emerald-600 text-[18px]">download</span>
+              <span class="text-[10px] font-bold text-emerald-900">Descarga Filtrada</span>
+            </button>
           </div>
         </div>
 
@@ -64033,8 +64037,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       info:    { label: 'Ficha / Indicador', w: 21, h: 42, bg: '#ffffff', color: '#18181b', radius: 8 },
       table:   { label: 'Tabla de Datos', w: 52, h: 28, bg: '#ffffff', color: '#18181b', radius: 10 },
       tools:   { label: 'Herramientas', w: 24, h: 8, bg: '#18181b', color: '#ffffff', radius: 10 },
-      text:    { label: 'Texto Libre', w: 25, h: 12, bg: 'transparent', color: '#18181b', radius: 6 },
-      image:   { label: 'Logo / Imagen', w: 14, h: 10, bg: 'transparent', color: '#18181b', radius: 6 }
+      text:     { label: 'Texto Libre', w: 25, h: 12, bg: 'transparent', color: '#18181b', radius: 6 },
+      image:    { label: 'Logo / Imagen', w: 14, h: 10, bg: 'transparent', color: '#18181b', radius: 6 },
+      download: { label: 'Descarga de Datos', w: 26, h: 38, bg: '#ffffff', color: '#18181b', radius: 10 }
     };
 
     function _makeGvPresetWidgets(preset) {
@@ -64186,7 +64191,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           allowMeasure: true,
           allowBasemap: true,
           allowHome: true,
-          allowFullscreen: true
+          allowFullscreen: true,
+          enabled: true,
+          filterField: 'municipio',
+          dateField: 'anio_reporte',
+          variables: '',
+          allowCsv: true,
+          allowGeojson: true
         }
       };
       _gvBuilderDoc.config.canvasWidgets.push(widget);
@@ -64283,11 +64294,66 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         </div>`;
       }
       if (w.type === 'tools') {
-        return `<div class="w-full h-full px-2 flex items-center justify-around gap-1 border border-white/10 text-[11px] font-bold">
-          ${p.allowHome !== false ? `<button type="button" ${isRuntime ? 'onclick="resetGvRuntimeExtent()"' : ''} class="px-2 py-1 rounded hover:bg-white/15 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">home</span>Inicio</button>` : ''}
-          ${p.allowMeasure !== false ? `<button type="button" ${isRuntime ? 'onclick="toggleGvRuntimeMeasure()"' : ''} class="px-2 py-1 rounded hover:bg-white/15 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">square_foot</span>Medir</button>` : ''}
-          ${p.allowBasemap !== false ? `<button type="button" ${isRuntime ? 'onclick="cycleGvRuntimeBasemap()"' : ''} class="px-2 py-1 rounded hover:bg-white/15 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">map</span>Base</button>` : ''}
-          ${p.allowFullscreen !== false ? `<button type="button" ${isRuntime ? 'onclick="toggleGeovisorFullscreen()"' : ''} class="p-1 rounded hover:bg-white/15 cursor-pointer"><span class="material-symbols-outlined text-[15px]">fullscreen</span></button>` : ''}
+        const curBase = doc.basemap || 'carto_light';
+        return `<div class="w-full h-full px-2 flex items-center justify-around gap-1.5 border border-white/10 text-[11px] font-bold">
+          ${p.allowHome !== false ? `<button type="button" ${isRuntime ? 'onclick="resetGvRuntimeExtent()"' : ''} class="px-2 py-1 rounded hover:bg-black/10 cursor-pointer flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">home</span>Inicio</button>` : ''}
+          ${p.allowBasemap !== false ? `<select ${isRuntime ? 'onchange="setGvRuntimeBasemap(this.value)"' : ''} class="bg-transparent border border-current/20 rounded-lg px-1.5 py-1 text-[11px] font-bold outline-none cursor-pointer" title="Cambiar Mapa Base">
+            <option value="carto_light" ${curBase==='carto_light'?'selected':''} class="text-zinc-900">Claro</option>
+            <option value="carto_dark" ${curBase==='carto_dark'?'selected':''} class="text-zinc-900">Nocturno</option>
+            <option value="esri_sat" ${curBase==='esri_sat'?'selected':''} class="text-zinc-900">Satélite</option>
+            <option value="osm" ${curBase==='osm'?'selected':''} class="text-zinc-900">Calles OSM</option>
+            <option value="topo" ${curBase==='topo'?'selected':''} class="text-zinc-900">Topográfico</option>
+          </select>` : ''}
+          ${p.allowFullscreen !== false ? `<button type="button" ${isRuntime ? 'onclick="toggleGeovisorFullscreen()"' : ''} class="p-1 rounded hover:bg-black/10 cursor-pointer" title="Pantalla Completa"><span class="material-symbols-outlined text-[15px]">fullscreen</span></button>` : ''}
+        </div>`;
+      }
+      if (w.type === 'download') {
+        if (p.enabled === false) {
+          return `<div class="w-full h-full p-3 flex items-center justify-center text-[11px] opacity-60 border border-black/10">Descarga deshabilitada</div>`;
+        }
+        const vecLayers = layers.map((l, i) => ({ l, i })).filter(x => x.l.geoJson?.features?.length);
+        const fField = (p.filterField || 'municipio').trim();
+        const dField = (p.dateField || 'anio_reporte').trim();
+        const varsRaw = (p.variables || '').trim();
+        const firstFeats = vecLayers[0]?.l?.geoJson?.features || [];
+        const allKeys = firstFeats.length ? Object.keys(firstFeats[0].properties || {}).filter(k => k !== '_selected' && k !== 'color') : [];
+        const varList = varsRaw ? varsRaw.split(',').map(s => s.trim()).filter(Boolean) : allKeys.slice(0, 8);
+        const uniqVals = (fld) => Array.from(new Set(firstFeats.map(f => f.properties?.[fld]).filter(v => v != null && v !== ''))).sort();
+        const fVals = fField ? uniqVals(fField) : [];
+        const dVals = dField ? uniqVals(dField) : [];
+
+        return `<div class="w-full h-full p-2.5 flex flex-col gap-2 overflow-y-auto custom-scrollbar border border-black/10 text-[11px]" data-dl-widget="${w.id}">
+          <div class="font-extrabold uppercase tracking-wider flex items-center gap-1.5 shrink-0">
+            <span class="material-symbols-outlined text-[16px] text-emerald-600">download</span>
+            ${escHtml(p.title || 'Descarga de Datos')}
+          </div>
+          <label class="block"><span class="text-[10px] font-bold opacity-70">Capa</span>
+            <select id="gvDlLayer_${w.id}" ${isRuntime ? `onchange="updateGvDownloadFilters('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] font-semibold outline-none">
+              ${vecLayers.length ? vecLayers.map(x => `<option value="${x.i}">${escHtml(x.l.name)}</option>`).join('') : '<option value="">Sin capas vectoriales</option>'}
+            </select>
+          </label>
+          ${fField ? `<label class="block"><span class="text-[10px] font-bold opacity-70">${escHtml(fField)}</span>
+            <select id="gvDlFilter1_${w.id}" class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] outline-none">
+              <option value="">Todos (${fVals.length})</option>
+              ${fVals.map(v => `<option value="${escHtml(String(v))}">${escHtml(String(v))}</option>`).join('')}
+            </select>
+          </label>` : ''}
+          ${dField ? `<label class="block"><span class="text-[10px] font-bold opacity-70">${escHtml(dField)}</span>
+            <select id="gvDlDate_${w.id}" class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] outline-none">
+              <option value="">Todas (${dVals.length})</option>
+              ${dVals.map(v => `<option value="${escHtml(String(v))}">${escHtml(String(v))}</option>`).join('')}
+            </select>
+          </label>` : ''}
+          <div class="space-y-1">
+            <span class="text-[10px] font-bold opacity-70 block">Variables a descargar</span>
+            <div id="gvDlVars_${w.id}" class="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+              ${varList.map(v => `<label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/5 border border-black/10 text-[10px] cursor-pointer"><input type="checkbox" value="${escHtml(v)}" checked class="accent-emerald-600">${escHtml(v)}</label>`).join('')}
+            </div>
+          </div>
+          <div class="flex gap-1.5 pt-1 mt-auto shrink-0">
+            ${p.allowCsv !== false ? `<button type="button" ${isRuntime ? `onclick="executeGvFilteredDownload('${w.id}', 'csv')"` : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer">CSV</button>` : ''}
+            ${p.allowGeojson !== false ? `<button type="button" ${isRuntime ? `onclick="executeGvFilteredDownload('${w.id}', 'geojson')"` : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer">GeoJSON</button>` : ''}
+          </div>
         </div>`;
       }
       if (w.type === 'text') {
@@ -64504,8 +64570,33 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               <option value="carto_dark" ${p.basemap==='carto_dark'?'selected':''}>Nocturno (Dark)</option>
               <option value="esri_sat" ${p.basemap==='esri_sat'?'selected':''}>Satélite Esri</option>
               <option value="osm" ${p.basemap==='osm'?'selected':''}>OpenStreetMap</option>
+              <option value="topo" ${p.basemap==='topo'?'selected':''}>Topográfico</option>
             </select>
           </label>
+        ` : ''}
+        ${w.type === 'download' ? `
+          <div class="space-y-2 pt-1 border-t border-zinc-200 text-[11px]">
+            <label class="flex items-center justify-between font-bold cursor-pointer">
+              <span>Habilitar descarga al público</span>
+              <input type="checkbox" ${p.enabled!==false?'checked':''} onchange="updateSelectedGvWidget('enabled', this.checked, true)" class="accent-emerald-600">
+            </label>
+            <label class="block">Título del bloque
+              <input type="text" value="${escHtml(p.title||'Descarga de Datos')}" onchange="updateSelectedGvWidget('title', this.value, true)" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5">
+            </label>
+            <label class="block">Campo Filtro 1 (ej. municipio)
+              <input type="text" value="${escHtml(p.filterField||'municipio')}" onchange="updateSelectedGvWidget('filterField', this.value, true)" placeholder="municipio" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5">
+            </label>
+            <label class="block">Campo Fecha / Año (ej. anio_reporte)
+              <input type="text" value="${escHtml(p.dateField||'anio_reporte')}" onchange="updateSelectedGvWidget('dateField', this.value, true)" placeholder="anio_reporte" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5">
+            </label>
+            <label class="block">Variables permitidas (comas, vacío = todas)
+              <input type="text" value="${escHtml(p.variables||'')}" onchange="updateSelectedGvWidget('variables', this.value, true)" placeholder="cultivo_principal, produccion_ton" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 mt-0.5">
+            </label>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.allowCsv!==false?'checked':''} onchange="updateSelectedGvWidget('allowCsv', this.checked, true)" class="accent-emerald-600">CSV</label>
+              <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.allowGeojson!==false?'checked':''} onchange="updateSelectedGvWidget('allowGeojson', this.checked, true)" class="accent-indigo-600">GeoJSON</label>
+            </div>
+          </div>
         ` : ''}
         ${w.type === 'image' || w.type === 'header' ? `
           <label class="block py-1.5 px-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-center font-bold cursor-pointer">
@@ -64648,11 +64739,122 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function _addGvBasemapLayer(mapInst, type) {
+      if (!mapInst) return null;
+      if (mapInst._gvBaseLayer) {
+        try { mapInst.removeLayer(mapInst._gvBaseLayer); } catch (_) {}
+      }
       let url = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
       if (type === 'carto_dark') url = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
       else if (type === 'esri_sat') url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
       else if (type === 'osm') url = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-      return L.tileLayer(url, { maxZoom: 19 }).addTo(mapInst);
+      else if (type === 'topo') url = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+      const tl = L.tileLayer(url, { maxZoom: 19 }).addTo(mapInst);
+      tl.bringToBack();
+      mapInst._gvBaseLayer = tl;
+      return tl;
+    }
+
+    function setGvRuntimeBasemap(type) {
+      if (_gvRuntimeLeafletMap) {
+        _addGvBasemapLayer(_gvRuntimeLeafletMap, type);
+      }
+      if (_currentActiveGeovisor) {
+        _currentActiveGeovisor.basemap = type;
+      }
+    }
+
+    function cycleGvRuntimeBasemap() {
+      const order = ['carto_light', 'carto_dark', 'esri_sat', 'osm', 'topo'];
+      const cur = _currentActiveGeovisor?.basemap || 'carto_light';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      setGvRuntimeBasemap(next);
+    }
+
+    function updateGvDownloadFilters(widgetId) {
+      const geo = _currentActiveGeovisor || _gvBuilderDoc;
+      if (!geo) return;
+      const w = (geo.config?.canvasWidgets || []).find(x => x.id === widgetId);
+      const p = w?.props || {};
+      const layerIdx = parseInt(document.getElementById(`gvDlLayer_${widgetId}`)?.value || '0', 10);
+      const layer = geo.layers?.[layerIdx];
+      const feats = layer?.geoJson?.features || [];
+      const fField = (p.filterField || 'municipio').trim();
+      const dField = (p.dateField || 'anio_reporte').trim();
+      const varsRaw = (p.variables || '').trim();
+      const uniq = (fld) => Array.from(new Set(feats.map(f => f.properties?.[fld]).filter(v => v != null && v !== ''))).sort();
+
+      const sel1 = document.getElementById(`gvDlFilter1_${widgetId}`);
+      if (sel1 && fField) {
+        const vals = uniq(fField);
+        sel1.innerHTML = `<option value="">Todos (${vals.length})</option>` + vals.map(v => `<option value="${escHtml(String(v))}">${escHtml(String(v))}</option>`).join('');
+      }
+      const selDate = document.getElementById(`gvDlDate_${widgetId}`);
+      if (selDate && dField) {
+        const vals = uniq(dField);
+        selDate.innerHTML = `<option value="">Todas (${vals.length})</option>` + vals.map(v => `<option value="${escHtml(String(v))}">${escHtml(String(v))}</option>`).join('');
+      }
+      const varsBox = document.getElementById(`gvDlVars_${widgetId}`);
+      if (varsBox) {
+        const allKeys = feats.length ? Object.keys(feats[0].properties || {}).filter(k => k !== '_selected' && k !== 'color') : [];
+        const varList = varsRaw ? varsRaw.split(',').map(s => s.trim()).filter(Boolean) : allKeys.slice(0, 8);
+        varsBox.innerHTML = varList.map(v => `<label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/5 border border-black/10 text-[10px] cursor-pointer"><input type="checkbox" value="${escHtml(v)}" checked class="accent-emerald-600">${escHtml(v)}</label>`).join('');
+      }
+    }
+
+    function executeGvFilteredDownload(widgetId, format) {
+      const geo = _currentActiveGeovisor || _gvBuilderDoc;
+      if (!geo) return;
+      const w = (geo.config?.canvasWidgets || []).find(x => x.id === widgetId);
+      const p = w?.props || {};
+      const layerIdx = parseInt(document.getElementById(`gvDlLayer_${widgetId}`)?.value || '0', 10);
+      const layer = geo.layers?.[layerIdx];
+      const feats = layer?.geoJson?.features || [];
+      if (!feats.length) { toast('No hay datos en la capa seleccionada', 'warning'); return; }
+
+      const fField = (p.filterField || 'municipio').trim();
+      const dField = (p.dateField || 'anio_reporte').trim();
+      const val1 = document.getElementById(`gvDlFilter1_${widgetId}`)?.value || '';
+      const valDate = document.getElementById(`gvDlDate_${widgetId}`)?.value || '';
+      const checkedVars = Array.from(document.querySelectorAll(`#gvDlVars_${widgetId} input:checked`)).map(i => i.value);
+      const cols = checkedVars.length ? checkedVars : Object.keys(feats[0].properties || {}).filter(k => k !== '_selected');
+
+      const filtered = feats.filter(f => {
+        const props = f.properties || {};
+        if (val1 && fField && String(props[fField] ?? '') !== val1) return false;
+        if (valDate && dField && String(props[dField] ?? '') !== valDate) return false;
+        return true;
+      });
+      if (!filtered.length) { toast('No hay registros que coincidan con ese filtro', 'warning'); return; }
+
+      const baseSlug = (layer.name || 'datos').toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 35);
+      let blob, ext;
+      if (format === 'geojson') {
+        const outFc = {
+          type: 'FeatureCollection',
+          features: filtered.map(f => {
+            const subProps = {};
+            cols.forEach(c => { if (f.properties && c in f.properties) subProps[c] = f.properties[c]; });
+            return { type: 'Feature', properties: subProps, geometry: f.geometry };
+          })
+        };
+        blob = new Blob([JSON.stringify(outFc, null, 2)], { type: 'application/geo+json;charset=utf-8' });
+        ext = 'geojson';
+      } else {
+        const lines = [cols.join(',')].concat(
+          filtered.map(f => cols.map(c => `"${String(f.properties?.[c] ?? '').replace(/"/g, '""')}"`).join(','))
+        );
+        blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        ext = 'csv';
+      }
+
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${baseSlug}_filtrado.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast(`Descargados ${filtered.length} registro(s) en ${ext.toUpperCase()}`, 'success');
     }
 
     function _addGvLayersToMap(mapInst, layers, interactive) {
@@ -64816,6 +65018,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.searchGvRuntimeFeatures = searchGvRuntimeFeatures;
     window.focusGvRuntimeFeature = focusGvRuntimeFeature;
     window.resetGvRuntimeExtent = resetGvRuntimeExtent;
+    window.setGvRuntimeBasemap = setGvRuntimeBasemap;
+    window.cycleGvRuntimeBasemap = cycleGvRuntimeBasemap;
+    window.updateGvDownloadFilters = updateGvDownloadFilters;
+    window.executeGvFilteredDownload = executeGvFilteredDownload;
     window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
     window.applyGeovisorLayoutPreset = applyGeovisorLayoutPreset;
     window.setGeovisorWidgetZone = setGeovisorWidgetZone;
