@@ -611,8 +611,28 @@
     body:not(.geovisor-mode) #geovisorCoordsHud,
     body:not(.geovisor-mode) #geovisorInfoCard,
     body:not(.geovisor-mode) #geovisorMeasureHUD,
-    body:not(.geovisor-mode) #geovisorPrivateScreen {
+    body:not(.geovisor-mode) #geovisorPrivateScreen,
+    body:not(.geovisor-studio-mode) #geovisorStudioSidebar {
       display: none !important;
+    }
+    body.geovisor-studio-mode #geovisorStudioSidebar {
+      display: flex !important;
+      z-index: 10010 !important;
+    }
+    @media (min-width: 640px) {
+      body.geovisor-studio-mode #geovisorTopBar {
+        left: 370px !important;
+      }
+      body.geovisor-studio-mode #map {
+        left: 370px !important;
+        width: calc(100% - 370px) !important;
+      }
+      body.geovisor-studio-mode #geovisorInfoCard {
+        left: 390px !important;
+      }
+      body.geovisor-studio-mode #geovisorTableDrawer {
+        left: 386px !important;
+      }
     }
     body.geovisor-mode #geovisorTopBar {
       display: flex !important;
@@ -3582,6 +3602,192 @@
       <button onclick="toggleGeovisorMeasure()" class="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-[10px] font-bold text-zinc-950 cursor-pointer">Terminar</button>
     </div>
   </div>
+
+  <!-- ═══ GEOVISOR STUDIO WORKSPACE SIDEBAR (Split-Screen Editor) ═══ -->
+  <aside id="geovisorStudioSidebar" class="hidden fixed top-0 left-0 bottom-0 w-full sm:w-[370px] bg-white border-r border-zinc-200 shadow-2xl flex-col text-zinc-900 select-none">
+    <!-- Studio Header -->
+    <div class="px-4 py-3 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[18px]">dashboard_customize</span>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h3 class="text-xs font-extrabold text-zinc-900 truncate">Estudio Geovisor</h3>
+            <span id="studioVisibilityBadge" class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">PRIVADO</span>
+          </div>
+          <p class="text-[10px] text-zinc-500 truncate">Edita en vivo antes de publicar</p>
+        </div>
+      </div>
+      <button onclick="closeGeovisorStudioWorkspace()" class="p-1.5 rounded-lg hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900 cursor-pointer" title="Volver al Panel">
+        <span class="material-symbols-outlined text-[18px]">close</span>
+      </button>
+    </div>
+
+    <!-- Studio Tabs -->
+    <div class="grid grid-cols-3 gap-1 p-2 border-b border-zinc-200 bg-white shrink-0">
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('brand')" id="studioTabBtnBrand" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors">Marca</button>
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('layers')" id="studioTabBtnLayers" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Capas / BD (<span id="studioLayersCount">0</span>)</button>
+      <button type="button" onclick="switchGeovisorStudioWorkspaceTab('tools')" id="studioTabBtnTools" class="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors">Permisos</button>
+    </div>
+
+    <!-- Studio Body -->
+    <div class="flex-1 overflow-y-auto custom-scrollbar p-3.5 space-y-3.5 text-xs">
+      <!-- TAB BRAND -->
+      <div id="studioTabBrand" class="space-y-3">
+        <div class="p-2.5 rounded-xl border border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-bold text-zinc-900">Visibilidad Pública</div>
+            <div class="text-[10px] text-zinc-500" id="studioPublicHint">Solo tú ves este borrador</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="studioIsPublicToggle" onchange="syncGeovisorStudioPreview()" class="sr-only peer">
+            <div class="w-10 h-5 bg-zinc-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+          </label>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Título del Geovisor</label>
+          <input type="text" id="studioTitleInput" oninput="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold outline-none focus:border-indigo-600">
+        </div>
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Empresa / Cliente</label>
+          <input type="text" id="studioOrgInput" oninput="syncGeovisorStudioPreview()" placeholder="ej. Alcaldía / Empresa" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold outline-none focus:border-indigo-600">
+        </div>
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Descripción</label>
+          <textarea id="studioDescInput" rows="2" oninput="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-indigo-600 resize-none"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Tema</label>
+            <select id="studioThemeMode" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
+              <option value="dark">Oscuro</option>
+              <option value="light">Claro</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Color Acento</label>
+            <input type="color" id="studioAccentColor" oninput="syncGeovisorStudioPreview()" class="w-full h-9 rounded-xl border border-zinc-200 cursor-pointer p-0.5 bg-white">
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Logo del Cliente</label>
+          <div class="flex items-center gap-2">
+            <label class="flex-1 px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer text-center">
+              Subir Logo (PNG/JPG/SVG)
+              <input type="file" accept="image/*" class="hidden" onchange="handleStudioLogoUpload(this)">
+            </label>
+            <button type="button" onclick="_geovisorBuilderLogo=''; syncGeovisorStudioPreview();" class="p-2 rounded-xl border border-zinc-200 text-zinc-400 hover:text-red-500 cursor-pointer" title="Quitar logo">
+              <span class="material-symbols-outlined text-[16px]">delete</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Vista Inicial del Mapa</label>
+          <button type="button" onclick="captureGeovisorStudioView()" class="w-full py-2 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+            <span class="material-symbols-outlined text-[16px] text-indigo-600">my_location</span>
+            Capturar Encuadre y Zoom Actual
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB LAYERS / DB -->
+      <div id="studioTabLayers" class="hidden space-y-3">
+        <label class="block p-3 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-center cursor-pointer transition-colors">
+          <span class="material-symbols-outlined text-indigo-600 text-[24px]">cloud_upload</span>
+          <div class="text-xs font-bold text-indigo-950 mt-0.5">Subir Base de Datos o Cualquier Capa</div>
+          <div class="text-[10px] text-indigo-700 mt-0.5">CSV, Excel (.xlsx), GeoJSON, SHP (.zip), KML, GPX, GPKG, GeoTIFF</div>
+          <input type="file" multiple accept=".csv,.tsv,.xlsx,.xls,.geojson,.json,.zip,.kml,.gpx,.gpkg,.tif,.tiff,.png,.jpg,.jpeg" class="hidden" onchange="handleGeovisorLayerFilesUpload(this.files); this.value='';">
+        </label>
+
+        <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+          <div class="text-[10px] font-bold text-zinc-500 uppercase">Agregar Servicio Web (WMS / XYZ / GeoJSON)</div>
+          <div class="flex gap-1.5">
+            <select id="studioServiceType" onchange="document.getElementById('studioServiceWmsLayer').classList.toggle('hidden', this.value !== 'wms')" class="bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold outline-none">
+              <option value="wms">WMS</option>
+              <option value="xyz">XYZ</option>
+              <option value="geojson_url">GeoJSON</option>
+            </select>
+            <input type="text" id="studioServiceName" placeholder="Nombre" class="flex-1 min-w-0 bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] outline-none">
+          </div>
+          <input type="text" id="studioServiceUrl" placeholder="https://..." class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] outline-none">
+          <input type="text" id="studioServiceWmsLayer" placeholder="Capa WMS (ej. predios)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] outline-none">
+          <button type="button" onclick="addStudioWebServiceLayer()" class="w-full py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-bold cursor-pointer">+ Conectar Servicio</button>
+        </div>
+
+        <div id="studioLayersList" class="space-y-2"></div>
+      </div>
+
+      <!-- TAB PERMISSIONS -->
+      <div id="studioTabTools" class="hidden space-y-2">
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Lista de capas y leyenda</span>
+          <input type="checkbox" id="studioOptLayers" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Inspeccionar atributos al clic</span>
+          <input type="checkbox" id="studioOptInspect" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Buscador en base de datos</span>
+          <input type="checkbox" id="studioOptSearch" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Tabla de consulta de registros</span>
+          <input type="checkbox" id="studioOptTable" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Medir distancia y área</span>
+          <input type="checkbox" id="studioOptMeasure" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Cambiar mapa base</span>
+          <input type="checkbox" id="studioOptBasemap" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Coordenadas del cursor</span>
+          <input type="checkbox" id="studioOptCoords" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+          <span class="font-semibold text-zinc-700">Permitir descarga CSV/GeoJSON</span>
+          <input type="checkbox" id="studioOptExport" onchange="syncGeovisorStudioPreview()" class="accent-indigo-600">
+        </label>
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1 mt-2">Mapa Base Inicial</label>
+          <select id="studioDefaultBasemap" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
+            <option value="carto_dark">Nocturno (Carto Dark)</option>
+            <option value="carto_light">Claro (Positron)</option>
+            <option value="esri_sat">Satélite (Esri)</option>
+            <option value="osm">Calles (OpenStreetMap)</option>
+            <option value="topo">Topográfico</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold text-zinc-500 uppercase block mb-1">Panel de Capas al Abrir</label>
+          <select id="studioDrawerSide" onchange="syncGeovisorStudioPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none">
+            <option value="right_closed">Oculto al inicio</option>
+            <option value="right_open">Abierto a la derecha</option>
+            <option value="left_open">Abierto a la izquierda</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Studio Footer Actions -->
+    <div class="p-3 border-t border-zinc-200 bg-zinc-50 flex items-center gap-2 shrink-0">
+      <button type="button" onclick="saveGeovisorFromStudio(false)" class="flex-1 py-2.5 px-3 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-800 text-xs font-bold cursor-pointer">
+        Guardar
+      </button>
+      <button type="button" onclick="saveGeovisorFromStudio(true)" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-sm cursor-pointer">
+        <span class="material-symbols-outlined text-[15px]">public</span>
+        Publicar y Compartir
+      </button>
+    </div>
+  </aside>
 
   <!-- ═══ MAP HISTORY WEB STORY VIEWER MODAL ═══ -->
   <div id="mhPresentationModal" class="hidden fixed inset-0 z-[100020] flex flex-col bg-zinc-950 text-white" style="z-index:100020;">
@@ -61853,6 +62059,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       if (added > 0) {
         renderGeovisorBuilderLayers();
+        if (document.body.classList.contains('geovisor-studio-mode')) {
+          syncGeovisorStudioPreview(true);
+        }
         toast(`${added} capa(s) cargada(s) al Geovisor`, 'success');
       }
     }
@@ -61957,11 +62166,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _geovisorBuilderLayers[idx] = _geovisorBuilderLayers[target];
       _geovisorBuilderLayers[target] = tmp;
       renderGeovisorBuilderLayers();
+      if (document.body.classList.contains('geovisor-studio-mode')) syncGeovisorStudioPreview(true);
     }
 
     function removeGeovisorBuilderLayer(idx) {
       _geovisorBuilderLayers.splice(idx, 1);
       renderGeovisorBuilderLayers();
+      if (document.body.classList.contains('geovisor-studio-mode')) syncGeovisorStudioPreview(true);
     }
 
     // Modal: Open Create/Edit Modal
@@ -62053,18 +62264,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function editGeovisor(id) {
-      const list = getSavedGeovisores();
-      const geo = list.find(g => g.id === id);
-      if (!geo) {
-        toast('Geovisor no encontrado', 'warning');
-        return;
-      }
-      openCreateGeovisorModal(geo.projectId || '', geo);
+      openGeovisorStudioWorkspace(id);
     }
 
     function editCurrentActiveGeovisor() {
       if (_currentActiveGeovisor) {
-        openCreateGeovisorModal(_currentActiveGeovisor.projectId || '', _currentActiveGeovisor);
+        openGeovisorStudioWorkspace(_currentActiveGeovisor.id, _currentActiveGeovisor);
       }
     }
 
@@ -63203,7 +63408,247 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       toast('Geovisor descargado en HTML autónomo', 'success');
     }
 
+    // ═══════════════════════════════════════════════════════════
+    // Geovisor Studio Workspace (Split-Screen Live Editor)
+    // ═══════════════════════════════════════════════════════════
+
+    let _studioWorkingGeovisor = null;
+
+    function openGeovisorStudioWorkspace(id, directGeo) {
+      let geo = directGeo || getSavedGeovisores().find(g => g.id === id);
+      if (!geo) {
+        toast('Geovisor no encontrado', 'warning');
+        return;
+      }
+      _studioWorkingGeovisor = JSON.parse(JSON.stringify(geo));
+      _editingGeovisorId = _studioWorkingGeovisor.id;
+      _geovisorBuilderLayers = _studioWorkingGeovisor.layers || [];
+      _geovisorBuilderLogo = _studioWorkingGeovisor.config?.logoUrl || '';
+
+      const cfg = _studioWorkingGeovisor.config || {};
+      const setVal = (eid, val) => { const el = document.getElementById(eid); if (el) el.value = val; };
+      const setChk = (eid, val) => { const el = document.getElementById(eid); if (el) el.checked = Boolean(val); };
+
+      setChk('studioIsPublicToggle', _studioWorkingGeovisor.isPublic);
+      setVal('studioTitleInput', _studioWorkingGeovisor.title || '');
+      setVal('studioOrgInput', cfg.orgName || '');
+      setVal('studioDescInput', _studioWorkingGeovisor.description || '');
+      setVal('studioThemeMode', cfg.themeMode || 'dark');
+      setVal('studioAccentColor', cfg.accentColor || '#4f46e5');
+      setVal('studioDefaultBasemap', _studioWorkingGeovisor.basemap || 'carto_dark');
+      setVal('studioDrawerSide', cfg.drawerSide || 'right_closed');
+
+      setChk('studioOptLayers', cfg.allowLayers !== false);
+      setChk('studioOptInspect', cfg.allowInspect !== false);
+      setChk('studioOptSearch', cfg.allowSearch !== false);
+      setChk('studioOptTable', cfg.allowTable !== false);
+      setChk('studioOptMeasure', cfg.allowMeasure !== false);
+      setChk('studioOptBasemap', cfg.allowBasemap !== false);
+      setChk('studioOptCoords', cfg.allowCoords !== false);
+      setChk('studioOptExport', cfg.allowExport === true);
+
+      document.body.classList.add('geovisor-studio-mode');
+      switchGeovisorStudioWorkspaceTab('layers');
+      _renderStudioSidebarLayers();
+      _updateStudioVisibilityBadge();
+
+      // Open live geovisor preview on the right side
+      openGeovisorViewer(_studioWorkingGeovisor.id, _studioWorkingGeovisor, true);
+      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 250);
+    }
+
+    function closeGeovisorStudioWorkspace() {
+      document.body.classList.remove('geovisor-studio-mode');
+      _studioWorkingGeovisor = null;
+      _editingGeovisorId = null;
+      exitGeovisorMode();
+      setTimeout(() => { if (typeof state !== 'undefined' && state.map) state.map.invalidateSize(); }, 200);
+    }
+
+    function switchGeovisorStudioWorkspaceTab(tab) {
+      const tabs = { brand: 'studioTabBrand', layers: 'studioTabLayers', tools: 'studioTabTools' };
+      const btns = { brand: 'studioTabBtnBrand', layers: 'studioTabBtnLayers', tools: 'studioTabBtnTools' };
+      Object.keys(tabs).forEach(k => {
+        document.getElementById(tabs[k])?.classList.toggle('hidden', k !== tab);
+        const b = document.getElementById(btns[k]);
+        if (b) {
+          b.className = k === tab
+            ? 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-indigo-600 text-white cursor-pointer transition-colors'
+            : 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200 cursor-pointer transition-colors';
+        }
+      });
+    }
+
+    function _updateStudioVisibilityBadge() {
+      const isPub = document.getElementById('studioIsPublicToggle')?.checked === true;
+      const badge = document.getElementById('studioVisibilityBadge');
+      const hint = document.getElementById('studioPublicHint');
+      if (badge) {
+        badge.textContent = isPub ? 'PÚBLICO' : 'PRIVADO';
+        badge.className = isPub
+          ? 'text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200'
+          : 'text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+      }
+      if (hint) hint.textContent = isPub ? 'Visible con enlace o QR' : 'Solo tú ves este borrador';
+    }
+
+    function handleStudioLogoUpload(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxH = 96;
+          const scale = Math.min(1, maxH / img.height);
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          _geovisorBuilderLogo = c.toDataURL('image/png');
+          syncGeovisorStudioPreview();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function addStudioWebServiceLayer() {
+      const type = document.getElementById('studioServiceType')?.value || 'wms';
+      const name = document.getElementById('studioServiceName')?.value.trim() || 'Servicio Web';
+      const url = document.getElementById('studioServiceUrl')?.value.trim();
+      const wmsLayers = document.getElementById('studioServiceWmsLayer')?.value.trim() || '0';
+      if (!url) { toast('Ingresa la URL del servicio', 'warning'); return; }
+      if (type === 'geojson_url') {
+        try {
+          const r = await fetch(url);
+          if (!r.ok) throw new Error('Error descargando GeoJSON');
+          _geovisorBuilderLayers.push({ id: 'url_' + Date.now(), name, type: 'vector', color: '#38bdf8', visible: true, opacity: 0.85, geoJson: await r.json() });
+        } catch (err) { toast(err.message, 'error'); return; }
+      } else if (type === 'wms') {
+        _geovisorBuilderLayers.push({ id: 'wms_' + Date.now(), name, type: 'wms', color: '#10b981', visible: true, opacity: 0.9, wmsUrl: url, wmsLayers });
+      } else {
+        _geovisorBuilderLayers.push({ id: 'xyz_' + Date.now(), name, type: 'xyz', color: '#f59e0b', visible: true, opacity: 0.9, xyzUrl: url });
+      }
+      document.getElementById('studioServiceName').value = '';
+      document.getElementById('studioServiceUrl').value = '';
+      syncGeovisorStudioPreview(true);
+      toast(`Capa "${name}" añadida al estudio`, 'success');
+    }
+
+    function _renderStudioSidebarLayers() {
+      const el = document.getElementById('studioLayersList');
+      const cnt = document.getElementById('studioLayersCount');
+      if (cnt) cnt.textContent = String(_geovisorBuilderLayers.length);
+      if (!el) return;
+      if (_geovisorBuilderLayers.length === 0) {
+        el.innerHTML = '<div class="p-4 text-center text-[11px] text-zinc-400 bg-zinc-50 rounded-xl border border-dashed border-zinc-200">Sin capas aún. Sube archivos arriba o conecta un servicio web.</div>';
+        return;
+      }
+      el.innerHTML = _geovisorBuilderLayers.map((l, idx) => `
+        <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+          <div class="flex items-center gap-1.5">
+            <input type="checkbox" ${l.visible !== false ? 'checked' : ''} onchange="_geovisorBuilderLayers[${idx}].visible=this.checked; syncGeovisorStudioPreview(true);" class="accent-indigo-600 cursor-pointer">
+            <input type="color" value="${escHtml(l.color || '#38bdf8')}" onchange="_geovisorBuilderLayers[${idx}].color=this.value; syncGeovisorStudioPreview(true);" class="w-5 h-5 rounded border border-zinc-200 cursor-pointer p-0 bg-white shrink-0">
+            <input type="text" value="${escHtml(l.name || 'Capa')}" onchange="_geovisorBuilderLayers[${idx}].name=this.value; syncGeovisorStudioPreview(false);" class="flex-1 min-w-0 bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[11px] font-bold outline-none">
+            <button type="button" onclick="moveGeovisorBuilderLayer(${idx}, -1)" class="p-0.5 text-zinc-400 hover:text-zinc-800 cursor-pointer"><span class="material-symbols-outlined text-[14px]">arrow_upward</span></button>
+            <button type="button" onclick="moveGeovisorBuilderLayer(${idx}, 1)" class="p-0.5 text-zinc-400 hover:text-zinc-800 cursor-pointer"><span class="material-symbols-outlined text-[14px]">arrow_downward</span></button>
+            <button type="button" onclick="removeGeovisorBuilderLayer(${idx})" class="p-0.5 text-zinc-400 hover:text-red-500 cursor-pointer"><span class="material-symbols-outlined text-[14px]">delete</span></button>
+          </div>
+          ${l.geoJson ? `<input type="text" value="${escHtml(l.visibleFields || '')}" onchange="_geovisorBuilderLayers[${idx}].visibleFields=this.value; syncGeovisorStudioPreview(false);" placeholder="Campos visibles (ej: nombre, estado)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] outline-none">` : ''}
+        </div>`).join('');
+    }
+
+    function syncGeovisorStudioPreview(reloadLayers = false) {
+      if (!_studioWorkingGeovisor) return;
+      _updateStudioVisibilityBadge();
+      _renderStudioSidebarLayers();
+
+      _studioWorkingGeovisor.isPublic = document.getElementById('studioIsPublicToggle')?.checked === true;
+      _studioWorkingGeovisor.title = document.getElementById('studioTitleInput')?.value.trim() || 'Geovisor';
+      _studioWorkingGeovisor.description = document.getElementById('studioDescInput')?.value.trim() || '';
+      _studioWorkingGeovisor.basemap = document.getElementById('studioDefaultBasemap')?.value || 'carto_dark';
+      _studioWorkingGeovisor.layers = _geovisorBuilderLayers;
+      _studioWorkingGeovisor.config = {
+        ...(_studioWorkingGeovisor.config || {}),
+        orgName: document.getElementById('studioOrgInput')?.value.trim() || '',
+        logoUrl: _geovisorBuilderLogo || '',
+        themeMode: document.getElementById('studioThemeMode')?.value || 'dark',
+        accentColor: document.getElementById('studioAccentColor')?.value || '#4f46e5',
+        drawerSide: document.getElementById('studioDrawerSide')?.value || 'right_closed',
+        allowLayers: document.getElementById('studioOptLayers')?.checked !== false,
+        allowInspect: document.getElementById('studioOptInspect')?.checked !== false,
+        allowSearch: document.getElementById('studioOptSearch')?.checked !== false,
+        allowTable: document.getElementById('studioOptTable')?.checked !== false,
+        allowMeasure: document.getElementById('studioOptMeasure')?.checked !== false,
+        allowBasemap: document.getElementById('studioOptBasemap')?.checked !== false,
+        allowCoords: document.getElementById('studioOptCoords')?.checked !== false,
+        allowExport: document.getElementById('studioOptExport')?.checked === true
+      };
+
+      if (reloadLayers) {
+        openGeovisorViewer(_studioWorkingGeovisor.id, _studioWorkingGeovisor, true);
+      } else {
+        // Lightweight live UI refresh without resetting map zoom
+        _currentActiveGeovisor = _studioWorkingGeovisor;
+        const cfg = _studioWorkingGeovisor.config;
+        document.body.classList.toggle('geovisor-theme-light', cfg.themeMode === 'light');
+        const accent = cfg.accentColor || '#4f46e5';
+        const titleEl = document.getElementById('geovisorDisplayTitle');
+        if (titleEl) titleEl.textContent = _studioWorkingGeovisor.title;
+        const orgBadge = document.getElementById('geovisorOrgBadge');
+        if (orgBadge) orgBadge.textContent = cfg.orgName || 'Zima Geovisor';
+        const logoImg = document.getElementById('geovisorBrandLogo');
+        const brandIcon = document.getElementById('geovisorBrandIcon');
+        if (logoImg && brandIcon) {
+          if (cfg.logoUrl) { logoImg.src = cfg.logoUrl; logoImg.classList.remove('hidden'); brandIcon.classList.add('hidden'); }
+          else { logoImg.classList.add('hidden'); brandIcon.classList.remove('hidden'); brandIcon.style.color = accent; }
+        }
+        setGeovisorBasemap(_studioWorkingGeovisor.basemap, true);
+        document.getElementById('btnGeoLayers')?.classList.toggle('hidden', cfg.allowLayers === false);
+        document.getElementById('btnGeoMeasure')?.classList.toggle('hidden', cfg.allowMeasure === false);
+        document.getElementById('geoBasemapMenuWrap')?.classList.toggle('hidden', cfg.allowBasemap === false);
+        document.getElementById('btnGeoTable')?.classList.toggle('hidden', cfg.allowTable === false);
+        document.getElementById('geovisorSearchWrap')?.classList.toggle('hidden', cfg.allowSearch === false);
+        document.getElementById('btnGeoTableExportCsv')?.classList.toggle('hidden', cfg.allowExport !== true);
+        _updateActiveGeovisorVisibilityUI();
+        renderGeovisorLayersList();
+      }
+    }
+
+    function captureGeovisorStudioView() {
+      if (!_studioWorkingGeovisor || typeof state === 'undefined' || !state.map) return;
+      const c = state.map.getCenter();
+      _studioWorkingGeovisor.center = [c.lat, c.lng];
+      _studioWorkingGeovisor.zoom = state.map.getZoom();
+      toast(`Encuadre capturado (Zoom ${ _studioWorkingGeovisor.zoom })`, 'success');
+    }
+
+    function saveGeovisorFromStudio(publishNow = false) {
+      if (!_studioWorkingGeovisor) return;
+      if (publishNow) {
+        const tog = document.getElementById('studioIsPublicToggle');
+        if (tog) tog.checked = true;
+      }
+      syncGeovisorStudioPreview(false);
+      saveGeovisorToStorage(_studioWorkingGeovisor);
+      if (publishNow) {
+        openGeovisorShareModal(_studioWorkingGeovisor);
+        toast('¡Geovisor publicado! Comparte el enlace o código QR con tu cliente.', 'success');
+      } else {
+        toast(_studioWorkingGeovisor.isPublic ? 'Cambios guardados (Público)' : 'Borrador privado guardado', 'success');
+      }
+    }
+
     // Global window bindings
+    window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
+    window.closeGeovisorStudioWorkspace = closeGeovisorStudioWorkspace;
+    window.switchGeovisorStudioWorkspaceTab = switchGeovisorStudioWorkspaceTab;
+    window.handleStudioLogoUpload = handleStudioLogoUpload;
+    window.addStudioWebServiceLayer = addStudioWebServiceLayer;
+    window.syncGeovisorStudioPreview = syncGeovisorStudioPreview;
+    window.captureGeovisorStudioView = captureGeovisorStudioView;
+    window.saveGeovisorFromStudio = saveGeovisorFromStudio;
     window.openCreateGeovisorModal = openCreateGeovisorModal;
     window.editGeovisor = editGeovisor;
     window.editCurrentActiveGeovisor = editCurrentActiveGeovisor;
