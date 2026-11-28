@@ -40,6 +40,118 @@ module.exports = async (req, res) => {
   // Extract path info robustly for both Express and Vercel serverless
   const rawUrl = req.url || '';
   const urlPath = (req.path || rawUrl.split('?')[0] || '').replace(/\/+$/, '');
+
+  // Handle /api/geovisors via projects.js to stay within Vercel's 12-function Hobby limit
+  if (req.query?.resource === 'geovisors' || urlPath.endsWith('/geovisors')) {
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS geovisors (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        project_id TEXT,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        is_public INTEGER DEFAULT 0,
+        config TEXT DEFAULT '{}',
+        layers_json TEXT DEFAULT '[]',
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      )
+    `);
+    const safeJson = (v, fb) => {
+      if (v == null) return fb;
+      if (typeof v === 'object') return v;
+      try { return JSON.parse(v); } catch (_) { return fb; }
+    };
+    const fmtGeo = (r) => {
+      const cfg = safeJson(r.config, {});
+      return {
+        id: r.id,
+        ownerId: r.user_id,
+        user_id: r.user_id,
+        projectId: r.project_id || null,
+        title: r.title || 'Geovisor',
+        description: r.description || '',
+        isPublic: Number(r.is_public) === 1,
+        config: cfg,
+        layers: safeJson(r.layers_json, []),
+        center: cfg.center || [10.46, -73.25],
+        zoom: cfg.zoom != null ? cfg.zoom : 11,
+        basemap: cfg.basemap || 'carto_dark',
+        createdAt: r.created_at,
+        updatedAt: r.updated_at
+      };
+    };
+
+    try {
+      if (req.method === 'GET') {
+        const { id, user_id, viewer } = req.query || {};
+        if (id) {
+          const { rows } = await db.execute({ sql: 'SELECT * FROM geovisors WHERE id = ?', args: [id] });
+          if (!rows || rows.length === 0) return res.status(404).json({ error: 'not_found' });
+          const row = rows[0];
+          const isPublic = Number(row.is_public) === 1;
+          const isOwner = Boolean(user_id && user_id !== 'guest' && user_id === row.user_id);
+          if (viewer === '1' && !isPublic && !isOwner) {
+            const cfg = safeJson(row.config, {});
+            return res.status(403).json({ error: 'private', isPublic: false, title: row.title || 'Geovisor Privado', orgName: cfg.orgName || '' });
+          }
+          return res.status(200).json(fmtGeo(row));
+        }
+        if (user_id) {
+          const { rows } = await db.execute({ sql: 'SELECT * FROM geovisors WHERE user_id = ? ORDER BY updated_at DESC', args: [user_id] });
+          return res.status(200).json((rows || []).map(fmtGeo));
+        }
+        return res.status(400).json({ error: 'id or user_id required' });
+      }
+      if (req.method === 'POST') {
+        const id = body.id || ('geo_' + crypto.randomUUID().replace(/-/g, '').slice(0, 12));
+        const userId = body.user_id || body.ownerId || 'guest';
+        const projectId = body.projectId || body.project_id || null;
+        const cfgObj = {
+          ...(body.config || {}),
+          center: body.center || body.config?.center || [10.46, -73.25],
+          zoom: body.zoom != null ? body.zoom : (body.config?.zoom != null ? body.config.zoom : 11),
+          basemap: body.basemap || body.config?.basemap || 'carto_dark'
+        };
+        await db.execute({
+          sql: `INSERT INTO geovisors (id, user_id, project_id, title, description, is_public, config, layers_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+                ON CONFLICT(id) DO UPDATE SET
+                  title = excluded.title, description = excluded.description, is_public = excluded.is_public,
+                  config = excluded.config, layers_json = excluded.layers_json, updated_at = datetime('now')`,
+          args: [id, userId, projectId, body.title || 'Geovisor', body.description || '', body.isPublic ? 1 : 0, JSON.stringify(cfgObj), JSON.stringify(Array.isArray(body.layers) ? body.layers : [])]
+        });
+        const { rows } = await db.execute({ sql: 'SELECT * FROM geovisors WHERE id = ?', args: [id] });
+        return res.status(200).json(fmtGeo(rows[0]));
+      }
+      if (req.method === 'PATCH' || req.method === 'PUT') {
+        const id = req.query?.id || body.id;
+        if (!id) return res.status(400).json({ error: 'id required' });
+        const fields = [], args = [];
+        if (body.isPublic !== undefined) { fields.push('is_public = ?'); args.push(body.isPublic ? 1 : 0); }
+        if (body.title !== undefined) { fields.push('title = ?'); args.push(body.title); }
+        if (body.description !== undefined) { fields.push('description = ?'); args.push(body.description); }
+        if (body.config !== undefined) { fields.push('config = ?'); args.push(JSON.stringify(body.config)); }
+        if (body.layers !== undefined) { fields.push('layers_json = ?'); args.push(JSON.stringify(body.layers)); }
+        fields.push("updated_at = datetime('now')");
+        args.push(id);
+        await db.execute({ sql: `UPDATE geovisors SET ${fields.join(', ')} WHERE id = ?`, args });
+        const updated = await db.execute({ sql: 'SELECT * FROM geovisors WHERE id = ?', args: [id] });
+        if (!updated.rows?.length) return res.status(404).json({ error: 'Geovisor no encontrado' });
+        return res.status(200).json(fmtGeo(updated.rows[0]));
+      }
+      if (req.method === 'DELETE') {
+        const id = req.query?.id || body.id;
+        if (!id) return res.status(400).json({ error: 'id required' });
+        await db.execute({ sql: 'DELETE FROM geovisors WHERE id = ?', args: [id] });
+        return res.status(200).json({ success: true });
+      }
+      return res.status(405).json({ error: 'Method not allowed' });
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
   const isShareVerify = urlPath.endsWith('/share/verify');
   const isShare = !isShareVerify && urlPath.endsWith('/share');
 
