@@ -7760,8 +7760,8 @@
 
     <!-- Clip/Intersect Layer Picker Modal -->
   <div id="clipModal" style="display:none" class="fixed inset-0 z-[9000] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-      <div class="p-5 border-b border-zinc-100 flex justify-between items-center">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="p-5 border-b border-zinc-100 flex justify-between items-center shrink-0">
         <div>
           <span class="text-[9px] font-bold uppercase tracking-widest text-zinc-400" id="clipModalSubtitle">Herramienta</span>
           <h3 class="font-bold text-lg text-zinc-900" id="clipModalTitle">Clip</h3>
@@ -7770,20 +7770,107 @@
           <span class="material-symbols-outlined text-zinc-400 text-[20px]">close</span>
         </button>
       </div>
-      <div class="p-5 space-y-4">
+      <div class="p-5 space-y-4 overflow-y-auto custom-scrollbar">
         <div class="space-y-1">
           <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Capa a procesar (A)</label>
-          <select id="clipSourceLayer" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-black/10">
+          <select id="clipSourceLayer" onchange="syncClipDefaultName()" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-black/10">
             <option value="">Seleccionar capa...</option>
           </select>
+        </div>
+        <div class="flex justify-center -my-2">
+          <button type="button" onclick="swapClipModalLayers()" class="px-3 py-1 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[10px] font-bold flex items-center gap-1 transition-colors" title="Intercambiar Capa A y Capa B">
+            <span class="material-symbols-outlined text-[14px]">swap_vert</span> Intercambiar A ↔ B
+          </button>
         </div>
         <div class="space-y-1">
           <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Capa de referencia (B)</label>
-          <select id="clipTargetLayer" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-black/10">
+          <select id="clipTargetLayer" onchange="syncClipDefaultName()" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-black/10">
             <option value="">Seleccionar capa...</option>
           </select>
         </div>
-        <div class="flex gap-3 pt-2">
+
+        <!-- Personalización de Entrada y Máscara -->
+        <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
+          <div class="text-[10px] font-black uppercase tracking-wider text-zinc-500">Alcance y Máscara</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="clipOnlySelectedA" class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
+              <span>Solo seleccionadas en A</span>
+            </label>
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="clipOnlySelectedB" class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
+              <span>Solo seleccionadas en B</span>
+            </label>
+          </div>
+          <label class="flex items-center justify-between pt-1 border-t border-zinc-200/70 cursor-pointer">
+            <div class="pr-2">
+              <span class="text-[11px] font-bold text-zinc-800 block">Disolver capa B como máscara única</span>
+              <span class="text-[9.5px] text-zinc-500">Evita dividir polígonos si B tiene entidades adyacentes</span>
+            </div>
+            <input type="checkbox" id="clipDissolveMaskB" class="w-4 h-4 accent-zinc-900 rounded cursor-pointer shrink-0">
+          </label>
+        </div>
+
+        <!-- Personalización de Atributos y Geometría -->
+        <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
+          <div class="text-[10px] font-black uppercase tracking-wider text-zinc-500">Atributos y Geometría</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Atributos a conservar</label>
+              <select id="clipAttrMode" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
+                <option value="both" selected>Combinar A + B</option>
+                <option value="onlyA">Solo atributos de A</option>
+                <option value="onlyB">Solo atributos de B</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Sufijo repetidos (B)</label>
+              <input type="text" id="clipAttrSuffix" value="_2" maxlength="10" placeholder="_2" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 items-end">
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Área mínima (m²)</label>
+              <input type="number" id="clipMinArea" value="0.01" min="0" step="any" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
+            </div>
+            <label class="flex items-center gap-2 pb-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="clipCalcGeom" checked class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
+              <span>Calcular área / longitud</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-200/70">
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="clipDissolveResult" class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
+              <span>Disolver resultado</span>
+            </label>
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="clipExplodeResult" class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
+              <span>Separar multiparte</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Personalización de Salida Visual -->
+        <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
+          <div class="text-[10px] font-black uppercase tracking-wider text-zinc-500">Capa Resultante</div>
+          <input type="text" id="clipOutputName" placeholder="Nombre de la capa de salida..." oninput="this.dataset.userEdited='1'" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
+          <div class="grid grid-cols-3 gap-2.5 items-center">
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase block">Color</label>
+              <input type="color" id="clipOutputColor" value="#dc2626" class="w-full h-8 rounded-lg border border-zinc-200 bg-white cursor-pointer p-0.5">
+            </div>
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase block">Opacidad (<span id="clipOutputOpacityVal">35</span>%)</label>
+              <input type="range" id="clipOutputOpacity" min="5" max="95" value="35" oninput="document.getElementById('clipOutputOpacityVal').textContent=this.value" class="w-full accent-zinc-900 cursor-pointer">
+            </div>
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase block">Borde (px)</label>
+              <input type="number" id="clipOutputStroke" min="0" max="8" step="0.5" value="2" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-semibold outline-none">
+            </div>
+          </div>
+        </div>
+
+        <div class="flex gap-3 pt-1">
           <button onclick="closeClipModal()" class="flex-1 py-3 rounded-xl text-sm font-semibold border border-zinc-200 text-zinc-600 hover:bg-zinc-50 transition-colors">Cancelar</button>
           <button id="clipExecuteBtn" onclick="executeClipModal()" class="flex-1 py-3 rounded-xl text-sm font-semibold text-white transition-all hover:opacity-90" style="background:#1a1c1f;">Aplicar</button>
         </div>
@@ -7843,7 +7930,7 @@
         <div id="singleVectorBufferOpt" class="space-y-3 hidden">
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
-              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Distancia</label>
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Distancia fija</label>
               <input type="number" id="singleVectorBufferDist" value="500" step="any" placeholder="Ej: 500 o -100" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-bold text-zinc-900 outline-none focus:ring-2 focus:ring-sky-500/20">
             </div>
             <div class="space-y-1">
@@ -7851,16 +7938,66 @@
               <select id="singleVectorBufferUnit" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-semibold outline-none">
                 <option value="meters" selected>Metros (m)</option>
                 <option value="kilometers">Kilómetros (km)</option>
+                <option value="miles">Millas (mi)</option>
+                <option value="feet">Pies (ft)</option>
               </select>
             </div>
           </div>
-          <label class="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer hover:bg-sky-50/40 transition-colors">
-            <div class="flex flex-col pr-2">
-              <span class="text-xs font-bold text-zinc-900">Disolver bordes superpuestos</span>
-              <span class="text-[9.5px] text-zinc-500">Fusiona las zonas de influencia que se tocan en un solo polígono continuo</span>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">O campo de distancia</label>
+              <select id="singleVectorBufferDistField" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="">Usar distancia fija</option>
+              </select>
             </div>
-            <input type="checkbox" id="singleVectorBufferDissolve" class="w-4 h-4 accent-sky-600 rounded cursor-pointer shrink-0">
-          </label>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Suavizado (vértices)</label>
+              <select id="singleVectorBufferSteps" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="8">8 pasos (Ligero)</option>
+                <option value="24" selected>24 pasos (Estándar)</option>
+                <option value="64">64 pasos (Alta precisión)</option>
+              </select>
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+            <label class="flex items-center justify-between cursor-pointer">
+              <div class="flex flex-col pr-2">
+                <span class="text-xs font-bold text-zinc-900">Disolver bordes superpuestos</span>
+                <span class="text-[9.5px] text-zinc-500">Fusiona las zonas de influencia que se tocan</span>
+              </div>
+              <input type="checkbox" id="singleVectorBufferDissolve" class="w-4 h-4 accent-sky-600 rounded cursor-pointer shrink-0">
+            </label>
+            <div class="space-y-1 pt-1 border-t border-zinc-200/70">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Agrupar disolución por campo (si aplica)</label>
+              <select id="singleVectorBufferDissolveField" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-semibold outline-none">
+                <option value="__ALL__">Disolver todo en un polígono</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-200/70">
+              <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+                <input type="checkbox" id="singleVectorBufferRingOnly" class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
+                <span>Solo anillo exterior</span>
+              </label>
+              <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+                <input type="checkbox" id="singleVectorBufferSelectedOnly" class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
+                <span>Solo seleccionadas</span>
+              </label>
+            </div>
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="singleVectorBufferCalcArea" checked class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
+              <span>Calcular área resultante (m² / ha)</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-3 gap-2 items-center">
+            <div class="col-span-2 space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Nombre personalizado (opcional)</label>
+              <input type="text" id="singleVectorBufferName" placeholder="Automático..." class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+            </div>
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Color</label>
+              <input type="color" id="singleVectorBufferColor" value="#0ea5e9" class="w-full h-8 rounded-lg border border-zinc-200 bg-white cursor-pointer p-0.5">
+            </div>
+          </div>
           <p class="text-[10px] text-sky-700 bg-sky-50 border border-sky-200/80 rounded-xl px-3 py-2 leading-relaxed">
             <strong>Tip:</strong> Usa valores negativos (ej. <code>-100</code>) en capas de polígonos para generar un <strong>buffer interno</strong> hacia adentro.
           </p>
@@ -44624,18 +44761,47 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
     }
 
+    function _getClipModeMeta(mode) {
+        const titles = {
+            clip: { sub: 'Recortar Capa', title: 'Recortar (Clip)', btn: 'Ejecutar Recorte', color: '#dc2626', prefix: 'Recorte' },
+            difference: { sub: 'Diferencia Espacial (Resta)', title: 'Diferencia (Erase)', btn: 'Calcular Diferencia', color: '#d97706', prefix: 'Diferencia' },
+            intersect: { sub: 'Intersección de Capas', title: 'Intersección', btn: 'Calcular Intersección', color: '#7c3aed', prefix: 'Intersección' },
+            union: { sub: 'Unión Espacial', title: 'Unión de Capas', btn: 'Ejecutar Unión', color: '#2563eb', prefix: 'Unión' },
+            symdiff: { sub: 'Diferencia Simétrica (XOR)', title: 'Diferencia Simétrica', btn: 'Calcular Dif. Simétrica', color: '#e11d48', prefix: 'Dif. Simétrica' },
+            identity: { sub: 'Superposición Identidad', title: 'Identidad (Identity)', btn: 'Calcular Identidad', color: '#0891b2', prefix: 'Identidad' },
+            update: { sub: 'Actualizar Geometrías y Atributos', title: 'Actualizar (Update)', btn: 'Ejecutar Actualización', color: '#059669', prefix: 'Actualización' }
+        };
+        return titles[mode] || titles.clip;
+    }
+
+    function syncClipDefaultName() {
+        const nameEl = document.getElementById('clipOutputName');
+        if (!nameEl || nameEl.dataset.userEdited === '1') return;
+        const selA = document.getElementById('clipSourceLayer');
+        const selB = document.getElementById('clipTargetLayer');
+        const txtA = selA?.selectedOptions?.[0]?.textContent?.replace(/^☁️\s*/, '') || '';
+        const txtB = selB?.selectedOptions?.[0]?.textContent?.replace(/^☁️\s*/, '') || '';
+        const meta = _getClipModeMeta(_clipMode);
+        if (txtA && selA.value) {
+            nameEl.value = (txtB && selB.value && _clipMode !== 'clip') ? `${meta.prefix} ${txtA} + ${txtB}` : `${meta.prefix} ${txtA}`;
+        } else {
+            nameEl.value = '';
+        }
+    }
+
+    function swapClipModalLayers() {
+        const selA = document.getElementById('clipSourceLayer');
+        const selB = document.getElementById('clipTargetLayer');
+        if (!selA || !selB) return;
+        const tmp = selA.value;
+        selA.value = selB.value;
+        selB.value = tmp;
+        syncClipDefaultName();
+    }
+
     async function openClipModal(mode) {
         _clipMode = mode || 'clip';
-        const titles = {
-            clip: { sub: 'Recortar Capa', title: 'Recortar (Clip)', btn: 'Ejecutar Recorte', color: '#dc2626' },
-            difference: { sub: 'Diferencia Espacial (Resta)', title: 'Diferencia (Erase)', btn: 'Calcular Diferencia', color: '#d97706' },
-            intersect: { sub: 'Intersección de Capas', title: 'Intersección', btn: 'Calcular Intersección', color: '#7c3aed' },
-            union: { sub: 'Unión Espacial', title: 'Unión de Capas', btn: 'Ejecutar Unión', color: '#2563eb' },
-            symdiff: { sub: 'Diferencia Simétrica (XOR)', title: 'Diferencia Simétrica', btn: 'Calcular Dif. Simétrica', color: '#e11d48' },
-            identity: { sub: 'Superposición Identidad', title: 'Identidad (Identity)', btn: 'Calcular Identidad', color: '#0891b2' },
-            update: { sub: 'Actualizar Geometrías y Atributos', title: 'Actualizar (Update)', btn: 'Ejecutar Actualización', color: '#059669' }
-        };
-        const cfg = titles[_clipMode] || titles.clip;
+        const cfg = _getClipModeMeta(_clipMode);
         document.getElementById('clipModalSubtitle').textContent = cfg.sub;
         document.getElementById('clipModalTitle').textContent = cfg.title;
         const execBtn = document.getElementById('clipExecuteBtn');
@@ -44643,6 +44809,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             execBtn.textContent = cfg.btn;
             execBtn.style.background = cfg.color;
         }
+        const colEl = document.getElementById('clipOutputColor');
+        if (colEl) colEl.value = cfg.color;
+        const nameEl = document.getElementById('clipOutputName');
+        if (nameEl) { nameEl.dataset.userEdited = '0'; nameEl.value = ''; }
+        const attrModeEl = document.getElementById('clipAttrMode');
+        if (attrModeEl) attrModeEl.value = _clipMode === 'clip' || _clipMode === 'difference' ? 'onlyA' : 'both';
 
         const selA = document.getElementById('clipSourceLayer');
         const selB = document.getElementById('clipTargetLayer');
@@ -44660,6 +44832,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         selA.innerHTML = '<option value="">Seleccionar capa...</option>' + opts;
         selB.innerHTML = '<option value="">Seleccionar capa...</option>' + opts;
         if (currentId && vectorLayers.find(l => l.id == currentId)) selA.value = `local_${currentId}`;
+        syncClipDefaultName();
 
         _cloudLayersForClip = [];
         try {
@@ -44674,6 +44847,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 selA.innerHTML = '<option value="">Seleccionar capa...</option>' + opts + cloudOpts;
                 selB.innerHTML = '<option value="">Seleccionar capa...</option>' + opts + cloudOpts;
                 if (currentId && vectorLayers.find(l => l.id == currentId)) selA.value = `local_${currentId}`;
+                syncClipDefaultName();
             }
         } catch(e) {}
     }
@@ -44746,17 +44920,79 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!layerA?.geoJson || !layerB?.geoJson) return toast('Datos no disponibles.', 'error');
 
         const mode = _clipMode || 'clip';
+        const onlySelA = !!document.getElementById('clipOnlySelectedA')?.checked;
+        const onlySelB = !!document.getElementById('clipOnlySelectedB')?.checked;
+        const dissolveMaskB = !!document.getElementById('clipDissolveMaskB')?.checked;
+        const attrMode = document.getElementById('clipAttrMode')?.value || 'both';
+        const attrSuffix = (document.getElementById('clipAttrSuffix')?.value ?? '_2').trim() || '_2';
+        const minArea = Math.max(0, parseFloat(document.getElementById('clipMinArea')?.value) || 0.01);
+        const calcGeom = !!document.getElementById('clipCalcGeom')?.checked;
+        const dissolveResult = !!document.getElementById('clipDissolveResult')?.checked;
+        const explodeResult = !!document.getElementById('clipExplodeResult')?.checked;
+        const customOutName = (document.getElementById('clipOutputName')?.value || '').trim();
+        const customOutColor = document.getElementById('clipOutputColor')?.value || _getClipModeMeta(mode).color;
+        const customOpacity = Math.max(0.05, Math.min(0.95, (parseFloat(document.getElementById('clipOutputOpacity')?.value) || 35) / 100));
+        const customStroke = Math.max(0, parseFloat(document.getElementById('clipOutputStroke')?.value ?? 2));
+
         const modeLabels = {
             clip: 'Recortando capa (Clip)...',
             difference: 'Calculando diferencia espacial...',
             intersect: 'Calculando intersección...',
-            union: 'Calculando unión espacial...'
+            union: 'Calculando unión espacial...',
+            symdiff: 'Calculando diferencia simétrica...',
+            identity: 'Calculando identidad espacial...',
+            update: 'Actualizando capa...'
         };
         showProgress(modeLabels[mode] || 'Procesando...', 40);
 
         try {
-            const featuresA = (layerA.geoJson.features || [layerA.geoJson]).filter(f => f && f.geometry);
-            const featuresB = (layerB.geoJson.features || [layerB.geoJson]).filter(f => f && f.geometry);
+            let featuresA = (layerA.geoJson.features || [layerA.geoJson]).filter(f => f && f.geometry);
+            let featuresB = (layerB.geoJson.features || [layerB.geoJson]).filter(f => f && f.geometry);
+            if (onlySelA) {
+                const selA = featuresA.filter(f => f.properties?._selected);
+                if (selA.length === 0) throw new Error('No hay entidades seleccionadas en la capa A.');
+                featuresA = selA;
+            }
+            if (onlySelB) {
+                const selB = featuresB.filter(f => f.properties?._selected);
+                if (selB.length === 0) throw new Error('No hay entidades seleccionadas en la capa B.');
+                featuresB = selB;
+            }
+            if (dissolveMaskB && featuresB.length > 1) {
+                const polysOnlyB = featuresB.filter(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+                if (polysOnlyB.length > 1) {
+                    try {
+                        const dB = turf.dissolve(turf.flatten(turf.featureCollection(polysOnlyB)));
+                        if (dB?.features?.length) featuresB = dB.features;
+                    } catch (_) {
+                        let mB = polysOnlyB[0];
+                        for (let bi = 1; bi < polysOnlyB.length; bi++) {
+                            try { const u = turf.union(turf.featureCollection([mB, polysOnlyB[bi]])); if (u) mB = u; } catch (__) {}
+                        }
+                        featuresB = [mB];
+                    }
+                }
+            }
+
+            const mergeAttrsCustom = (pA, pB, extraTag) => {
+                const out = {};
+                if (attrMode === 'onlyB') {
+                    Object.assign(out, pB || {});
+                } else if (attrMode === 'onlyA') {
+                    Object.assign(out, pA || {});
+                } else {
+                    Object.assign(out, pA || {});
+                    const bObj = pB || {};
+                    for (const k of Object.keys(bObj)) {
+                        if (k === '_selected') continue;
+                        if (Object.prototype.hasOwnProperty.call(out, k)) out[`${k}${attrSuffix}`] = bObj[k];
+                        else out[k] = bObj[k];
+                    }
+                }
+                delete out._selected;
+                if (extraTag) Object.assign(out, extraTag);
+                return out;
+            };
 
             const bboxesB = featuresB.map(fB => {
                 try { return turf.bbox(fB); } catch(e) { return null; }
@@ -44765,25 +45001,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const results = [];
 
             if (mode === 'clip' || mode === 'intersect') {
-                const mergeInterProps = (pA, pB) => {
-                    const out = { ...(pA || {}) };
-                    delete out._selected;
-                    if (mode === 'clip') {
-                        out._recortado_con = layerB.name;
-                        return out;
-                    }
-                    const bObj = pB || {};
-                    for (const k of Object.keys(bObj)) {
-                        if (k === '_selected') continue;
-                        if (Object.prototype.hasOwnProperty.call(out, k)) {
-                            out[`${k}_2`] = bObj[k];
-                        } else {
-                            out[k] = bObj[k];
-                        }
-                    }
-                    out._interseccion = true;
-                    return out;
-                };
+                const mergeInterProps = (pA, pB) => mergeAttrsCustom(
+                    pA,
+                    pB,
+                    mode === 'clip' ? { _recortado_con: layerB.name } : { _interseccion: true }
+                );
 
                 for (const fA of featuresA) {
                     if (!fA?.geometry) continue;
@@ -44804,7 +45026,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
                             if (isPolyA && isPolyB) {
                                 const r = turf.intersect(turf.featureCollection([fA, fB]));
-                                if (r && r.geometry && turf.area(r) > 0.01) {
+                                if (r && r.geometry && turf.area(r) >= minArea) {
                                     r.properties = mergeInterProps(fA.properties, fB.properties);
                                     results.push(r);
                                 }
@@ -44877,8 +45099,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         if (bbB[0] > bbA[2] || bbB[2] < bbA[0] || bbB[1] > bbA[3] || bbB[3] < bbA[1]) continue;
                         try {
                             const inter = turf.intersect(turf.featureCollection([polysA[i], polysB[j]]));
-                            if (inter && inter.geometry && turf.area(inter) > 0.01) {
-                                inter.properties = mergeUnionProps(polysA[i].properties, polysB[j].properties);
+                            if (inter && inter.geometry && turf.area(inter) >= minArea) {
+                                inter.properties = mergeAttrsCustom(polysA[i].properties, polysB[j].properties);
                                 results.push(inter);
                             }
                         } catch (_) {}
@@ -44954,20 +45176,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const bboxesA = polysA.map(f => { try { return turf.bbox(f); } catch (_) { return null; } });
                 const polyBBoxesB = polysB.map(f => { try { return turf.bbox(f); } catch (_) { return null; } });
 
-                const mergeTwoProps = (propsA, propsB) => {
-                    const out = { ...(propsA || {}) };
-                    delete out._selected;
-                    const pB = propsB || {};
-                    for (const k of Object.keys(pB)) {
-                        if (k === '_selected') continue;
-                        if (Object.prototype.hasOwnProperty.call(out, k)) {
-                            out[`${k}_2`] = pB[k];
-                        } else {
-                            out[k] = pB[k];
-                        }
-                    }
-                    return out;
-                };
+                const mergeTwoProps = (propsA, propsB) => mergeAttrsCustom(propsA, propsB);
 
                 const subtractPolys = (targetList, targetBBoxes, cutterList, cutterBBoxes) => {
                     const outList = [];
@@ -45066,6 +45275,43 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
             if (results.length === 0) throw new Error('Sin geometrías resultantes tras la operación.');
 
+            let finalResults = results.filter(f => {
+                if (!f?.geometry) return false;
+                if (minArea > 0 && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon')) {
+                    try { return turf.area(f) >= minArea; } catch (_) { return true; }
+                }
+                return true;
+            });
+            if (finalResults.length === 0) throw new Error('Todas las geometrías quedaron por debajo del área mínima.');
+
+            if (dissolveResult && finalResults.length > 1) {
+                try {
+                    const polys = finalResults.filter(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+                    const others = finalResults.filter(f => f.geometry.type !== 'Polygon' && f.geometry.type !== 'MultiPolygon');
+                    if (polys.length > 1) {
+                        const d = turf.dissolve(turf.flatten(turf.featureCollection(polys)));
+                        finalResults = [...(d?.features || polys), ...others];
+                    }
+                } catch (_) {}
+            }
+            if (explodeResult) {
+                try { finalResults = turf.flatten(turf.featureCollection(finalResults)).features || finalResults; } catch (_) {}
+            }
+            if (calcGeom) {
+                finalResults.forEach(f => {
+                    if (!f?.geometry) return;
+                    f.properties = f.properties || {};
+                    const t = f.geometry.type;
+                    if (t === 'Polygon' || t === 'MultiPolygon') {
+                        const a = turf.area(f);
+                        f.properties.area_m2 = Math.round(a * 100) / 100;
+                        f.properties.area_ha = Math.round((a / 10000) * 10000) / 10000;
+                    } else if (t === 'LineString' || t === 'MultiLineString') {
+                        f.properties.longitud_m = Math.round(turf.length(f, { units: 'meters' }) * 100) / 100;
+                    }
+                });
+            }
+
             const names = {
                 clip: `Recorte ${layerA.name}`,
                 difference: `Diferencia ${layerA.name} - ${layerB.name}`,
@@ -45075,26 +45321,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 identity: `Identidad ${layerA.name} + ${layerB.name}`,
                 update: `Actualización ${layerA.name} con ${layerB.name}`
             };
-            const colors = {
-                clip: '#dc2626',
-                difference: '#d97706',
-                intersect: '#7c3aed',
-                union: '#2563eb',
-                symdiff: '#e11d48',
-                identity: '#0891b2',
-                update: '#059669'
-            };
+            const outName = customOutName || names[mode] || `Procesado ${layerA.name}`;
 
-            const outName = names[mode] || `Procesado ${layerA.name}`;
-            const outColor = colors[mode] || '#10b981';
-
-            await addVectorLayer(turf.featureCollection(results), outName, {
-                color: outColor,
-                fillOpacity: 0.35,
-                strokeWidth: 2
+            await addVectorLayer(turf.featureCollection(finalResults), outName, {
+                color: customOutColor,
+                fillOpacity: customOpacity,
+                strokeWidth: customStroke
             });
 
-            toast(`Operación completada: ${outName} (${results.length} elementos)`, 'success');
+            toast(`Operación completada: ${outName} (${finalResults.length} elementos)`, 'success');
         } catch (err) {
             toast(`Error: ${err.message}`, 'error');
         } finally {
@@ -45180,6 +45415,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             const fieldOpts = Array.from(keys).map(k => `<option value="${k}">${k}</option>`).join('');
             const dField = document.getElementById('singleVectorDissolveField');
+            const bDistField = document.getElementById('singleVectorBufferDistField');
+            const bDissField = document.getElementById('singleVectorBufferDissolveField');
             const dStat = document.getElementById('singleVectorDissolveStatField');
             const cField = document.getElementById('singleVectorCollectField');
             const pOrder = document.getElementById('singleVectorPathOrderField');
@@ -45197,6 +45434,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const rasValF = document.getElementById('singleVectorRasterValField');
             const cartoF = document.getElementById('singleVectorCartoField');
             if (dField) dField.innerHTML = `<option value="__ALL__">Disolver todos en un solo elemento</option>${fieldOpts}`;
+            if (bDistField) bDistField.innerHTML = `<option value="">Usar distancia fija</option>${fieldOpts}`;
+            if (bDissField) bDissField.innerHTML = `<option value="__ALL__">Disolver todo en un polígono</option>${fieldOpts}`;
             if (dStat) dStat.innerHTML = fieldOpts || `<option value="">Sin campos</option>`;
             if (cField) cField.innerHTML = `<option value="__ALL__">Agrupar todos en una sola multiparte</option>${fieldOpts}`;
             if (pOrder) pOrder.innerHTML = fieldOpts || `<option value="__INDEX__">Orden original</option>`;
@@ -48599,27 +48838,55 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             } else if (tool === 'buffer') {
                 const distVal = parseFloat(document.getElementById('singleVectorBufferDist')?.value);
                 const unit = document.getElementById('singleVectorBufferUnit')?.value || 'meters';
+                const distField = document.getElementById('singleVectorBufferDistField')?.value || '';
+                const steps = Math.max(4, parseInt(document.getElementById('singleVectorBufferSteps')?.value, 10) || 24);
                 const dissolve = !!document.getElementById('singleVectorBufferDissolve')?.checked;
+                const dissolveField = document.getElementById('singleVectorBufferDissolveField')?.value || '__ALL__';
+                const ringOnly = !!document.getElementById('singleVectorBufferRingOnly')?.checked;
+                const selectedOnly = !!document.getElementById('singleVectorBufferSelectedOnly')?.checked;
+                const calcArea = !!document.getElementById('singleVectorBufferCalcArea')?.checked;
+                const customBufName = (document.getElementById('singleVectorBufferName')?.value || '').trim();
+                const customBufColor = document.getElementById('singleVectorBufferColor')?.value || (distVal < 0 ? '#0284c7' : '#0ea5e9');
 
-                if (isNaN(distVal) || distVal === 0) {
+                if (!distField && (isNaN(distVal) || distVal === 0)) {
                     hideProgress();
-                    return toast('Ingresa una distancia válida distinta de cero (ej. 500 o -100).', 'warning');
+                    return toast('Ingresa una distancia válida distinta de cero (ej. 500 o -100) o selecciona un campo numérico.', 'warning');
                 }
 
-                const features = (layer.geoJson.features && Array.isArray(layer.geoJson.features))
+                let features = (layer.geoJson.features && Array.isArray(layer.geoJson.features))
                     ? layer.geoJson.features
                     : [layer.geoJson];
+                if (selectedOnly) {
+                    features = features.filter(f => f?.properties?._selected);
+                    if (features.length === 0) {
+                        hideProgress();
+                        return toast('No hay entidades seleccionadas en la capa.', 'warning');
+                    }
+                }
 
                 const bufferedFeatures = [];
                 for (const f of features) {
                     if (!f || !f.geometry) continue;
+                    const d = distField ? parseFloat(f.properties?.[distField]) : distVal;
+                    if (!Number.isFinite(d) || d === 0) continue;
                     const gType = f.geometry.type;
-                    if (distVal < 0 && gType !== 'Polygon' && gType !== 'MultiPolygon') continue;
+                    if (d < 0 && gType !== 'Polygon' && gType !== 'MultiPolygon') continue;
                     try {
-                        const b = turf.buffer(f, distVal, { units: unit, steps: 24 });
+                        let b = turf.buffer(f, d, { units: unit, steps });
+                        if (ringOnly && d > 0 && (gType === 'Polygon' || gType === 'MultiPolygon') && b) {
+                            try {
+                                const ring = turf.difference(turf.featureCollection([b, f]));
+                                if (ring) b = ring;
+                            } catch (_) {}
+                        }
                         if (b && b.geometry && b.geometry.coordinates && b.geometry.coordinates.length > 0) {
-                            if (turf.area(b) > 0) {
-                                b.properties = { ...(f.properties || {}), buffer_dist: distVal, buffer_unit: unit };
+                            const areaM2 = turf.area(b);
+                            if (areaM2 > 0) {
+                                b.properties = { ...(f.properties || {}), buffer_dist: d, buffer_unit: unit };
+                                if (calcArea) {
+                                    b.properties.area_m2 = Math.round(areaM2 * 100) / 100;
+                                    b.properties.area_ha = Math.round((areaM2 / 10000) * 10000) / 10000;
+                                }
                                 bufferedFeatures.push(b);
                             }
                         }
@@ -48636,38 +48903,49 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (dissolve && bufferedFeatures.length > 1) {
                     try {
                         const flat = turf.flatten(finalCollection);
-                        const dissolved = turf.dissolve(flat);
+                        const dissOpts = (dissolveField && dissolveField !== '__ALL__') ? { propertyName: dissolveField } : undefined;
+                        const dissolved = turf.dissolve(flat, dissOpts);
                         if (dissolved && dissolved.features && dissolved.features.length > 0) {
                             dissolved.features.forEach(df => {
-                                df.properties = { ...(df.properties || {}), buffer_dist: distVal, buffer_unit: unit, dissolved: true };
+                                df.properties = { ...(df.properties || {}), buffer_dist: distField || distVal, buffer_unit: unit, dissolved: true };
+                                if (calcArea) {
+                                    const a = turf.area(df);
+                                    df.properties.area_m2 = Math.round(a * 100) / 100;
+                                    df.properties.area_ha = Math.round((a / 10000) * 10000) / 10000;
+                                }
                             });
                             finalCollection = dissolved;
                         }
                     } catch (_) {
-                        // Fallback: unión secuencial con turf.union si turf.dissolve falla
                         let merged = bufferedFeatures[0];
                         const extras = [];
                         for (let i = 1; i < bufferedFeatures.length; i++) {
                             try {
-                                const u = turf.union(merged, bufferedFeatures[i]);
+                                const u = turf.union(turf.featureCollection([merged, bufferedFeatures[i]]));
                                 if (u) merged = u;
                                 else extras.push(bufferedFeatures[i]);
                             } catch (__) {
                                 extras.push(bufferedFeatures[i]);
                             }
                         }
-                        merged.properties = { buffer_dist: distVal, buffer_unit: unit, dissolved: true };
+                        merged.properties = { buffer_dist: distField || distVal, buffer_unit: unit, dissolved: true };
+                        if (calcArea) {
+                            const a = turf.area(merged);
+                            merged.properties.area_m2 = Math.round(a * 100) / 100;
+                            merged.properties.area_ha = Math.round((a / 10000) * 10000) / 10000;
+                        }
                         finalCollection = turf.featureCollection([merged, ...extras]);
                     }
                 }
 
-                const unitShort = unit === 'kilometers' ? 'km' : 'm';
-                const prefix = distVal < 0 ? 'Buffer Interno' : 'Buffer';
-                const dissTag = dissolve ? ' (Disuelto)' : '';
-                const outName = `${prefix} ${distVal} ${unitShort}${dissTag} - ${layer.name}`;
+                const unitShort = unit === 'kilometers' ? 'km' : unit === 'miles' ? 'mi' : unit === 'feet' ? 'ft' : 'm';
+                const prefix = ringOnly ? 'Anillo Buffer' : (distVal < 0 ? 'Buffer Interno' : 'Buffer');
+                const dissTag = dissolve ? (dissolveField !== '__ALL__' ? ` (${dissolveField})` : ' (Disuelto)') : '';
+                const distLabel = distField ? `campo:${distField}` : `${distVal} ${unitShort}`;
+                const outName = customBufName || `${prefix} ${distLabel}${dissTag} - ${layer.name}`;
 
                 await addVectorLayer(finalCollection, outName, {
-                    color: distVal < 0 ? '#0284c7' : '#0ea5e9',
+                    color: customBufColor,
                     fillOpacity: 0.25,
                     strokeWidth: 2
                 });
