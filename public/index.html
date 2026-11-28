@@ -15180,6 +15180,7 @@ self.onmessage = async function(e) {
             console.log("[Zima] Restoring total layers:", layers.length);
             
             for (const L of layers.reverse()) {
+              try {
                 console.log("[Zima] Restoring layer:", L.name, "Visible:", L.config?.visible);
                 if (L.config?.isWMS) {
                     const wmsLayer = window.L.tileLayer.wms(L.config.wmsUrl, {
@@ -15284,6 +15285,9 @@ self.onmessage = async function(e) {
                   dbId: L.id,
                   subLayerPath: L.config?.subLayerPath
                 });
+              } catch (layerErr) {
+                console.warn('[Zima] Error restaurando capa individual:', L?.name, layerErr);
+              }
             }
             window.updateLayersSidebar && window.updateLayersSidebar();
             window.renderLayersOnMap && window.renderLayersOnMap();
@@ -15709,7 +15713,7 @@ async function deleteFromCloud(fileName, url, storagePath) {
           if (!res.ok) throw new Error(`HTTP ${res.status} al descargar ${url}`);
           const geoJson = await res.json();
           const cleanName = (opts.originalName || name).replace(/\.(geojson|json)$/i, '');
-          const reprojected = await reprojectGeoJSON(geoJson);
+          const reprojected = await _zimaReprojectGeoJSON(geoJson);
           await addVectorLayer(reprojected, cleanName, {
             ...opts,
             originalName: cleanName,
@@ -21057,7 +21061,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     // ══════════════════════════════════════════
     //  GIS UTILS (Reprojection)
     // ══════════════════════════════════════════
-    async function reprojectGeoJSON(geojson, prjString) {
+    async function _zimaReprojectGeoJSON(geojson, prjString) {
       if (!geojson) return geojson;
       try {
         const firstF = geojson.features ? geojson.features[0] : (geojson.type === "Feature" ? geojson : null);
@@ -22390,7 +22394,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             if (gpkgRes.ok) {
                                 const gpkgData = await gpkgRes.json();
                                 if (gpkgData.geojson && gpkgData.geojson.features && gpkgData.geojson.features.length > 0) {
-                                    let reprojected = await reprojectGeoJSON(gpkgData.geojson);
+                                    let reprojected = await _zimaReprojectGeoJSON(gpkgData.geojson);
                                     await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                                     loadedBases.add(gpkgEntry.fileName.replace(/\.gpkg$/i, '').toLowerCase());
                                     loadedCount++;
@@ -22440,11 +22444,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                                         loadedCount++;
                                     }
                                 } else if (resData.found && resData.type === 'geopackage' && resData.geojson && resData.geojson.features && resData.geojson.features.length > 0) {
-                                    let reprojected = await reprojectGeoJSON(resData.geojson, ql.srs);
+                                    let reprojected = await _zimaReprojectGeoJSON(resData.geojson, ql.srs);
                                     await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                                     loadedCount++;
                                 } else if (resData.found && resData.type === 'geojson' && resData.geojson && resData.geojson.features && resData.geojson.features.length > 0) {
-                                    let reprojected = await reprojectGeoJSON(resData.geojson, ql.srs);
+                                    let reprojected = await _zimaReprojectGeoJSON(resData.geojson, ql.srs);
                                     await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                                     loadedCount++;
                                 }
@@ -22763,7 +22767,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (gRes.ok) {
                         const gData = await gRes.json();
                         if (gData.geojson && gData.geojson.features && gData.geojson.features.length > 0) {
-                            let rep = await reprojectGeoJSON(gData.geojson, ql.srs);
+                            let rep = await _zimaReprojectGeoJSON(gData.geojson, ql.srs);
                             await addVectorLayer(rep, ql.name, getQgisLayerStylingOpts(ql));
                             newlyLoaded++;
                             continue;
@@ -22780,7 +22784,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     let parsed = JSON.parse(text);
                     parsed = applyGeoJsonSubset(parsed, ql.datasource);
                     if (parsed && parsed.features && parsed.features.length > 0) {
-                        let rep = await reprojectGeoJSON(parsed, ql.srs);
+                        let rep = await _zimaReprojectGeoJSON(parsed, ql.srs);
                         await addVectorLayer(rep, ql.name, getQgisLayerStylingOpts(ql));
                         newlyLoaded++;
                         continue;
@@ -23022,7 +23026,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         if (gpkgRes.ok) {
                             const gpkgData = await gpkgRes.json();
                             if (gpkgData.geojson && gpkgData.geojson.features && gpkgData.geojson.features.length > 0) {
-                                let reprojected = await reprojectGeoJSON(gpkgData.geojson, ql.srs);
+                                let reprojected = await _zimaReprojectGeoJSON(gpkgData.geojson, ql.srs);
                                 await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                                 loadedCount++;
                                 continue;
@@ -23056,7 +23060,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         let parsed = JSON.parse(gjText);
                         parsed = applyGeoJsonSubset(parsed, ql.datasource);
                         if (parsed && parsed.features && parsed.features.length > 0) {
-                            let reprojected = await reprojectGeoJSON(parsed, ql.srs);
+                            let reprojected = await _zimaReprojectGeoJSON(parsed, ql.srs);
                             await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                             loadedCount++;
                             continue;
@@ -23106,14 +23110,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                                     }
                                 }
                             } else if (resData.found && resData.type === 'geopackage' && resData.geojson && resData.geojson.features && resData.geojson.features.length > 0) {
-                                let reprojected = await reprojectGeoJSON(resData.geojson, ql.srs);
+                                let reprojected = await _zimaReprojectGeoJSON(resData.geojson, ql.srs);
                                 await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                                 loadedCount++;
                                 updateLayersSidebar();
                                 if (typeof $emptyState !== 'undefined' && $emptyState) $emptyState.style.display = 'none';
                                 continue;
                             } else if (resData.found && resData.type === 'geojson' && resData.geojson && resData.geojson.features && resData.geojson.features.length > 0) {
-                                let reprojected = await reprojectGeoJSON(resData.geojson, ql.srs);
+                                let reprojected = await _zimaReprojectGeoJSON(resData.geojson, ql.srs);
                                 await addVectorLayer(reprojected, ql.name, getQgisLayerStylingOpts(ql));
                                 loadedCount++;
                                 updateLayersSidebar();
@@ -23338,11 +23342,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     geojson.classes = meta.classes;
                 }
                 if (prjText) {
-                    geojson = await reprojectGeoJSON(geojson, prjText);
+                    geojson = await _zimaReprojectGeoJSON(geojson, prjText);
                 } else if (meta && meta.crs && meta.crs !== 'EPSG:4326') {
-                    geojson = await reprojectGeoJSON(geojson, meta.crs);
+                    geojson = await _zimaReprojectGeoJSON(geojson, meta.crs);
                 } else {
-                    geojson = await reprojectGeoJSON(geojson, null);
+                    geojson = await _zimaReprojectGeoJSON(geojson, null);
                 }
                 if (opts.datasource) {
                     geojson = applyGeoJsonSubset(geojson, opts.datasource);
@@ -23775,7 +23779,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             for (const layerInfo of toImport) {
                 const data = _preParsedResults.find(r => r.fileName === layerInfo.path);
                 if (data) {
-                    const geo = await reprojectGeoJSON(data);
+                    const geo = await _zimaReprojectGeoJSON(data);
                     await addVectorLayer(geo, layerInfo.name, { ...opts, subLayerPath: layerInfo.path });
                 }
             }
@@ -24381,7 +24385,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             for (const item of layers) {
                 const rawTitle = (item.fileName && item.fileName.split('/').pop()) || (selected && selected[count] ? selected[count].name : file.name.replace(/\.zip$/i, ''));
                 const layerTitle = rawTitle.replace(/\.shp$/i, '');
-                const geo = await reprojectGeoJSON(item);
+                const geo = await _zimaReprojectGeoJSON(item);
                 const layerOpts = { ...opts, subLayerPath: item.fileName };
                 delete layerOpts.originalName;
                 await addVectorLayer(geo, layerTitle, layerOpts);
@@ -24442,7 +24446,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                       return;
                   }
                   for (const item of results) {
-                      let geo = await reprojectGeoJSON(item.geojson, item.prjText);
+                      let geo = await _zimaReprojectGeoJSON(item.geojson, item.prjText);
                       await addVectorLayer(geo, item.name, { ...opts, subLayerPath: item.path });
                   }
                   hideProgress();
@@ -34805,7 +34809,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         await _yield();
                         const fc = gpkg.queryForGeoJSON(tableName);
                         if (fc && fc.features && fc.features.length > 0) {
-                            const reprojected = await reprojectGeoJSON(fc);
+                            const reprojected = await _zimaReprojectGeoJSON(fc);
                             const layerTitle = tables.length === 1 ? file.name : `${file.name} - ${tableName}`;
                             await addVectorLayer(reprojected, layerTitle, opts);
                             totalFeatures += fc.features.length;
@@ -34839,7 +34843,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
             showProgress('Reproyectando geometrías...', 70);
             await _yield();
-            const reprojected = await reprojectGeoJSON(data.geojson);
+            const reprojected = await _zimaReprojectGeoJSON(data.geojson);
             await _yield();
             showProgress('Agregando capa al mapa...', 85);
             const nFeatures = (reprojected.features || []).length;
@@ -34878,7 +34882,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (geojson) {
                 await new Promise(r => setTimeout(r, 10));
                 showProgress('Reproyectando geometrías...', 60);
-                const reprojected = await reprojectGeoJSON(geojson);
+                const reprojected = await _zimaReprojectGeoJSON(geojson);
                 await new Promise(r => setTimeout(r, 10));
                 showProgress('Agregando capa al mapa...', 80);
                 await addVectorLayer(reprojected, file.name, opts);
