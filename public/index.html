@@ -7811,10 +7811,28 @@
           </label>
         </div>
 
-        <!-- Personalización de Atributos y Geometría -->
+        <!-- Personalización específica según operación -->
         <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-3">
-          <div class="text-[10px] font-black uppercase tracking-wider text-zinc-500">Atributos y Geometría</div>
-          <div class="grid grid-cols-2 gap-2.5">
+          <div class="text-[10px] font-black uppercase tracking-wider text-zinc-500">Reglas Espaciales de la Función</div>
+          <div id="clipGeomBehaviorWrap" class="space-y-1">
+            <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Comportamiento Geométrico</label>
+            <select id="clipGeomBehavior" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none"></select>
+          </div>
+          <div id="clipMinOverlapWrap" class="grid grid-cols-2 gap-2.5 items-end hidden">
+            <div class="space-y-1">
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Superposición mínima (% de A)</label>
+              <select id="clipMinOverlapPct" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
+                <option value="0" selected>0% (Cualquier cruce)</option>
+                <option value="5">≥ 5% (Ignorar roces)</option>
+                <option value="10">≥ 10% del área de A</option>
+                <option value="25">≥ 25% del área de A</option>
+                <option value="50">≥ 50% (Mayoría de A)</option>
+                <option value="75">≥ 75% del área de A</option>
+              </select>
+            </div>
+            <div class="text-[9.5px] text-zinc-500 pb-1.5 leading-snug">Evita heredar atributos o cruces por roces mínimos de borde.</div>
+          </div>
+          <div id="clipAttrWrap" class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
               <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Atributos a conservar</label>
               <select id="clipAttrMode" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
@@ -7830,12 +7848,12 @@
           </div>
           <div class="grid grid-cols-2 gap-2.5 items-end">
             <div class="space-y-1">
-              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Área mínima (m²)</label>
+              <label class="text-[9.5px] font-bold text-zinc-500 uppercase">Filtrar astillas &lt; (m²)</label>
               <input type="number" id="clipMinArea" value="0.01" min="0" step="any" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-semibold outline-none">
             </div>
-            <label class="flex items-center gap-2 pb-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
-              <input type="checkbox" id="clipCalcGeom" checked class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
-              <span>Calcular área / longitud</span>
+            <label id="clipTagOriginWrap" class="flex items-center gap-2 pb-2 text-[11px] font-semibold text-zinc-700 cursor-pointer hidden">
+              <input type="checkbox" id="clipTagOrigin" checked class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer">
+              <span>Etiquetar origen (_origen)</span>
             </label>
           </div>
           <div class="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-200/70">
@@ -7959,6 +7977,32 @@
               </select>
             </div>
           </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Lado / Tipo</label>
+              <select id="singleVectorBufferSide" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="both" selected>Completo (exterior / ambos)</option>
+                <option value="ring">Solo anillo exterior (sin centro)</option>
+                <option value="inside">Buffer interno (hacia adentro)</option>
+                <option value="left">Solo lado izquierdo (líneas)</option>
+                <option value="right">Solo lado derecho (líneas)</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Extremos / Anillos</label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <select id="singleVectorBufferCap" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-[11px] font-semibold outline-none" title="Estilo de extremos en líneas">
+                  <option value="round" selected>Redondo</option>
+                  <option value="flat">Plano</option>
+                </select>
+                <select id="singleVectorBufferRings" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-[11px] font-semibold outline-none" title="Anillos concéntricos">
+                  <option value="1" selected>1 anillo</option>
+                  <option value="2">2 anillos</option>
+                  <option value="3">3 anillos</option>
+                </select>
+              </div>
+            </div>
+          </div>
           <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
             <label class="flex items-center justify-between cursor-pointer">
               <div class="flex flex-col pr-2">
@@ -7973,19 +8017,9 @@
                 <option value="__ALL__">Disolver todo en un polígono</option>
               </select>
             </div>
-            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-200/70">
-              <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
-                <input type="checkbox" id="singleVectorBufferRingOnly" class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
-                <span>Solo anillo exterior</span>
-              </label>
-              <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
-                <input type="checkbox" id="singleVectorBufferSelectedOnly" class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
-                <span>Solo seleccionadas</span>
-              </label>
-            </div>
-            <label class="flex items-center gap-2 text-[11px] font-semibold text-zinc-700 cursor-pointer">
-              <input type="checkbox" id="singleVectorBufferCalcArea" checked class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
-              <span>Calcular área resultante (m² / ha)</span>
+            <label class="flex items-center gap-2 pt-1 border-t border-zinc-200/70 text-[11px] font-semibold text-zinc-700 cursor-pointer">
+              <input type="checkbox" id="singleVectorBufferSelectedOnly" class="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer">
+              <span>Aplicar solo a entidades seleccionadas</span>
             </label>
           </div>
           <div class="grid grid-cols-3 gap-2 items-center">
@@ -44816,6 +44850,41 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const attrModeEl = document.getElementById('clipAttrMode');
         if (attrModeEl) attrModeEl.value = _clipMode === 'clip' || _clipMode === 'difference' ? 'onlyA' : 'both';
 
+        // Configurar controles específicos según operación
+        const geomWrap = document.getElementById('clipGeomBehaviorWrap');
+        const geomSel = document.getElementById('clipGeomBehavior');
+        const overlapWrap = document.getElementById('clipMinOverlapWrap');
+        const attrWrap = document.getElementById('clipAttrWrap');
+        const tagWrap = document.getElementById('clipTagOriginWrap');
+        const behaviorOpts = {
+            clip: [
+                ['cut', 'Cortar geometría exacta por el borde de B'],
+                ['keep_touching', 'Conservar entidades enteras de A que tocan B'],
+                ['within', 'Conservar solo entidades de A 100% dentro de B'],
+                ['invert', 'Recorte inverso (conservar solo fuera de B)']
+            ],
+            difference: [
+                ['cut', 'Cortar geometría por el borde de B (A - B)'],
+                ['exclude_touching', 'Eliminar entidades enteras de A que tocan B']
+            ],
+            update: [
+                ['cut', 'Reemplazar solo área superpuesta (A - B + B)'],
+                ['replace_whole', 'Reemplazar entidades enteras de A que tocan B']
+            ]
+        };
+        if (geomWrap && geomSel) {
+            if (behaviorOpts[_clipMode]) {
+                geomWrap.classList.remove('hidden');
+                geomSel.innerHTML = behaviorOpts[_clipMode].map(([v, lbl]) => `<option value="${v}">${lbl}</option>`).join('');
+            } else {
+                geomWrap.classList.add('hidden');
+                geomSel.innerHTML = '<option value="cut">Estándar</option>';
+            }
+        }
+        if (overlapWrap) overlapWrap.classList.toggle('hidden', _clipMode !== 'intersect' && _clipMode !== 'identity');
+        if (attrWrap) attrWrap.classList.toggle('hidden', _clipMode === 'difference' || _clipMode === 'update');
+        if (tagWrap) tagWrap.classList.toggle('hidden', !['symdiff', 'union', 'identity', 'update'].includes(_clipMode));
+
         const selA = document.getElementById('clipSourceLayer');
         const selB = document.getElementById('clipTargetLayer');
         selA.innerHTML = '<option value="">Cargando capas...</option>';
@@ -44923,10 +44992,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const onlySelA = !!document.getElementById('clipOnlySelectedA')?.checked;
         const onlySelB = !!document.getElementById('clipOnlySelectedB')?.checked;
         const dissolveMaskB = !!document.getElementById('clipDissolveMaskB')?.checked;
+        const geomBehavior = document.getElementById('clipGeomBehavior')?.value || 'cut';
+        const minOverlapPct = Math.max(0, parseFloat(document.getElementById('clipMinOverlapPct')?.value) || 0);
         const attrMode = document.getElementById('clipAttrMode')?.value || 'both';
         const attrSuffix = (document.getElementById('clipAttrSuffix')?.value ?? '_2').trim() || '_2';
         const minArea = Math.max(0, parseFloat(document.getElementById('clipMinArea')?.value) || 0.01);
-        const calcGeom = !!document.getElementById('clipCalcGeom')?.checked;
+        const tagOrigin = !!document.getElementById('clipTagOrigin')?.checked;
         const dissolveResult = !!document.getElementById('clipDissolveResult')?.checked;
         const explodeResult = !!document.getElementById('clipExplodeResult')?.checked;
         const customOutName = (document.getElementById('clipOutputName')?.value || '').trim();
@@ -45007,61 +45078,144 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     mode === 'clip' ? { _recortado_con: layerB.name } : { _interseccion: true }
                 );
 
-                for (const fA of featuresA) {
-                    if (!fA?.geometry) continue;
-                    let bboxA;
-                    try { bboxA = turf.bbox(fA); } catch(e) { continue; }
-                    const [minXA, minYA, maxXA, maxYA] = bboxA;
-                    const isPolyA = fA.geometry.type === 'Polygon' || fA.geometry.type === 'MultiPolygon';
+                if (mode === 'clip' && geomBehavior === 'invert') {
+                    // Máscara inversa: conservar partes de A fuera de B (A - B)
+                    for (const fA of featuresA) {
+                        if (!fA?.geometry) continue;
+                        let bboxA;
+                        try { bboxA = turf.bbox(fA); } catch(e) { continue; }
+                        const [minXA, minYA, maxXA, maxYA] = bboxA;
+                        let curr = JSON.parse(JSON.stringify(fA));
+                        const isPolyA = fA.geometry.type === 'Polygon' || fA.geometry.type === 'MultiPolygon';
 
-                    for (let j = 0; j < featuresB.length; j++) {
-                        const fB = featuresB[j];
-                        const bb = bboxesB[j];
-                        if (!bb || !fB?.geometry) continue;
-                        if (bb[0] > maxXA || bb[2] < minXA || bb[1] > maxYA || bb[3] < minYA) continue;
-
-                        try {
-                            if (!turf.booleanIntersects(fA, fB)) continue;
-                            const isPolyB = fB.geometry.type === 'Polygon' || fB.geometry.type === 'MultiPolygon';
-
-                            if (isPolyA && isPolyB) {
-                                const r = turf.intersect(turf.featureCollection([fA, fB]));
-                                if (r && r.geometry && turf.area(r) >= minArea) {
-                                    r.properties = mergeInterProps(fA.properties, fB.properties);
-                                    results.push(r);
+                        for (let j = 0; j < featuresB.length; j++) {
+                            const fB = featuresB[j];
+                            const bb = bboxesB[j];
+                            if (!bb || !fB?.geometry) continue;
+                            if (bb[0] > maxXA || bb[2] < minXA || bb[1] > maxYA || bb[3] < minYA) continue;
+                            try {
+                                if (!turf.booleanIntersects(curr, fB)) continue;
+                                if (isPolyA && (fB.geometry.type === 'Polygon' || fB.geometry.type === 'MultiPolygon')) {
+                                    const diff = turf.difference(turf.featureCollection([curr, fB]));
+                                    if (!diff) { curr = null; break; }
+                                    diff.properties = curr.properties;
+                                    curr = diff;
+                                } else {
+                                    curr = null;
+                                    break;
                                 }
-                            } else {
-                                // Puntos o líneas que realmente intersectan con B: conservar solo los datos que interceptan
-                                const copy = JSON.parse(JSON.stringify(fA));
-                                copy.properties = mergeInterProps(fA.properties, fB.properties);
-                                results.push(copy);
+                            } catch(e) {}
+                        }
+                        if (curr && curr.geometry) {
+                            const cPoly = curr.geometry.type === 'Polygon' || curr.geometry.type === 'MultiPolygon';
+                            if (!cPoly || turf.area(curr) >= minArea) {
+                                curr.properties = mergeAttrsCustom(curr.properties, null, { _recortado_con: `${layerB.name} (inverso)` });
+                                results.push(curr);
                             }
-                        } catch(e) {}
+                        }
+                    }
+                } else {
+                    for (const fA of featuresA) {
+                        if (!fA?.geometry) continue;
+                        let bboxA;
+                        try { bboxA = turf.bbox(fA); } catch(e) { continue; }
+                        const [minXA, minYA, maxXA, maxYA] = bboxA;
+                        const isPolyA = fA.geometry.type === 'Polygon' || fA.geometry.type === 'MultiPolygon';
+                        const areaA = (isPolyA && minOverlapPct > 0) ? turf.area(fA) : 0;
+
+                        for (let j = 0; j < featuresB.length; j++) {
+                            const fB = featuresB[j];
+                            const bb = bboxesB[j];
+                            if (!bb || !fB?.geometry) continue;
+                            if (bb[0] > maxXA || bb[2] < minXA || bb[1] > maxYA || bb[3] < minYA) continue;
+
+                            try {
+                                const isPolyB = fB.geometry.type === 'Polygon' || fB.geometry.type === 'MultiPolygon';
+                                if (mode === 'clip' && (geomBehavior === 'keep_touching' || geomBehavior === 'within')) {
+                                    const ok = geomBehavior === 'within'
+                                        ? turf.booleanWithin(fA, fB)
+                                        : turf.booleanIntersects(fA, fB);
+                                    if (!ok) continue;
+                                    if (minOverlapPct > 0 && isPolyA && isPolyB && areaA > 0) {
+                                        const rCheck = turf.intersect(turf.featureCollection([fA, fB]));
+                                        if (!rCheck || (turf.area(rCheck) / areaA) * 100 < minOverlapPct) continue;
+                                    }
+                                    const copy = JSON.parse(JSON.stringify(fA));
+                                    copy.properties = mergeInterProps(fA.properties, fB.properties);
+                                    results.push(copy);
+                                    break;
+                                }
+
+                                if (!turf.booleanIntersects(fA, fB)) continue;
+                                if (isPolyA && isPolyB) {
+                                    const r = turf.intersect(turf.featureCollection([fA, fB]));
+                                    if (r && r.geometry) {
+                                        const interArea = turf.area(r);
+                                        if (interArea < minArea) continue;
+                                        if (minOverlapPct > 0 && areaA > 0 && (interArea / areaA) * 100 < minOverlapPct) continue;
+                                        r.properties = mergeInterProps(fA.properties, fB.properties);
+                                        results.push(r);
+                                    }
+                                } else {
+                                    // Puntos o líneas que realmente intersectan con B: conservar solo los datos que interceptan
+                                    const copy = JSON.parse(JSON.stringify(fA));
+                                    copy.properties = mergeInterProps(fA.properties, fB.properties);
+                                    results.push(copy);
+                                }
+                            } catch(e) {}
+                        }
                     }
                 }
             } else if (mode === 'difference') {
                 // Restar featuresB de cada fA
                 for (const fA of featuresA) {
+                    if (!fA?.geometry) continue;
                     let bboxA;
                     try { bboxA = turf.bbox(fA); } catch(e) { continue; }
                     const [minXA, minYA, maxXA, maxYA] = bboxA;
-                    let curr = JSON.parse(JSON.stringify(fA));
 
+                    if (geomBehavior === 'exclude_touching') {
+                        let touches = false;
+                        for (let j = 0; j < featuresB.length; j++) {
+                            const bb = bboxesB[j];
+                            if (!bb || !featuresB[j]?.geometry) continue;
+                            if (bb[0] > maxXA || bb[2] < minXA || bb[1] > maxYA || bb[3] < minYA) continue;
+                            try {
+                                if (turf.booleanIntersects(fA, featuresB[j])) { touches = true; break; }
+                            } catch(e) {}
+                        }
+                        if (!touches) {
+                            const copy = JSON.parse(JSON.stringify(fA));
+                            copy.properties = mergeAttrsCustom(fA.properties, null);
+                            results.push(copy);
+                        }
+                        continue;
+                    }
+
+                    let curr = JSON.parse(JSON.stringify(fA));
                     for (let j = 0; j < featuresB.length; j++) {
                         const bb = bboxesB[j];
-                        if (!bb) continue;
+                        if (!bb || !featuresB[j]?.geometry) continue;
                         if (bb[0] > maxXA || bb[2] < minXA || bb[1] > maxYA || bb[3] < minYA) continue;
 
                         try {
+                            if (!turf.booleanIntersects(curr, featuresB[j])) continue;
                             const diff = turf.difference(turf.featureCollection([curr, featuresB[j]]));
                             if (diff) {
                                 diff.properties = curr.properties;
                                 curr = diff;
+                            } else {
+                                curr = null;
+                                break;
                             }
                         } catch(e) {}
                     }
                     if (curr && curr.geometry) {
-                        results.push(curr);
+                        const cPoly = curr.geometry.type === 'Polygon' || curr.geometry.type === 'MultiPolygon';
+                        if (!cPoly || turf.area(curr) >= minArea) {
+                            curr.properties = mergeAttrsCustom(curr.properties, null);
+                            results.push(curr);
+                        }
                     }
                 }
             } else if (mode === 'union') {
@@ -45210,13 +45364,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
                 if (mode === 'symdiff') {
                     // (A - B) ∪ (B - A)
-                    results.push(...subtractPolys(polysA, bboxesA, polysB, polyBBoxesB));
-                    results.push(...subtractPolys(polysB, polyBBoxesB, polysA, bboxesA));
+                    const onlyA = subtractPolys(polysA, bboxesA, polysB, polyBBoxesB);
+                    const onlyB = subtractPolys(polysB, polyBBoxesB, polysA, bboxesA);
+                    if (tagOrigin) {
+                        onlyA.forEach(f => { f.properties = { ...(f.properties || {}), _origen: 'Solo A' }; });
+                        onlyB.forEach(f => { f.properties = { ...(f.properties || {}), _origen: 'Solo B' }; });
+                    }
+                    results.push(...onlyA, ...onlyB);
                     nonPolysA.forEach(np => {
                         const hitsB = featuresB.some(fB => { try { return turf.booleanIntersects(np, fB); } catch (_) { return false; } });
                         if (!hitsB) {
                             const copy = JSON.parse(JSON.stringify(np));
                             if (copy.properties) delete copy.properties._selected;
+                            if (tagOrigin) copy.properties = { ...(copy.properties || {}), _origen: 'Solo A' };
                             results.push(copy);
                         }
                     });
@@ -45225,6 +45385,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         if (!hitsA) {
                             const copy = JSON.parse(JSON.stringify(np));
                             if (copy.properties) delete copy.properties._selected;
+                            if (tagOrigin) copy.properties = { ...(copy.properties || {}), _origen: 'Solo B' };
                             results.push(copy);
                         }
                     });
@@ -45233,41 +45394,70 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     for (let i = 0; i < polysA.length; i++) {
                         const bbA = bboxesA[i];
                         if (!bbA) continue;
+                        const areaA = Math.max(0.01, turf.area(polysA[i]));
                         for (let j = 0; j < polysB.length; j++) {
                             const bbB = polyBBoxesB[j];
                             if (!bbB) continue;
                             if (bbB[0] > bbA[2] || bbB[2] < bbA[0] || bbB[1] > bbA[3] || bbB[3] < bbA[1]) continue;
                             try {
                                 const inter = turf.intersect(turf.featureCollection([polysA[i], polysB[j]]));
-                                if (inter && inter.geometry && turf.area(inter) > 0.01) {
-                                    inter.properties = mergeTwoProps(polysA[i].properties, polysB[j].properties);
-                                    results.push(inter);
+                                if (inter && inter.geometry) {
+                                    const iArea = turf.area(inter);
+                                    const ovPct = (iArea / areaA) * 100;
+                                    if (iArea >= minArea && ovPct >= minOverlapPct) {
+                                        inter.properties = mergeTwoProps(polysA[i].properties, polysB[j].properties);
+                                        if (tagOrigin) inter.properties._origen = 'A∩B';
+                                        results.push(inter);
+                                    }
                                 }
                             } catch (_) {}
                         }
                     }
-                    results.push(...subtractPolys(polysA, bboxesA, polysB, polyBBoxesB));
+                    const remA = subtractPolys(polysA, bboxesA, polysB, polyBBoxesB);
+                    if (tagOrigin) remA.forEach(f => { f.properties = { ...(f.properties || {}), _origen: 'Solo A' }; });
+                    results.push(...remA);
                     nonPolysA.forEach(np => {
                         const hitB = featuresB.find(fB => { try { return turf.booleanIntersects(np, fB); } catch (_) { return false; } });
                         const copy = JSON.parse(JSON.stringify(np));
                         copy.properties = hitB ? mergeTwoProps(np.properties, hitB.properties) : { ...(np.properties || {}) };
                         delete copy.properties._selected;
+                        if (tagOrigin) copy.properties._origen = hitB ? 'A∩B' : 'Solo A';
                         results.push(copy);
                     });
                 } else if (mode === 'update') {
-                    // (A - B) + B completo
-                    results.push(...subtractPolys(polysA, bboxesA, polysB, polyBBoxesB));
+                    if (geomBehavior === 'replace_whole') {
+                        polysA.forEach((pA, i) => {
+                            const bbA = bboxesA[i];
+                            const hitsB = polysB.some((pB, j) => {
+                                const bbB = polyBBoxesB[j];
+                                if (!bbA || !bbB || bbB[0] > bbA[2] || bbB[2] < bbA[0] || bbB[1] > bbA[3] || bbB[3] < bbA[1]) return false;
+                                try { return turf.booleanIntersects(pA, pB); } catch (_) { return false; }
+                            });
+                            if (!hitsB) {
+                                const c = JSON.parse(JSON.stringify(pA));
+                                if (c.properties) delete c.properties._selected;
+                                if (tagOrigin) c.properties = { ...(c.properties || {}), _origen: 'Original A' };
+                                results.push(c);
+                            }
+                        });
+                    } else {
+                        const remA = subtractPolys(polysA, bboxesA, polysB, polyBBoxesB);
+                        if (tagOrigin) remA.forEach(f => { f.properties = { ...(f.properties || {}), _origen: 'Original A' }; });
+                        results.push(...remA);
+                    }
                     nonPolysA.forEach(np => {
                         const hitsB = featuresB.some(fB => { try { return turf.booleanIntersects(np, fB); } catch (_) { return false; } });
                         if (!hitsB) {
                             const copy = JSON.parse(JSON.stringify(np));
                             if (copy.properties) delete copy.properties._selected;
+                            if (tagOrigin) copy.properties = { ...(copy.properties || {}), _origen: 'Original A' };
                             results.push(copy);
                         }
                     });
                     featuresB.forEach(fB => {
                         const copy = JSON.parse(JSON.stringify(fB));
                         if (copy.properties) delete copy.properties._selected;
+                        if (tagOrigin) copy.properties = { ...(copy.properties || {}), _origen: 'Actualizado B' };
                         results.push(copy);
                     });
                 }
@@ -45296,20 +45486,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             if (explodeResult) {
                 try { finalResults = turf.flatten(turf.featureCollection(finalResults)).features || finalResults; } catch (_) {}
-            }
-            if (calcGeom) {
-                finalResults.forEach(f => {
-                    if (!f?.geometry) return;
-                    f.properties = f.properties || {};
-                    const t = f.geometry.type;
-                    if (t === 'Polygon' || t === 'MultiPolygon') {
-                        const a = turf.area(f);
-                        f.properties.area_m2 = Math.round(a * 100) / 100;
-                        f.properties.area_ha = Math.round((a / 10000) * 10000) / 10000;
-                    } else if (t === 'LineString' || t === 'MultiLineString') {
-                        f.properties.longitud_m = Math.round(turf.length(f, { units: 'meters' }) * 100) / 100;
-                    }
-                });
             }
 
             const names = {
@@ -48840,13 +49016,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const unit = document.getElementById('singleVectorBufferUnit')?.value || 'meters';
                 const distField = document.getElementById('singleVectorBufferDistField')?.value || '';
                 const steps = Math.max(4, parseInt(document.getElementById('singleVectorBufferSteps')?.value, 10) || 24);
+                const bufSide = document.getElementById('singleVectorBufferSide')?.value || 'both';
+                const bufCap = document.getElementById('singleVectorBufferCap')?.value || 'round';
+                const bufRings = Math.max(1, Math.min(3, parseInt(document.getElementById('singleVectorBufferRings')?.value, 10) || 1));
                 const dissolve = !!document.getElementById('singleVectorBufferDissolve')?.checked;
                 const dissolveField = document.getElementById('singleVectorBufferDissolveField')?.value || '__ALL__';
-                const ringOnly = !!document.getElementById('singleVectorBufferRingOnly')?.checked;
                 const selectedOnly = !!document.getElementById('singleVectorBufferSelectedOnly')?.checked;
-                const calcArea = !!document.getElementById('singleVectorBufferCalcArea')?.checked;
                 const customBufName = (document.getElementById('singleVectorBufferName')?.value || '').trim();
-                const customBufColor = document.getElementById('singleVectorBufferColor')?.value || (distVal < 0 ? '#0284c7' : '#0ea5e9');
+                const customBufColor = document.getElementById('singleVectorBufferColor')?.value || (bufSide === 'inside' || distVal < 0 ? '#0284c7' : '#0ea5e9');
 
                 if (!distField && (isNaN(distVal) || distVal === 0)) {
                     hideProgress();
@@ -48864,38 +49041,80 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     }
                 }
 
-                const bufferedFeatures = [];
-                for (const f of features) {
-                    if (!f || !f.geometry) continue;
-                    const d = distField ? parseFloat(f.properties?.[distField]) : distVal;
-                    if (!Number.isFinite(d) || d === 0) continue;
+                const buildSingleSideOrCapBuffer = (f, d) => {
                     const gType = f.geometry.type;
-                    if (d < 0 && gType !== 'Polygon' && gType !== 'MultiPolygon') continue;
-                    try {
-                        let b = turf.buffer(f, d, { units: unit, steps });
-                        if (ringOnly && d > 0 && (gType === 'Polygon' || gType === 'MultiPolygon') && b) {
+                    const effDist = (bufSide === 'inside' && d > 0) ? -d : d;
+                    if (effDist < 0 && gType !== 'Polygon' && gType !== 'MultiPolygon') return null;
+                    let b = null;
+                    if ((bufSide === 'left' || bufSide === 'right') && (gType === 'LineString' || gType === 'MultiLineString')) {
+                        const signed = bufSide === 'left' ? -Math.abs(d) : Math.abs(d);
+                        const lineList = gType === 'MultiLineString'
+                            ? f.geometry.coordinates.map(c => turf.lineString(c))
+                            : [f];
+                        for (const ln of lineList) {
+                            try {
+                                const off = turf.lineOffset(ln, signed, { units: unit });
+                                const fullBuf = turf.buffer(ln, Math.abs(d), { units: unit, steps });
+                                const halfBuf = turf.buffer(off, Math.abs(d) * 0.55, { units: unit, steps });
+                                const clipped = fullBuf && halfBuf ? turf.intersect(turf.featureCollection([fullBuf, halfBuf])) : fullBuf;
+                                if (clipped) b = b ? turf.union(turf.featureCollection([b, clipped])) : clipped;
+                            } catch (_) {}
+                        }
+                    } else {
+                        b = turf.buffer(f, effDist, { units: unit, steps });
+                        if (bufCap === 'flat' && (gType === 'LineString' || gType === 'MultiLineString') && b) {
+                            try {
+                                const pts = turf.explode(f).features;
+                                const ends = pts.length >= 2 ? [pts[0], pts[pts.length - 1]] : [];
+                                for (const ep of ends) {
+                                    const capMask = turf.buffer(ep, Math.abs(effDist) * 0.98, { units: unit, steps: 12 });
+                                    if (capMask) {
+                                        const trimmed = turf.difference(turf.featureCollection([b, capMask]));
+                                        if (trimmed) b = trimmed;
+                                    }
+                                }
+                            } catch (_) {}
+                        }
+                        if (bufSide === 'ring' && effDist > 0 && (gType === 'Polygon' || gType === 'MultiPolygon') && b) {
                             try {
                                 const ring = turf.difference(turf.featureCollection([b, f]));
                                 if (ring) b = ring;
                             } catch (_) {}
                         }
-                        if (b && b.geometry && b.geometry.coordinates && b.geometry.coordinates.length > 0) {
-                            const areaM2 = turf.area(b);
-                            if (areaM2 > 0) {
-                                b.properties = { ...(f.properties || {}), buffer_dist: d, buffer_unit: unit };
-                                if (calcArea) {
-                                    b.properties.area_m2 = Math.round(areaM2 * 100) / 100;
-                                    b.properties.area_ha = Math.round((areaM2 / 10000) * 10000) / 10000;
-                                }
-                                bufferedFeatures.push(b);
+                    }
+                    return b;
+                };
+
+                const bufferedFeatures = [];
+                for (const f of features) {
+                    if (!f || !f.geometry) continue;
+                    const baseD = distField ? parseFloat(f.properties?.[distField]) : distVal;
+                    if (!Number.isFinite(baseD) || baseD === 0) continue;
+                    let prevRing = null;
+                    for (let rIdx = 1; rIdx <= bufRings; rIdx++) {
+                        try {
+                            const curD = baseD * rIdx;
+                            let b = buildSingleSideOrCapBuffer(f, curD);
+                            if (bufRings > 1 && prevRing && b) {
+                                try {
+                                    const excl = turf.difference(turf.featureCollection([b, prevRing]));
+                                    if (excl) b = excl;
+                                } catch (_) {}
                             }
-                        }
-                    } catch (_) {}
+                            if (b && b.geometry && b.geometry.coordinates && b.geometry.coordinates.length > 0 && turf.area(b) > 0) {
+                                const outFeat = JSON.parse(JSON.stringify(b));
+                                outFeat.properties = { ...(f.properties || {}), buffer_dist: curD, buffer_unit: unit };
+                                if (bufRings > 1) outFeat.properties.anillo = rIdx;
+                                bufferedFeatures.push(outFeat);
+                                prevRing = b;
+                            }
+                        } catch (_) {}
+                    }
                 }
 
                 if (bufferedFeatures.length === 0) {
-                    throw new Error(distVal < 0
-                        ? 'El buffer negativo es mayor que el ancho de los polígonos o la capa no contiene polígonos.'
+                    throw new Error((bufSide === 'inside' || distVal < 0)
+                        ? 'El buffer interno es mayor que el ancho de los polígonos o la capa no contiene polígonos.'
                         : 'No se pudieron generar geometrías de buffer para esta capa.');
                 }
 
@@ -48908,11 +49127,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         if (dissolved && dissolved.features && dissolved.features.length > 0) {
                             dissolved.features.forEach(df => {
                                 df.properties = { ...(df.properties || {}), buffer_dist: distField || distVal, buffer_unit: unit, dissolved: true };
-                                if (calcArea) {
-                                    const a = turf.area(df);
-                                    df.properties.area_m2 = Math.round(a * 100) / 100;
-                                    df.properties.area_ha = Math.round((a / 10000) * 10000) / 10000;
-                                }
                             });
                             finalCollection = dissolved;
                         }
@@ -48929,17 +49143,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             }
                         }
                         merged.properties = { buffer_dist: distField || distVal, buffer_unit: unit, dissolved: true };
-                        if (calcArea) {
-                            const a = turf.area(merged);
-                            merged.properties.area_m2 = Math.round(a * 100) / 100;
-                            merged.properties.area_ha = Math.round((a / 10000) * 10000) / 10000;
-                        }
                         finalCollection = turf.featureCollection([merged, ...extras]);
                     }
                 }
 
                 const unitShort = unit === 'kilometers' ? 'km' : unit === 'miles' ? 'mi' : unit === 'feet' ? 'ft' : 'm';
-                const prefix = ringOnly ? 'Anillo Buffer' : (distVal < 0 ? 'Buffer Interno' : 'Buffer');
+                const prefix = bufSide === 'ring' ? 'Anillo Buffer' : (bufSide === 'inside' || distVal < 0) ? 'Buffer Interno' : bufSide === 'left' ? 'Buffer Izq.' : bufSide === 'right' ? 'Buffer Der.' : 'Buffer';
                 const dissTag = dissolve ? (dissolveField !== '__ALL__' ? ` (${dissolveField})` : ' (Disuelto)') : '';
                 const distLabel = distField ? `campo:${distField}` : `${distVal} ${unitShort}`;
                 const outName = customBufName || `${prefix} ${distLabel}${dissTag} - ${layer.name}`;
