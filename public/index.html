@@ -62522,7 +62522,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return;
       }
 
-      const isOwner = Boolean(openedByOwner || (geo.ownerId && uid !== 'guest' && geo.ownerId === uid) || (geo.ownerId === 'guest' && getSavedGeovisores().some(g => g.id === geo.id)));
+      const isOwner = Boolean(openedByOwner || (geo.ownerId && uid !== 'guest' && geo.ownerId === uid));
       window.__geovisorStrictVisitor = !isOwner;
 
       if (!geo.isPublic && !isOwner) {
@@ -62571,14 +62571,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       // Visitor vs Owner controls
       document.getElementById('btnGeoExitToEditor')?.classList.toggle('hidden', window.__geovisorStrictVisitor);
-      document.getElementById('btnGeoOwnerShare')?.classList.toggle('hidden', window.__geovisorStrictVisitor);
+      const shareBtn = document.getElementById('btnGeoOwnerShare');
+      if (shareBtn) {
+        shareBtn.classList.toggle('hidden', window.__geovisorStrictVisitor);
+        shareBtn.classList.toggle('flex', !window.__geovisorStrictVisitor);
+        shareBtn.style.backgroundColor = accent;
+      }
       const editBtn = document.getElementById('btnGeoOwnerEdit');
       if (editBtn) {
         editBtn.classList.toggle('hidden', window.__geovisorStrictVisitor);
         editBtn.classList.toggle('flex', !window.__geovisorStrictVisitor);
-      }
-      if (document.getElementById('btnGeoOwnerShare')) {
-        document.getElementById('btnGeoOwnerShare').style.backgroundColor = accent;
       }
       _updateActiveGeovisorVisibilityUI();
 
@@ -63249,12 +63251,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function initGeovisorFromURL() {
       try {
-        fetchGeovisorsFromCloud();
         const params = new URLSearchParams(location.search);
         const geoId = params.get('geovisor') || params.get('viewer') || window.__geovisorId || sessionStorage.getItem('_pendingGeovisor');
         if (geoId) {
           console.log('[Geovisor] URL detection activated for:', geoId);
           openGeovisorViewer(geoId, null, false);
+        } else {
+          fetchGeovisorsFromCloud();
         }
       } catch (e) {
         console.warn('[Geovisor] Error initializing from URL:', e);
