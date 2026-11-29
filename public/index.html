@@ -64262,7 +64262,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             </div>`).join('');
         return `<div class="w-full h-full p-2.5 flex flex-col overflow-hidden border border-black/10">
           <div class="text-xs font-extrabold uppercase tracking-wider mb-2 shrink-0">${escHtml(p.title || 'Leyenda')}</div>
-          <div class="flex-1 overflow-y-auto custom-scrollbar space-y-1.5">${legHtml}</div>
+          <div class="flex-1 overflow-y-auto custom-scrollbar space-y-2">
+            <div class="space-y-1.5">${legHtml}</div>
+            <div ${isRuntime ? 'id="gvRuntimeLegendCharts"' : ''} class="pt-2 border-t border-black/10 space-y-2.5">${!isRuntime ? '<div class="text-[10px] opacity-55 italic">Gráficas dinámicas de datos</div>' : ''}</div>
+          </div>
         </div>`;
       }
       if (w.type === 'search') {
@@ -64971,7 +64974,129 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
     }
 
+    function updateGvLegendCharts(opts = {}) {
+      const box = document.getElementById('gvRuntimeLegendCharts');
+      if (!box) return;
+      const { layer, feature, features } = opts;
+      const allFeats = layer?.geoJson?.features || [];
+      const activeList = feature ? [feature] : (Array.isArray(features) ? features : allFeats);
+
+      if (!activeList.length) {
+        box.innerHTML = '<div class="text-[10px] opacity-60">Sin datos para graficar</div>';
+        return;
+      }
+
+      const sampleProps = activeList[0]?.properties || {};
+      const numKeys = Object.keys(sampleProps).filter(k =>
+        k !== 'codigo_dane' && k !== 'anio_reporte' && k !== '_selected' &&
+        activeList.some(f => typeof f.properties?.[k] === 'number')
+      );
+
+      // Single feature selected -> metric breakdown + vs layer average
+      if (activeList.length === 1) {
+        const f = activeList[0];
+        const props = f.properties || {};
+        const nameVal = props.municipio || props.nombre || props.name || 'Seleccionado';
+        const showKeys = numKeys.slice(0, 5);
+        const maxVal = Math.max(1, ...showKeys.map(k => Math.abs(Number(props[k]) || 0)));
+
+        const barsHtml = showKeys.map(k => {
+          const v = Number(props[k]) || 0;
+          const pct = Math.max(4, Math.round((Math.abs(v) / maxVal) * 100));
+          return `
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[10px]">
+                <span class="truncate opacity-80">${escHtml(k)}</span>
+                <b>${escHtml(v.toLocaleString())}</b>
+              </div>
+              <div class="w-full h-2 rounded-full bg-black/10 overflow-hidden">
+                <div class="h-full rounded-full bg-indigo-600" style="width:${pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+
+        let cmpHtml = '';
+        if (allFeats.length > 1 && showKeys[0]) {
+          const k0 = showKeys[0];
+          const vSel = Number(props[k0]) || 0;
+          const avg = allFeats.reduce((a, x) => a + (Number(x.properties?.[k0]) || 0), 0) / allFeats.length;
+          const maxCmp = Math.max(1, vSel, avg);
+          cmpHtml = `
+            <div class="pt-2 border-t border-black/10 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase opacity-70">${escHtml(k0)} vs Promedio</div>
+              <div class="space-y-1 text-[10px]">
+                <div><div class="flex justify-between"><span>${escHtml(String(nameVal))}</span><b>${Math.round(vSel).toLocaleString()}</b></div>
+                <div class="w-full h-1.5 rounded-full bg-black/10"><div class="h-full rounded-full bg-emerald-600" style="width:${Math.round((vSel/maxCmp)*100)}%"></div></div></div>
+                <div><div class="flex justify-between"><span>Promedio (${allFeats.length})</span><b>${Math.round(avg).toLocaleString()}</b></div>
+                <div class="w-full h-1.5 rounded-full bg-black/10"><div class="h-full rounded-full bg-amber-500" style="width:${Math.round((avg/maxCmp)*100)}%"></div></div></div>
+              </div>
+            </div>`;
+        }
+
+        box.innerHTML = `
+          <div class="text-[10px] font-extrabold uppercase tracking-wider opacity-75">Gráfica: ${escHtml(String(nameVal))}</div>
+          <div class="space-y-1.5">${barsHtml || '<div class="text-[10px] opacity-60">Sin variables numéricas</div>'}</div>
+          ${cmpHtml}`;
+        return;
+      }
+
+      // Multiple features -> Category distribution + Top 5 ranking
+      const catKey = ['cultivo_principal', 'clase', 'class', 'tipo', 'estado', 'subregion'].find(k => k in sampleProps);
+      let catHtml = '';
+      if (catKey) {
+        const counts = new Map();
+        const colsMap = new Map();
+        activeList.forEach(f => {
+          const val = String(f.properties?.[catKey] || 'Otro');
+          counts.set(val, (counts.get(val) || 0) + 1);
+          if (f.properties?.color && !colsMap.has(val)) colsMap.set(val, f.properties.color);
+        });
+        const sortedCats = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        const maxCat = Math.max(1, ...sortedCats.map(x => x[1]));
+        catHtml = `
+          <div class="space-y-1">
+            <div class="text-[10px] font-extrabold uppercase opacity-75">Distribución: ${escHtml(catKey)}</div>
+            ${sortedCats.map(([label, cnt]) => {
+              const col = colsMap.get(label) || '#4f46e5';
+              const pct = Math.max(6, Math.round((cnt / maxCat) * 100));
+              return `
+                <div class="space-y-0.5 text-[10px]">
+                  <div class="flex justify-between"><span class="truncate">${escHtml(label)}</span><b>${cnt}</b></div>
+                  <div class="w-full h-2 rounded-full bg-black/10 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:${escHtml(col)}"></div></div>
+                </div>`;
+            }).join('')}
+          </div>`;
+      }
+
+      let rankHtml = '';
+      if (numKeys.length > 0) {
+        const rankKey = numKeys[0];
+        const nameKey = ['municipio', 'nombre', 'name'].find(k => k in sampleProps);
+        const top5 = [...activeList]
+          .sort((a, b) => (Number(b.properties?.[rankKey]) || 0) - (Number(a.properties?.[rankKey]) || 0))
+          .slice(0, 5);
+        const maxR = Math.max(1, ...top5.map(f => Number(f.properties?.[rankKey]) || 0));
+        rankHtml = `
+          <div class="space-y-1 pt-1.5 border-t border-black/10">
+            <div class="text-[10px] font-extrabold uppercase opacity-75">Top 5: ${escHtml(rankKey)}</div>
+            ${top5.map((f, idx) => {
+              const lbl = nameKey ? f.properties[nameKey] : `#${idx + 1}`;
+              const val = Number(f.properties?.[rankKey]) || 0;
+              const pct = Math.max(6, Math.round((val / maxR) * 100));
+              return `
+                <div class="space-y-0.5 text-[10px]">
+                  <div class="flex justify-between"><span class="truncate">${escHtml(String(lbl))}</span><b>${Math.round(val).toLocaleString()}</b></div>
+                  <div class="w-full h-1.5 rounded-full bg-black/10 overflow-hidden"><div class="h-full rounded-full bg-emerald-600" style="width:${pct}%"></div></div>
+                </div>`;
+            }).join('')}
+          </div>`;
+      }
+
+      box.innerHTML = catHtml + rankHtml;
+    }
+
     function updateGvRuntimeIndicatorInfo(opts = {}) {
+      updateGvLegendCharts(opts);
       const t = document.getElementById('gvRuntimeInfoTitle');
       const b = document.getElementById('gvRuntimeInfoBody');
       if (!t || !b) return;
@@ -65148,6 +65273,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.updateGvDownloadFilters = updateGvDownloadFilters;
     window.onGvDownloadFilterChange = onGvDownloadFilterChange;
     window.updateGvRuntimeIndicatorInfo = updateGvRuntimeIndicatorInfo;
+    window.updateGvLegendCharts = updateGvLegendCharts;
     window.executeGvFilteredDownload = executeGvFilteredDownload;
     window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
     window.applyGeovisorLayoutPreset = applyGeovisorLayoutPreset;
