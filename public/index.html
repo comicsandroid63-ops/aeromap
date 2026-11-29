@@ -42785,12 +42785,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     };
 
     const _OV_LEVEL_STYLES = {
-        mundial:       { color: '#6366f1', fillColor: '#6366f1', fillOpacity: 0.25, weight: 1.5 },
-        continental:   { color: '#d97706', fillColor: '#f59e0b', fillOpacity: 0.35, weight: 2.0 },
-        nacional:      { color: '#059669', fillColor: '#10b981', fillOpacity: 0.32, weight: 2.0 },
-        regional:      { color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.32, weight: 2.0 },
-        departamental: { color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.35, weight: 2.0 },
-        municipal:     { color: '#7c3aed', fillColor: '#9333ea', fillOpacity: 0.35, weight: 2.0 }
+        mundial:       { color: '#3730a3', fillColor: '#6366f1', fillOpacity: 0.45, weight: 1.8 },
+        continental:   { color: '#92400e', fillColor: '#f59e0b', fillOpacity: 0.52, weight: 2.2 },
+        nacional:      { color: '#065f46', fillColor: '#10b981', fillOpacity: 0.48, weight: 2.2 },
+        regional:      { color: '#1e3a8a', fillColor: '#3b82f6', fillOpacity: 0.48, weight: 2.2 },
+        departamental: { color: '#1e3a8a', fillColor: '#3b82f6', fillOpacity: 0.48, weight: 2.2 },
+        municipal:     { color: '#581c87', fillColor: '#a855f7', fillOpacity: 0.48, weight: 2.2 }
     };
 
     window._ovBoundaryCache = window._ovBoundaryCache || {};
@@ -42799,28 +42799,43 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!targetMap || !center || !level || level === 'auto') return;
         const style = _OV_LEVEL_STYLES[level] || _OV_LEVEL_STYLES.nacional;
 
-        const applyGeo = (geo) => {
+        const applyGeo = (geo, fitFeat = null) => {
             if (!geo) return;
             try {
                 if (globalVarName && window[globalVarName] && targetMap.hasLayer(window[globalVarName])) {
                     targetMap.removeLayer(window[globalVarName]);
                 }
                 const lyr = L.geoJSON(geo, {
-                    style: (feat) => feat?.properties?._isBg ? { color: '#cbd5e1', fillColor: '#e2e8f0', fillOpacity: 0.3, weight: 0.8 } : style,
+                    style: (feat) => feat?.properties?._isBg ? { color: '#94a3b8', fillColor: '#cbd5e1', fillOpacity: 0.45, weight: 0.9 } : style,
                     interactive: false
                 }).addTo(targetMap);
                 if (typeof lyr.bringToBack === 'function') lyr.bringToBack();
                 if (globalVarName) window[globalVarName] = lyr;
+
+                let fitBounds = null;
+                if (level === 'mundial') {
+                    fitBounds = L.latLngBounds([[-55, -165], [72, 170]]);
+                } else if (fitFeat) {
+                    fitBounds = L.geoJSON(fitFeat).getBounds();
+                } else {
+                    fitBounds = lyr.getBounds();
+                }
+                if (fitBounds && fitBounds.isValid()) {
+                    targetMap._ovActiveBounds = fitBounds;
+                    targetMap.fitBounds(fitBounds, { padding: [8, 8], animate: false });
+                }
             } catch (_) {}
         };
 
         if (level === 'continental' || level === 'mundial') {
             const pt = turf.point([center.lng, center.lat]);
+            let activeFeat = null;
             const feats = _OV_CONTINENTS_GEOJSON.features.map(f => {
                 const inside = turf.booleanPointInPolygon(pt, f);
+                if (inside) activeFeat = f;
                 return { ...f, properties: { ...f.properties, _isBg: !inside } };
             });
-            applyGeo({ type: 'FeatureCollection', features: feats });
+            applyGeo({ type: 'FeatureCollection', features: feats }, activeFeat);
             return;
         }
 
@@ -42897,7 +42912,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         } else if (layoutMode === 'cascade') {
             gridEl.style.cssText = 'display:block; width:100%; height:100%; padding:4px; box-sizing:border-box; position:relative;';
         } else {
-            const cols = activeLevels.length <= 2 ? activeLevels.length : (activeLevels.length >= 5 ? 3 : 2);
+            const cols = activeLevels.length <= 3 ? activeLevels.length : (activeLevels.length >= 5 ? 3 : 2);
             gridEl.style.cssText = `display:grid; grid-template-columns:repeat(${cols}, minmax(0, 1fr)); grid-auto-rows:1fr; gap:5px; width:100%; height:100%; padding:4px; box-sizing:border-box; position:relative;`;
         }
 
@@ -42932,6 +42947,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 preferCanvas: true,
                 attributionControl: false,
                 zoomControl: false,
+                zoomSnap: 0.25,
+                zoomDelta: 0.25,
                 dragging: false,
                 scrollWheelZoom: false,
                 doubleClickZoom: false,
@@ -42970,10 +42987,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         setTimeout(() => {
             for (const k of Object.keys(window.layoutOverviewSubMaps)) {
-                try { window.layoutOverviewSubMaps[k].map.invalidateSize({ animate: false }); } catch (_) {}
+                try {
+                    const sm = window.layoutOverviewSubMaps[k].map;
+                    sm.invalidateSize({ animate: false });
+                    if (sm._ovActiveBounds && sm._ovActiveBounds.isValid()) {
+                        sm.fitBounds(sm._ovActiveBounds, { padding: [8, 8], animate: false });
+                    }
+                } catch (_) {}
             }
             drawLayoutOverviewMultiConnectors(activeLevels);
-        }, 90);
+        }, 120);
     }
 
     function drawLayoutOverviewMultiConnectors(activeLevels) {
