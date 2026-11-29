@@ -64333,13 +64333,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             </select>
           </label>
           ${fField ? `<label class="block"><span class="text-[10px] font-bold opacity-70">${escHtml(fField)}</span>
-            <select ${isRuntime ? `id="gvDlFilter1_${w.id}"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] outline-none">
+            <select ${isRuntime ? `id="gvDlFilter1_${w.id}" onchange="onGvDownloadFilterChange('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] outline-none">
               <option value="">Todos (${fVals.length})</option>
               ${fVals.map(v => `<option value="${escHtml(String(v))}">${escHtml(String(v))}</option>`).join('')}
             </select>
           </label>` : ''}
           ${dField ? `<label class="block"><span class="text-[10px] font-bold opacity-70">${escHtml(dField)}</span>
-            <select ${isRuntime ? `id="gvDlDate_${w.id}"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] outline-none">
+            <select ${isRuntime ? `id="gvDlDate_${w.id}" onchange="onGvDownloadFilterChange('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-2 py-1 text-[11px] outline-none">
               <option value="">Todas (${dVals.length})</option>
               ${dVals.map(v => `<option value="${escHtml(String(v))}">${escHtml(String(v))}</option>`).join('')}
             </select>
@@ -64893,14 +64893,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: f.properties?.color || col, fillOpacity: op * 0.95 }),
             onEachFeature: interactive ? (feat, layerInst) => {
               layerInst.on('click', () => {
-                const t = document.getElementById('gvRuntimeInfoTitle');
-                const b = document.getElementById('gvRuntimeInfoBody');
-                if (t) t.textContent = l.name || 'Elemento';
-                if (b) {
-                  b.innerHTML = Object.entries(feat.properties || {}).filter(([k]) => k !== '_selected').map(([k, v]) =>
-                    `<div class="flex justify-between py-0.5 border-b border-black/10"><span>${escHtml(k)}</span><b>${escHtml(String(v ?? ''))}</b></div>`
-                  ).join('');
-                }
+                updateGvRuntimeIndicatorInfo({ layer: l, feature: feat });
               });
             } : undefined
           });
@@ -64972,6 +64965,107 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _gvRuntimeLayerInsts = _addGvLayersToMap(_gvRuntimeLeafletMap, geo.layers || [], true);
         setTimeout(() => { if (_gvRuntimeLeafletMap) _gvRuntimeLeafletMap.invalidateSize(); }, 150);
       }
+      const firstVec = (geo.layers || []).find(l => l.geoJson?.features?.length);
+      if (firstVec) {
+        updateGvRuntimeIndicatorInfo({ layer: firstVec, features: firstVec.geoJson.features });
+      }
+    }
+
+    function updateGvRuntimeIndicatorInfo(opts = {}) {
+      const t = document.getElementById('gvRuntimeInfoTitle');
+      const b = document.getElementById('gvRuntimeInfoBody');
+      if (!t || !b) return;
+      const { layer, feature, features, subtitle } = opts;
+
+      if (feature) {
+        const props = feature.properties || {};
+        const nameVal = props.municipio || props.nombre || props.name || layer?.name || 'Elemento Seleccionado';
+        t.textContent = String(nameVal);
+        const rows = Object.entries(props)
+          .filter(([k]) => k !== '_selected' && k !== 'color')
+          .map(([k, v]) => `<div class="flex justify-between gap-2 py-1 border-b border-black/10"><span>${escHtml(k)}</span><b class="text-right">${escHtml(typeof v === 'number' ? v.toLocaleString() : String(v ?? ''))}</b></div>`)
+          .join('');
+        b.innerHTML = (layer?.name ? `<div class="text-[10px] font-bold opacity-60 mb-1.5">${escHtml(layer.name)}</div>` : '') + rows;
+        return;
+      }
+
+      const list = Array.isArray(features) ? features : (layer?.geoJson?.features || []);
+      if (list.length === 1) {
+        updateGvRuntimeIndicatorInfo({ layer, feature: list[0] });
+        return;
+      }
+
+      t.textContent = layer?.name || _currentActiveGeovisor?.title || 'Información indicador';
+      if (!list.length) {
+        b.innerHTML = `<div class="opacity-70">${escHtml(_currentActiveGeovisor?.description || 'Sin registros coincidentes para los filtros seleccionados.')}</div>`;
+        return;
+      }
+
+      // Compute summary KPIs across selected/filtered features
+      const sampleProps = list[0]?.properties || {};
+      const numKeys = Object.keys(sampleProps).filter(k =>
+        k !== 'codigo_dane' && k !== 'anio_reporte' && k !== '_selected' &&
+        list.some(f => typeof f.properties?.[k] === 'number')
+      ).slice(0, 4);
+
+      const numSummaryHtml = numKeys.map(k => {
+        const vals = list.map(f => Number(f.properties?.[k])).filter(n => Number.isFinite(n));
+        const sum = vals.reduce((a, c) => a + c, 0);
+        const isAvg = k.includes('rendimiento') || k.includes('promedio') || k.includes('tasa');
+        const valStr = isAvg ? (sum / Math.max(1, vals.length)).toFixed(2) : Math.round(sum).toLocaleString();
+        return `<div class="p-1.5 rounded-lg bg-black/5 border border-black/10">
+          <div class="text-[9px] uppercase font-bold opacity-60 truncate">${escHtml(k)}</div>
+          <div class="text-xs font-extrabold">${escHtml(valStr)}${isAvg ? ' (prom.)' : ''}</div>
+        </div>`;
+      }).join('');
+
+      b.innerHTML = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20">
+            <span class="font-bold">Registros activos</span>
+            <span class="text-sm font-black text-indigo-700">${list.length}</span>
+          </div>
+          ${subtitle ? `<div class="text-[10px] font-semibold opacity-75">${escHtml(subtitle)}</div>` : ''}
+          ${numSummaryHtml ? `<div class="grid grid-cols-2 gap-1.5">${numSummaryHtml}</div>` : ''}
+          ${_currentActiveGeovisor?.description ? `<div class="text-[10px] opacity-70 pt-1 border-t border-black/10">${escHtml(_currentActiveGeovisor.description)}</div>` : ''}
+        </div>`;
+    }
+
+    function onGvDownloadFilterChange(widgetId) {
+      const geo = _currentActiveGeovisor || _gvBuilderDoc;
+      if (!geo) return;
+      const w = (geo.config?.canvasWidgets || []).find(x => x.id === widgetId);
+      const p = w?.props || {};
+      const layerIdx = parseInt(document.getElementById(`gvDlLayer_${widgetId}`)?.value || '0', 10);
+      const layer = geo.layers?.[layerIdx];
+      const feats = layer?.geoJson?.features || [];
+      const fField = (p.filterField || 'municipio').trim();
+      const dField = (p.dateField || 'anio_reporte').trim();
+      const val1 = document.getElementById(`gvDlFilter1_${widgetId}`)?.value || '';
+      const valDate = document.getElementById(`gvDlDate_${widgetId}`)?.value || '';
+
+      const filtered = feats.filter(f => {
+        const props = f.properties || {};
+        if (val1 && fField && String(props[fField] ?? '') !== val1) return false;
+        if (valDate && dField && String(props[dField] ?? '') !== valDate) return false;
+        return true;
+      });
+
+      const parts = [];
+      if (val1) parts.push(`${fField}: ${val1}`);
+      if (valDate) parts.push(`${dField}: ${valDate}`);
+      updateGvRuntimeIndicatorInfo({
+        layer,
+        features: filtered,
+        subtitle: parts.length ? `Filtro: ${parts.join(' · ')}` : ''
+      });
+
+      if (_gvRuntimeLeafletMap && filtered.length > 0 && filtered.length < feats.length) {
+        try {
+          const b = L.geoJSON({ type: 'FeatureCollection', features: filtered }).getBounds();
+          if (b.isValid()) _gvRuntimeLeafletMap.fitBounds(b, { padding: [40, 40], maxZoom: 12 });
+        } catch (_) {}
+      }
     }
 
     function toggleGvRuntimeLayer(idx, vis) {
@@ -65006,8 +65100,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function focusGvRuntimeFeature(li, fi) {
-      const feat = _currentActiveGeovisor?.layers?.[li]?.geoJson?.features?.[fi];
-      if (!feat || !_gvRuntimeLeafletMap) return;
+      const layer = _currentActiveGeovisor?.layers?.[li];
+      const feat = layer?.geoJson?.features?.[fi];
+      if (!feat) return;
+      updateGvRuntimeIndicatorInfo({ layer, feature: feat });
+      if (!_gvRuntimeLeafletMap) return;
       try {
         const b = L.geoJSON(feat).getBounds();
         if (b.isValid()) _gvRuntimeLeafletMap.fitBounds(b, { padding: [50, 50], maxZoom: 16 });
@@ -65049,6 +65146,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.setGvRuntimeBasemap = setGvRuntimeBasemap;
     window.cycleGvRuntimeBasemap = cycleGvRuntimeBasemap;
     window.updateGvDownloadFilters = updateGvDownloadFilters;
+    window.onGvDownloadFilterChange = onGvDownloadFilterChange;
+    window.updateGvRuntimeIndicatorInfo = updateGvRuntimeIndicatorInfo;
     window.executeGvFilteredDownload = executeGvFilteredDownload;
     window.openGeovisorStudioWorkspace = openGeovisorStudioWorkspace;
     window.applyGeovisorLayoutPreset = applyGeovisorLayoutPreset;
