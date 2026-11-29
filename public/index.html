@@ -64354,30 +64354,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             </select>
           </label>` : ''}
           <div ${isRuntime ? `id="gvDlTemporalBox_${w.id}"` : ''} class="grid grid-cols-2 gap-1.5">
-            ${tMeta.years.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Año</span>
-              <select ${isRuntime ? `id="gvDlYear_${w.id}" onchange="onGvDownloadFilterChange('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
-                <option value="">Todos</option>
-                ${tMeta.years.map(y => `<option value="${escHtml(y)}">${escHtml(y)}</option>`).join('')}
-              </select>
-            </label>` : ''}
-            ${tMeta.months.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Mes</span>
-              <select ${isRuntime ? `id="gvDlMonth_${w.id}" onchange="onGvDownloadFilterChange('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
-                <option value="">Todos</option>
-                ${tMeta.months.map(m => `<option value="${escHtml(m)}">${escHtml(monthNames[m] || m)}</option>`).join('')}
-              </select>
-            </label>` : ''}
-            ${tMeta.days.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Día</span>
-              <select ${isRuntime ? `id="gvDlDay_${w.id}" onchange="onGvDownloadFilterChange('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
-                <option value="">Todos</option>
-                ${tMeta.days.map(d => `<option value="${escHtml(d)}">${escHtml(d)}</option>`).join('')}
-              </select>
-            </label>` : ''}
-            ${tMeta.hours.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Hora</span>
-              <select ${isRuntime ? `id="gvDlHour_${w.id}" onchange="onGvDownloadFilterChange('${w.id}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
-                <option value="">Todas</option>
-                ${tMeta.hours.map(h => `<option value="${escHtml(h)}">${escHtml(h)}:00</option>`).join('')}
-              </select>
-            </label>` : ''}
+            ${_buildGvTemporalControlsHtml(tMeta, w.id, isRuntime)}
           </div>
           <div class="space-y-1">
             <span class="text-[10px] font-bold opacity-70 block">Variables a descargar</span>
@@ -64858,18 +64835,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function _extractGvDateParts(props, preferredField) {
-      if (!props) return { year: '', month: '', day: '', hour: '' };
-      let year = '', month = '', day = '', hour = '';
+      if (!props) return { year: '', month: '', day: '', hour: '', isoDate: '', isoDateTime: '' };
+      let year = '', month = '', day = '', hour = '', minute = '00';
       const candidates = [preferredField, 'fecha', 'date', 'datetime', 'timestamp', 'anio_reporte', 'anio', 'year'].filter(Boolean);
       for (const k of candidates) {
         if (props[k] != null && props[k] !== '') {
           const s = String(props[k]).trim();
-          const m = s.match(/^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[T\s](\d{1,2}))?)?)?/);
+          const m = s.match(/^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[T\s](\d{1,2})(?::(\d{1,2}))?)?)?)?/);
           if (m) {
             year = m[1] || '';
             if (m[2]) month = m[2].padStart(2, '0');
             if (m[3]) day = m[3].padStart(2, '0');
             if (m[4]) hour = m[4].padStart(2, '0');
+            if (m[5]) minute = m[5].padStart(2, '0');
             break;
           }
         }
@@ -64881,24 +64859,74 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const hv = String(props.hora ?? props.hour).match(/\d{1,2}/);
         if (hv) hour = hv[0].padStart(2, '0');
       }
-      return { year, month, day, hour };
+      const isoDate = (year && month && day) ? `${year}-${month}-${day}` : '';
+      const isoDateTime = isoDate ? `${isoDate}T${hour || '00'}:${minute}` : '';
+      return { year, month, day, hour, isoDate, isoDateTime };
     }
 
     function _collectGvTemporalOptions(feats, preferredField) {
       const years = new Set(), months = new Set(), days = new Set(), hours = new Set();
+      let minDate = '', maxDate = '';
       (feats || []).forEach(f => {
         const dp = _extractGvDateParts(f.properties, preferredField);
         if (dp.year) years.add(dp.year);
         if (dp.month) months.add(dp.month);
         if (dp.day) days.add(dp.day);
         if (dp.hour) hours.add(dp.hour);
+        if (dp.isoDate) {
+          if (!minDate || dp.isoDate < minDate) minDate = dp.isoDate;
+          if (!maxDate || dp.isoDate > maxDate) maxDate = dp.isoDate;
+        }
       });
       return {
         years: Array.from(years).sort(),
         months: Array.from(months).sort(),
         days: Array.from(days).sort(),
-        hours: Array.from(hours).sort()
+        hours: Array.from(hours).sort(),
+        minDate,
+        maxDate
       };
+    }
+
+    function _buildGvTemporalControlsHtml(tMeta, widgetId, isRuntime) {
+      const monthNames = { '01':'01 · Ene','02':'02 · Feb','03':'03 · Mar','04':'04 · Abr','05':'05 · May','06':'06 · Jun','07':'07 · Jul','08':'08 · Ago','09':'09 · Sep','10':'10 · Oct','11':'11 · Nov','12':'12 · Dic' };
+      const hasHours = tMeta.hours.length > 0;
+      const inpType = hasHours ? 'datetime-local' : 'date';
+      const minAttr = tMeta.minDate ? `min="${tMeta.minDate}${hasHours ? 'T00:00' : ''}"` : '';
+      const maxAttr = tMeta.maxDate ? `max="${tMeta.maxDate}${hasHours ? 'T23:59' : ''}"` : '';
+
+      return `
+        ${tMeta.days.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Desde (Inicio)</span>
+          <input type="${inpType}" ${minAttr} ${maxAttr} ${isRuntime ? `id="gvDlStart_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[10px] outline-none">
+        </label>
+        <label class="block"><span class="text-[10px] font-bold opacity-70">Hasta (Final)</span>
+          <input type="${inpType}" ${minAttr} ${maxAttr} ${isRuntime ? `id="gvDlEnd_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[10px] outline-none">
+        </label>` : ''}
+        ${tMeta.years.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Año</span>
+          <select ${isRuntime ? `id="gvDlYear_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
+            <option value="">Todos</option>
+            ${tMeta.years.map(y=>`<option value="${escHtml(y)}">${escHtml(y)}</option>`).join('')}
+          </select>
+        </label>` : ''}
+        ${tMeta.months.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Mes</span>
+          <select ${isRuntime ? `id="gvDlMonth_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
+            <option value="">Todos</option>
+            ${tMeta.months.map(m=>`<option value="${escHtml(m)}">${escHtml(monthNames[m]||m)}</option>`).join('')}
+          </select>
+        </label>` : ''}
+        ${tMeta.days.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Día</span>
+          <select ${isRuntime ? `id="gvDlDay_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
+            <option value="">Todos</option>
+            ${tMeta.days.map(d=>`<option value="${escHtml(d)}">${escHtml(d)}</option>`).join('')}
+          </select>
+        </label>` : ''}
+        ${tMeta.hours.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Hora</span>
+          <select ${isRuntime ? `id="gvDlHour_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')"` : ''} class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none">
+            <option value="">Todas</option>
+            ${tMeta.hours.map(h=>`<option value="${escHtml(h)}">${escHtml(h)}:00</option>`).join('')}
+          </select>
+        </label>` : ''}
+      `;
     }
 
     function _filterGvDownloadFeatures(widgetId) {
@@ -64913,6 +64941,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const dField = (p.dateField || 'fecha').trim();
 
       const val1 = document.getElementById(`gvDlFilter1_${widgetId}`)?.value || '';
+      const valStart = document.getElementById(`gvDlStart_${widgetId}`)?.value || '';
+      const valEnd = document.getElementById(`gvDlEnd_${widgetId}`)?.value || '';
       const valYear = document.getElementById(`gvDlYear_${widgetId}`)?.value || '';
       const valMonth = document.getElementById(`gvDlMonth_${widgetId}`)?.value || '';
       const valDay = document.getElementById(`gvDlDay_${widgetId}`)?.value || '';
@@ -64921,8 +64951,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const filtered = feats.filter(f => {
         const props = f.properties || {};
         if (val1 && fField && String(props[fField] ?? '') !== val1) return false;
-        if (valYear || valMonth || valDay || valHour) {
+        if (valStart || valEnd || valYear || valMonth || valDay || valHour) {
           const dp = _extractGvDateParts(props, dField);
+          if (valStart) {
+            const cmp = valStart.includes('T') ? dp.isoDateTime : dp.isoDate;
+            if (!cmp || cmp < valStart) return false;
+          }
+          if (valEnd) {
+            const cmp = valEnd.includes('T') ? dp.isoDateTime : dp.isoDate;
+            if (!cmp || cmp > valEnd) return false;
+          }
           if (valYear && dp.year !== valYear) return false;
           if (valMonth && dp.month !== valMonth) return false;
           if (valDay && dp.day !== valDay) return false;
@@ -64933,6 +64971,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       const parts = [];
       if (val1) parts.push(`${fField}: ${val1}`);
+      if (valStart || valEnd) parts.push(`${valStart || '...'} → ${valEnd || '...'}`);
       if (valYear) parts.push(`Año: ${valYear}`);
       if (valMonth) parts.push(`Mes: ${valMonth}`);
       if (valDay) parts.push(`Día: ${valDay}`);
@@ -64961,13 +65000,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const tBox = document.getElementById(`gvDlTemporalBox_${widgetId}`);
       if (tBox) {
         const tMeta = _collectGvTemporalOptions(feats, dField);
-        const monthNames = { '01':'01 · Ene','02':'02 · Feb','03':'03 · Mar','04':'04 · Abr','05':'05 · May','06':'06 · Jun','07':'07 · Jul','08':'08 · Ago','09':'09 · Sep','10':'10 · Oct','11':'11 · Nov','12':'12 · Dic' };
-        tBox.innerHTML = `
-          ${tMeta.years.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Año</span><select id="gvDlYear_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')" class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none"><option value="">Todos</option>${tMeta.years.map(y=>`<option value="${escHtml(y)}">${escHtml(y)}</option>`).join('')}</select></label>` : ''}
-          ${tMeta.months.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Mes</span><select id="gvDlMonth_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')" class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none"><option value="">Todos</option>${tMeta.months.map(m=>`<option value="${escHtml(m)}">${escHtml(monthNames[m]||m)}</option>`).join('')}</select></label>` : ''}
-          ${tMeta.days.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Día</span><select id="gvDlDay_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')" class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none"><option value="">Todos</option>${tMeta.days.map(d=>`<option value="${escHtml(d)}">${escHtml(d)}</option>`).join('')}</select></label>` : ''}
-          ${tMeta.hours.length ? `<label class="block"><span class="text-[10px] font-bold opacity-70">Hora</span><select id="gvDlHour_${widgetId}" onchange="onGvDownloadFilterChange('${widgetId}')" class="w-full mt-0.5 bg-black/5 border border-black/15 rounded-lg px-1.5 py-1 text-[11px] outline-none"><option value="">Todas</option>${tMeta.hours.map(h=>`<option value="${escHtml(h)}">${escHtml(h)}:00</option>`).join('')}</select></label>` : ''}
-        `;
+        tBox.innerHTML = _buildGvTemporalControlsHtml(tMeta, widgetId, true);
       }
       const varsBox = document.getElementById(`gvDlVars_${widgetId}`);
       if (varsBox) {
