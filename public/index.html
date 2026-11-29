@@ -42772,6 +42772,81 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         window.layoutOverviewSubMaps = {};
     }
 
+    const _OV_CONTINENTS_GEOJSON = {
+        type: 'FeatureCollection',
+        features: [
+            { type: 'Feature', properties: { name: 'América del Sur' }, geometry: { type: 'Polygon', coordinates: [[[-82,13],[-77,11],[-71,12],[-61,11],[-50,2],[-34,-6],[-38,-15],[-41,-22],[-48,-28],[-54,-34],[-62,-41],[-68,-55],[-74,-52],[-75,-42],[-71,-30],[-70,-18],[-78,-12],[-81,-5],[-80,3],[-82,13]]] } },
+            { type: 'Feature', properties: { name: 'América del Norte y Central' }, geometry: { type: 'Polygon', coordinates: [[[-168,66],[-140,70],[-95,72],[-55,52],[-66,44],[-76,35],[-81,25],[-87,21],[-83,10],[-78,8],[-85,11],[-93,14],[-105,20],[-117,32],[-125,49],[-140,59],[-165,55],[-168,66]]] } },
+            { type: 'Feature', properties: { name: 'Europa' }, geometry: { type: 'Polygon', coordinates: [[[-10,36],[0,38],[10,44],[18,40],[26,41],[30,46],[40,48],[50,55],[58,68],[28,71],[10,64],[-5,58],[-9,43],[-10,36]]] } },
+            { type: 'Feature', properties: { name: 'África' }, geometry: { type: 'Polygon', coordinates: [[[-17,15],[-6,36],[11,37],[32,31],[43,12],[51,12],[41,-2],[40,-15],[33,-26],[20,-35],[15,-26],[12,-6],[9,4],[-8,5],[-17,15]]] } },
+            { type: 'Feature', properties: { name: 'Asia' }, geometry: { type: 'Polygon', coordinates: [[[28,41],[40,40],[52,25],[60,25],[72,20],[78,8],[92,20],[103,2],[109,12],[122,31],[130,42],[142,53],[168,65],[170,70],[105,76],[60,70],[50,55],[40,48],[28,41]]] } },
+            { type: 'Feature', properties: { name: 'Oceanía' }, geometry: { type: 'Polygon', coordinates: [[[113,-22],[130,-12],[143,-11],[153,-26],[150,-38],[138,-35],[115,-34],[113,-22]]] } }
+        ]
+    };
+
+    const _OV_LEVEL_STYLES = {
+        mundial:       { color: '#6366f1', fillColor: '#6366f1', fillOpacity: 0.25, weight: 1.5 },
+        continental:   { color: '#d97706', fillColor: '#f59e0b', fillOpacity: 0.35, weight: 2.0 },
+        nacional:      { color: '#059669', fillColor: '#10b981', fillOpacity: 0.32, weight: 2.0 },
+        regional:      { color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.32, weight: 2.0 },
+        departamental: { color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.35, weight: 2.0 },
+        municipal:     { color: '#7c3aed', fillColor: '#9333ea', fillOpacity: 0.35, weight: 2.0 }
+    };
+
+    window._ovBoundaryCache = window._ovBoundaryCache || {};
+
+    async function _highlightOverviewContext(targetMap, level, center, globalVarName = null) {
+        if (!targetMap || !center || !level || level === 'auto') return;
+        const style = _OV_LEVEL_STYLES[level] || _OV_LEVEL_STYLES.nacional;
+
+        const applyGeo = (geo) => {
+            if (!geo) return;
+            try {
+                if (globalVarName && window[globalVarName] && targetMap.hasLayer(window[globalVarName])) {
+                    targetMap.removeLayer(window[globalVarName]);
+                }
+                const lyr = L.geoJSON(geo, {
+                    style: (feat) => feat?.properties?._isBg ? { color: '#cbd5e1', fillColor: '#e2e8f0', fillOpacity: 0.3, weight: 0.8 } : style,
+                    interactive: false
+                }).addTo(targetMap);
+                if (typeof lyr.bringToBack === 'function') lyr.bringToBack();
+                if (globalVarName) window[globalVarName] = lyr;
+            } catch (_) {}
+        };
+
+        if (level === 'continental' || level === 'mundial') {
+            const pt = turf.point([center.lng, center.lat]);
+            const feats = _OV_CONTINENTS_GEOJSON.features.map(f => {
+                const inside = turf.booleanPointInPolygon(pt, f);
+                return { ...f, properties: { ...f.properties, _isBg: !inside } };
+            });
+            applyGeo({ type: 'FeatureCollection', features: feats });
+            return;
+        }
+
+        const nomZoomMap = { nacional: 3, regional: 5, departamental: 5, municipal: 8 };
+        const nomZoom = nomZoomMap[level];
+        if (!nomZoom) return;
+
+        const cacheKey = `${level}:${center.lat.toFixed(2)},${center.lng.toFixed(2)}`;
+        if (window._ovBoundaryCache[cacheKey]) {
+            applyGeo(window._ovBoundaryCache[cacheKey]);
+            return;
+        }
+
+        try {
+            const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&zoom=${nomZoom}&polygon_geojson=1&polygon_threshold=0.008`;
+            const resp = await fetch(url, { headers: { 'Accept-Language': 'es' } });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (data?.geojson && (data.geojson.type === 'Polygon' || data.geojson.type === 'MultiPolygon')) {
+                const fc = { type: 'Feature', properties: { name: data.display_name || level }, geometry: data.geojson };
+                window._ovBoundaryCache[cacheKey] = fc;
+                applyGeo(fc);
+            }
+        } catch (_) {}
+    }
+
     function renderLayoutOverviewMultiMaps(bounds, mainZoom) {
         const multiHost = document.getElementById('layoutOverviewMultiHost');
         const gridEl = document.getElementById('layoutOverviewMultiGrid');
@@ -42872,6 +42947,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             _populateOverviewLayerGroup(subGroup);
 
             subMap.setView(center, z, { animate: false });
+            _highlightOverviewContext(subMap, lvl, center);
             if (showBox && bounds && bounds.isValid()) {
                 L.rectangle(bounds, {
                     color: '#dc2626',
@@ -43111,6 +43187,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (bounds && bounds.isValid()) {
             const center = bounds.getCenter();
             window.layoutOverviewMap.setView(center, targetZoom, { animate: false });
+            if (window.layoutOverviewContextHighlight && window.layoutOverviewMap.hasLayer(window.layoutOverviewContextHighlight)) {
+                window.layoutOverviewMap.removeLayer(window.layoutOverviewContextHighlight);
+            }
+            _highlightOverviewContext(window.layoutOverviewMap, level, center, 'layoutOverviewContextHighlight');
 
             const showBox = ovCfg.showBox !== false;
             const fillOp = ovCfg.showLayers !== false ? 0.08 : 0.25;
