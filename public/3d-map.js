@@ -88,7 +88,8 @@ function init3DMap(center, zoom, visibleLayers, vectorLayers) {
     } else {
       console.log('[3D] No vector layers to add');
     }
-    try { initFloodSimulation(); } catch(fErr) { console.warn('[3D-Flood] Error iniciando:', fErr); }
+    // Simulación 3D desactivada por defecto al entrar a 3D para máximo rendimiento;
+    // se inicializa bajo demanda cuando el usuario abre el menú o la activa.
     hideProgress();
   });
 
@@ -450,7 +451,7 @@ function remove3DLayer(layerId) {
 // ════════════════════════════════════════════════════════════════════════════════
 
 const floodState = {
-  active: true,
+  active: false,
   discharge: 450,          // Caudal Q en m³/s
   targetDischarge: 450,
   precipitation: 120,      // Precipitación asociada en mm
@@ -1675,7 +1676,11 @@ function resetFloodSimulation() {
 }
 
 function toggleFloodSimulation() {
-  if (!maplibreMap || !floodState.layersReady) return;
+  if (!maplibreMap) return;
+  if (!floodState.layersReady) {
+    try { initFloodSimulation(); } catch (_) {}
+  }
+  if (!floodState.layersReady) return;
   floodState.active = !floodState.active;
 
   const visibility = floodState.active ? 'visible' : 'none';
@@ -1711,6 +1716,9 @@ function toggleFloodMenu(forceState) {
   const shouldOpen = typeof forceState === 'boolean' ? forceState : isHidden;
 
   if (shouldOpen) {
+    if (maplibreMap && !floodState.layersReady) {
+      try { initFloodSimulation(); } catch (_) {}
+    }
     dock.style.display = 'flex';
     if (btn) {
       btn.classList.add('border-cyan-400', 'bg-zinc-900', 'ring-2', 'ring-cyan-500/40');
