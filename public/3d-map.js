@@ -1931,7 +1931,10 @@ async function executeExport3D() {
   const vecLayer = areaMode === 'shapefile' && typeof state !== 'undefined'
     ? state.layers.find(l => String(l.id) === String(vecId))
     : null;
-  if (areaMode === 'shapefile' && !vecLayer?.geoJson?.features?.length) {
+  const vecGeo = vecLayer?.geoJson?.features?.length
+    ? vecLayer.geoJson
+    : (vecLayer?.mapLayer && typeof vecLayer.mapLayer.toGeoJSON === 'function' ? vecLayer.mapLayer.toGeoJSON() : null);
+  if (areaMode === 'shapefile' && !vecGeo?.features?.length) {
     return typeof toast === 'function' && toast('Selecciona un Shapefile o capa vectorial válida.', 'warning');
   }
 
@@ -1944,6 +1947,15 @@ async function executeExport3D() {
     pitch: maplibreMap.getPitch(),
     bearing: maplibreMap.getBearing()
   };
+
+  // Realzar sombreado 3D durante la captura cenital
+  let prevHillExag = null;
+  try {
+    if (angleMode === 'top3d' && maplibreMap.getLayer('hills')) {
+      prevHillExag = maplibreMap.getPaintProperty('hills', 'hillshade-exaggeration');
+      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.65);
+    }
+  } catch (_) {}
 
   // Ocultar temporalmente la capa vectorial en 3D si no se desea encima del TIFF
   const toggledLayerIds = [];
@@ -1963,8 +1975,8 @@ async function executeExport3D() {
     const targetPitch = angleMode === 'top3d' ? 0 : (angleMode === 'tilt20' ? 20 : savedCam.pitch);
     const targetBearing = angleMode === 'current' ? savedCam.bearing : 0;
 
-    if (vecLayer && typeof turf !== 'undefined') {
-      const bb = turf.bbox(vecLayer.geoJson);
+    if (vecGeo && typeof turf !== 'undefined') {
+      const bb = turf.bbox(vecGeo);
       maplibreMap.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {
         padding: 24,
         pitch: targetPitch,
@@ -1991,63 +2003,97 @@ async function executeExport3D() {
 
     const srcCanvas = maplibreMap.getCanvas();
     const w = srcCanvas.width, h = srcCanvas.height;
-    const dpr = window.devicePixelRatio || 1;
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = w; outCanvas.height = h;
-    const ctx = outCanvas.getContext('2d');
+    const scaleX = w / Math.max(1, srcCanvas.clientWidth || w);
+    const scaleY = h / Math.max(1, srcCanvas.clientHeight || h);
 
-    if (vecLayer) {
-      ctx.save();
-      ctx.beginPath();
-      const addRing = (ring) => {
-        ring.forEach((coord, idx) => {
+    let outCanvas = document.createElement('canvas');
+    let boundsObj = null;
+
+    if (vecGeo) {
+      let minX = w, minY = h, maxX = 0, maxY = 0;
+      const projectedRings = [];
+      const collectRing = (ring) => {
+        const pts = ring.map(coord => {
           const pt = maplibreMap.project([coord[0], coord[1]]);
-          const px = pt.x * dpr, py = pt.y * dpr;
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+          const px = pt.x * scaleX, py = pt.y * scaleY;
+          if (px < minX) minX = px; if (px > maxX) maxX = px;
+          if (py < minY) minY = py; if (py > maxY) maxY = py;
+          return [px, py];
         });
-        ctx.closePath();
+        projectedRings.push(pts);
       };
-      vecLayer.geoJson.features.forEach(f => {
+      vecGeo.features.forEach(f => {
         const g = f.geometry;
         if (!g) return;
-        if (g.type === 'Polygon') g.coordinates.forEach(addRing);
-        else if (g.type === 'MultiPolygon') g.coordinates.forEach(p => p.forEach(addRing));
+        if (g.type === 'Polygon') g.coordinates.forEach(collectRing);
+        else if (g.type === 'MultiPolygon') g.coordinates.forEach(p => p.forEach(collectRing));
+      });
+
+      const sx = Math.max(0, Math.floor(minX));
+      const sy = Math.max(0, Math.floor(minY));
+      const ex = Math.min(w, Math.ceil(maxX));
+      const ey = Math.min(h, Math.ceil(maxY));
+      const cw = Math.max(4, ex - sx);
+      const ch = Math.max(4, ey - sy);
+
+      outCanvas.width = cw;
+      outCanvas.height = ch;
+      const ctx = outCanvas.getContext('2d');
+      ctx.save();
+      ctx.beginPath();
+      projectedRings.forEach(pts => {
+        pts.forEach(([px, py], idx) => {
+          if (idx === 0) ctx.moveTo(px - sx, py - sy);
+          else ctx.lineTo(px - sx, py - sy);
+        });
+        ctx.closePath();
       });
       ctx.clip('evenodd');
-      ctx.drawImage(srcCanvas, 0, 0);
+      ctx.drawImage(srcCanvas, sx, sy, cw, ch, 0, 0, cw, ch);
       ctx.restore();
-    } else {
-      ctx.drawImage(srcCanvas, 0, 0);
-    }
 
-    const mb = maplibreMap.getBounds();
-    const boundsObj = {
-      west: mb.getWest(),
-      south: mb.getSouth(),
-      east: mb.getEast(),
-      north: mb.getNorth()
-    };
+      const nw = maplibreMap.unproject([sx / scaleX, sy / scaleY]);
+      const se = maplibreMap.unproject([(sx + cw) / scaleX, (sy + ch) / scaleY]);
+      boundsObj = {
+        west: Math.min(nw.lng, se.lng),
+        east: Math.max(nw.lng, se.lng),
+        south: Math.min(nw.lat, se.lat),
+        north: Math.max(nw.lat, se.lat)
+      };
+    } else {
+      outCanvas.width = w;
+      outCanvas.height = h;
+      outCanvas.getContext('2d').drawImage(srcCanvas, 0, 0);
+      const mb = maplibreMap.getBounds();
+      boundsObj = { west: mb.getWest(), south: mb.getSouth(), east: mb.getEast(), north: mb.getNorth() };
+    }
 
     const baseName = vecLayer ? `${vecLayer.name}_3D_${angleMode}` : `Vista3D_${angleMode}`;
-    if (fmt === 'png') {
-      const blob = await new Promise(res => outCanvas.toBlob(res, 'image/png'));
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${baseName}.png`;
-      a.click();
-    } else {
-      const tifBlob = encodeRgbaGeoTIFF(outCanvas, boundsObj);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(tifBlob);
-      a.download = `${baseName}.tif`;
-      a.click();
-    }
-    if (typeof toast === 'function') toast(`Vista 3D exportada como ${fmt.toUpperCase()}.`, 'success');
+    const outBlob = fmt === 'png'
+      ? await new Promise(res => outCanvas.toBlob(res, 'image/png'))
+      : encodeRgbaGeoTIFF(outCanvas, boundsObj);
+    const url = URL.createObjectURL(outBlob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `${baseName}.${fmt === 'png' ? 'png' : 'tif'}`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { document.body.removeChild(a); } catch (_) {}
+      URL.revokeObjectURL(url);
+    }, 1500);
+
+    if (typeof toast === 'function') toast(`Vista 3D exportada como ${fmt.toUpperCase()} (${outCanvas.width}×${outCanvas.height}px).`, 'success');
   } catch (err) {
     console.error('[3D Export]', err);
     if (typeof toast === 'function') toast('Error exportando vista 3D: ' + err.message, 'error');
   } finally {
+    try {
+      if (prevHillExag !== null && maplibreMap.getLayer('hills')) {
+        maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', prevHillExag);
+      }
+    } catch (_) {}
     toggledLayerIds.forEach(id => {
       try { maplibreMap.setLayoutProperty(id, 'visibility', 'visible'); } catch (_) {}
     });
