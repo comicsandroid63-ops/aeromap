@@ -1933,16 +1933,19 @@ async function executeExport3D() {
       prevDpr = maplibreMap.getPixelRatio();
       if (prevDpr < 2) maplibreMap.setPixelRatio(2);
     }
-    if (angleMode !== 'current') {
+    if (angleMode === 'ortho0') {
+      // Para orto-GeoTIFF exacto: sin paralaje ni distorsión perspectiva, con relieve 3D por sombreado DEM
+      maplibreMap.setTerrain(null);
+    } else if (angleMode !== 'current') {
       maplibreMap.setTerrain({ source: 'terrainSource', exaggeration: Math.max(2.5, current3DExaggeration) });
     }
     if (maplibreMap.getLayer('hills')) {
       prevHillExag = maplibreMap.getPaintProperty('hills', 'hillshade-exaggeration');
       prevHillHi = maplibreMap.getPaintProperty('hills', 'hillshade-highlight-color');
       prevHillSh = maplibreMap.getPaintProperty('hills', 'hillshade-shadow-color');
-      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.58);
+      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.62);
       maplibreMap.setPaintProperty('hills', 'hillshade-shadow-color', '#000000');
-      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.12)');
+      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.16)');
     }
   } catch (_) {}
 
@@ -2047,14 +2050,19 @@ async function executeExport3D() {
       ctx.drawImage(srcCanvas, sx, sy, cw, ch, 0, 0, cw, ch);
       ctx.restore();
 
-      const nw = maplibreMap.unproject([sx / scaleX, sy / scaleY]);
-      const se = maplibreMap.unproject([(sx + cw) / scaleX, (sy + ch) / scaleY]);
-      boundsObj = {
-        west: Math.min(nw.lng, se.lng),
-        east: Math.max(nw.lng, se.lng),
-        south: Math.min(nw.lat, se.lat),
-        north: Math.max(nw.lat, se.lat)
-      };
+      if (targetPitch === 0) {
+        const nw = maplibreMap.unproject([sx / scaleX, sy / scaleY]);
+        const se = maplibreMap.unproject([(sx + cw) / scaleX, (sy + ch) / scaleY]);
+        boundsObj = {
+          west: Math.min(nw.lng, se.lng),
+          east: Math.max(nw.lng, se.lng),
+          south: Math.min(nw.lat, se.lat),
+          north: Math.max(nw.lat, se.lat)
+        };
+      } else {
+        const vbb = turf.bbox(vecGeo);
+        boundsObj = { west: vbb[0], south: vbb[1], east: vbb[2], north: vbb[3] };
+      }
     } else {
       outCanvas.width = w;
       outCanvas.height = h;
