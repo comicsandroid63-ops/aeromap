@@ -1922,12 +1922,20 @@ async function executeExport3D() {
     bearing: maplibreMap.getBearing()
   };
 
-  // Realzar sombreado 3D durante la captura cenital
+  // Realzar sombreado 3D sutilmente sin lavar los colores satelitales
   let prevHillExag = null;
+  let prevHillHi = null;
+  let prevDpr = null;
   try {
+    if (typeof maplibreMap.getPixelRatio === 'function' && typeof maplibreMap.setPixelRatio === 'function') {
+      prevDpr = maplibreMap.getPixelRatio();
+      if (prevDpr < 2) maplibreMap.setPixelRatio(2);
+    }
     if (angleMode === 'top3d' && maplibreMap.getLayer('hills')) {
       prevHillExag = maplibreMap.getPaintProperty('hills', 'hillshade-exaggeration');
-      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.65);
+      prevHillHi = maplibreMap.getPaintProperty('hills', 'hillshade-highlight-color');
+      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.32);
+      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.28)');
     }
   } catch (_) {}
 
@@ -1969,9 +1977,15 @@ async function executeExport3D() {
     await new Promise(resolve => {
       let done = false;
       const finish = () => { if (!done) { done = true; resolve(); } };
-      maplibreMap.once('idle', finish);
+      const checkReady = () => {
+        try {
+          if (typeof maplibreMap.areTilesLoaded === 'function' && !maplibreMap.areTilesLoaded()) return;
+        } catch (_) {}
+        finish();
+      };
+      maplibreMap.on('idle', checkReady);
       maplibreMap.triggerRepaint();
-      setTimeout(finish, 2200);
+      setTimeout(finish, 5000);
     });
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -2064,8 +2078,14 @@ async function executeExport3D() {
     if (typeof toast === 'function') toast('Error exportando vista 3D: ' + err.message, 'error');
   } finally {
     try {
+      if (prevDpr !== null && typeof maplibreMap.setPixelRatio === 'function') {
+        maplibreMap.setPixelRatio(prevDpr);
+      }
       if (prevHillExag !== null && maplibreMap.getLayer('hills')) {
         maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', prevHillExag);
+      }
+      if (prevHillHi !== null && maplibreMap.getLayer('hills')) {
+        maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', prevHillHi);
       }
     } catch (_) {}
     toggledLayerIds.forEach(id => {
