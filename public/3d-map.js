@@ -257,7 +257,7 @@ function buildStyle(bm) {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
-          'visibility': 'visible'
+          'visibility': 'none'
         },
         paint: {
           'line-color': '#0ea5e9',
@@ -1684,7 +1684,7 @@ function toggleFloodSimulation() {
   floodState.active = !floodState.active;
 
   const visibility = floodState.active ? 'visible' : 'none';
-  const layerIds = ['flood-shallow-layer', 'flood-medium-layer', 'flood-deep-layer', 'flood-fringe-layer', 'flood-stream-layer'];
+  const layerIds = ['osm-waterways-global', 'flood-shallow-layer', 'flood-medium-layer', 'flood-deep-layer', 'flood-fringe-layer', 'flood-stream-layer'];
 
   for (const id of layerIds) {
     try {
@@ -1719,6 +1719,11 @@ function toggleFloodMenu(forceState) {
     if (maplibreMap && !floodState.layersReady) {
       try { initFloodSimulation(); } catch (_) {}
     }
+    try {
+      if (maplibreMap && maplibreMap.getLayer('osm-waterways-global')) {
+        maplibreMap.setLayoutProperty('osm-waterways-global', 'visibility', 'visible');
+      }
+    } catch (_) {}
     dock.style.display = 'flex';
     if (btn) {
       btn.classList.add('border-cyan-400', 'bg-zinc-900', 'ring-2', 'ring-cyan-500/40');
