@@ -37,6 +37,7 @@ function init3DMap(center, zoom, visibleLayers, vectorLayers) {
 
   maplibreMap = new maplibregl.Map({
     container: 'map3DContainer',
+    preserveDrawingBuffer: true,
     dragPan: true,
     dragRotate: true,
     scrollZoom: true,
@@ -1801,6 +1802,264 @@ window.togglePlayFloodSimulation = togglePlayFloodSimulation;
 window.resetFloodSimulation = resetFloodSimulation;
 window.toggleFloodSimulation = toggleFloodSimulation;
 window.toggleFloodMenu = toggleFloodMenu;
+
+// ════════════════════════════════════════════════════════════════════════════════
+//  EXPORTAR VISTA 3D A GEOTIFF (.tif) / PNG CON RECORTE POR SHAPEFILE
+// ════════════════════════════════════════════════════════════════════════════════
+
+function encodeRgbaGeoTIFF(canvas, bounds) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d');
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  const pixelBytes = w * h * 4;
+
+  // Tags: 14 entries * 12 bytes + 4 + 2 = 174 bytes
+  const numTags = 14;
+  const ifdOffset = 8;
+  const ifdSize = 2 + numTags * 12 + 4;
+  const extraOffset = ifdOffset + ifdSize;
+  // Extra data: BitsPerSample (8 bytes) + PixelScale (24 bytes) + Tiepoint (48 bytes) + GeoKeyDir (32 bytes) = 112 bytes
+  const extraSize = 8 + 24 + 48 + 32;
+  const pixelOffset = extraOffset + extraSize;
+  const totalSize = pixelOffset + pixelBytes;
+
+  const buf = new ArrayBuffer(totalSize);
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+
+  // TIFF Header (Little-Endian 'II', 42, IFD @ 8)
+  dv.setUint8(0, 0x49); dv.setUint8(1, 0x49);
+  dv.setUint16(2, 42, true);
+  dv.setUint32(4, ifdOffset, true);
+
+  let ptr = ifdOffset;
+  dv.setUint16(ptr, numTags, true); ptr += 2;
+  const writeTag = (tag, type, count, valOrOff) => {
+    dv.setUint16(ptr, tag, true);
+    dv.setUint16(ptr + 2, type, true);
+    dv.setUint32(ptr + 4, count, true);
+    if (type === 3 && count === 1) {
+      dv.setUint16(ptr + 8, valOrOff, true);
+      dv.setUint16(ptr + 10, 0, true);
+    } else {
+      dv.setUint32(ptr + 8, valOrOff, true);
+    }
+    ptr += 12;
+  };
+
+  const bitsOff = extraOffset;
+  const scaleOff = bitsOff + 8;
+  const tieOff = scaleOff + 24;
+  const geoKeyOff = tieOff + 48;
+
+  writeTag(256, 4, 1, w);             // ImageWidth
+  writeTag(257, 4, 1, h);             // ImageLength
+  writeTag(258, 3, 4, bitsOff);       // BitsPerSample [8,8,8,8]
+  writeTag(259, 3, 1, 1);             // Compression (None)
+  writeTag(262, 3, 1, 2);             // PhotometricInterpretation (RGB)
+  writeTag(273, 4, 1, pixelOffset);   // StripOffsets
+  writeTag(277, 3, 1, 4);             // SamplesPerPixel
+  writeTag(278, 4, 1, h);             // RowsPerStrip
+  writeTag(279, 4, 1, pixelBytes);    // StripByteCounts
+  writeTag(284, 3, 1, 1);             // PlanarConfiguration (Chunky)
+  writeTag(338, 3, 1, 2);             // ExtraSamples (Unassociated alpha)
+  writeTag(33550, 12, 3, scaleOff);   // ModelPixelScaleTag
+  writeTag(33922, 12, 6, tieOff);     // ModelTiepointTag
+  writeTag(34735, 3, 16, geoKeyOff);  // GeoKeyDirectoryTag
+  dv.setUint32(ptr, 0, true);         // Next IFD = 0
+
+  // BitsPerSample
+  for (let i = 0; i < 4; i++) dv.setUint16(bitsOff + i * 2, 8, true);
+
+  // GeoTIFF Georeferencing (EPSG:4326)
+  const west = bounds.west, east = bounds.east, south = bounds.south, north = bounds.north;
+  const scaleX = (east - west) / w;
+  const scaleY = (north - south) / h;
+  dv.setFloat64(scaleOff, scaleX, true);
+  dv.setFloat64(scaleOff + 8, scaleY, true);
+  dv.setFloat64(scaleOff + 16, 0, true);
+
+  dv.setFloat64(tieOff, 0, true);
+  dv.setFloat64(tieOff + 8, 0, true);
+  dv.setFloat64(tieOff + 16, 0, true);
+  dv.setFloat64(tieOff + 24, west, true);
+  dv.setFloat64(tieOff + 32, north, true);
+  dv.setFloat64(tieOff + 40, 0, true);
+
+  const geoKeys = [1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326];
+  geoKeys.forEach((v, i) => dv.setUint16(geoKeyOff + i * 2, v, true));
+
+  u8.set(rgba, pixelOffset);
+  return new Blob([buf], { type: 'image/tiff' });
+}
+
+function openExport3DModal() {
+  const modal = document.getElementById('export3DModal');
+  if (!modal) return;
+  const vecSel = document.getElementById('exp3DVectorSelect');
+  const vecWrap = document.getElementById('exp3DVectorWrap');
+  const areaSel = document.getElementById('exp3DAreaMode');
+  const vecLayers = (typeof state !== 'undefined' && Array.isArray(state.layers))
+    ? state.layers.filter(l => l.type === 'vector' && l.geoJson && l.geoJson.features?.length)
+    : [];
+  if (vecSel) {
+    vecSel.innerHTML = vecLayers.length
+      ? vecLayers.map(l => `<option value="${l.id}">${l.name}</option>`).join('')
+      : '<option value="">No hay capas vectoriales cargadas</option>';
+  }
+  if (areaSel) {
+    areaSel.value = vecLayers.length ? 'shapefile' : 'viewport';
+    if (vecWrap) vecWrap.classList.toggle('hidden', areaSel.value !== 'shapefile');
+  }
+  modal.style.display = 'flex';
+}
+
+function closeExport3DModal() {
+  const modal = document.getElementById('export3DModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function executeExport3D() {
+  if (!maplibreMap) return typeof toast === 'function' && toast('La vista 3D no está activa.', 'warning');
+  const areaMode = document.getElementById('exp3DAreaMode')?.value || 'viewport';
+  const vecId = document.getElementById('exp3DVectorSelect')?.value;
+  const angleMode = document.getElementById('exp3DViewAngle')?.value || 'top3d';
+  const fmt = document.getElementById('exp3DFormat')?.value || 'tif';
+  const keepVec = !!document.getElementById('exp3DKeepVector')?.checked;
+
+  const vecLayer = areaMode === 'shapefile' && typeof state !== 'undefined'
+    ? state.layers.find(l => String(l.id) === String(vecId))
+    : null;
+  if (areaMode === 'shapefile' && !vecLayer?.geoJson?.features?.length) {
+    return typeof toast === 'function' && toast('Selecciona un Shapefile o capa vectorial válida.', 'warning');
+  }
+
+  closeExport3DModal();
+  if (typeof showProgress === 'function') showProgress('Renderizando vista 3D para GeoTIFF...', 30);
+
+  const savedCam = {
+    center: maplibreMap.getCenter(),
+    zoom: maplibreMap.getZoom(),
+    pitch: maplibreMap.getPitch(),
+    bearing: maplibreMap.getBearing()
+  };
+
+  // Ocultar temporalmente la capa vectorial en 3D si no se desea encima del TIFF
+  const toggledLayerIds = [];
+  if (!keepVec && vecLayer) {
+    const lid = `vec-3d-${vecLayer.id}`;
+    [`${lid}-fill`, `${lid}-line`, `${lid}-extrude`, `${lid}-circle`].forEach(id => {
+      try {
+        if (maplibreMap.getLayer(id) && maplibreMap.getLayoutProperty(id, 'visibility') !== 'none') {
+          maplibreMap.setLayoutProperty(id, 'visibility', 'none');
+          toggledLayerIds.push(id);
+        }
+      } catch (_) {}
+    });
+  }
+
+  try {
+    const targetPitch = angleMode === 'top3d' ? 0 : (angleMode === 'tilt20' ? 20 : savedCam.pitch);
+    const targetBearing = angleMode === 'current' ? savedCam.bearing : 0;
+
+    if (vecLayer && typeof turf !== 'undefined') {
+      const bb = turf.bbox(vecLayer.geoJson);
+      maplibreMap.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {
+        padding: 24,
+        pitch: targetPitch,
+        bearing: targetBearing,
+        animate: false
+      });
+    } else {
+      maplibreMap.jumpTo({
+        center: savedCam.center,
+        zoom: savedCam.zoom,
+        pitch: targetPitch,
+        bearing: targetBearing
+      });
+    }
+
+    await new Promise(resolve => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      maplibreMap.once('idle', finish);
+      maplibreMap.triggerRepaint();
+      setTimeout(finish, 2200);
+    });
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const srcCanvas = maplibreMap.getCanvas();
+    const w = srcCanvas.width, h = srcCanvas.height;
+    const dpr = window.devicePixelRatio || 1;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = w; outCanvas.height = h;
+    const ctx = outCanvas.getContext('2d');
+
+    if (vecLayer) {
+      ctx.save();
+      ctx.beginPath();
+      const addRing = (ring) => {
+        ring.forEach((coord, idx) => {
+          const pt = maplibreMap.project([coord[0], coord[1]]);
+          const px = pt.x * dpr, py = pt.y * dpr;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      };
+      vecLayer.geoJson.features.forEach(f => {
+        const g = f.geometry;
+        if (!g) return;
+        if (g.type === 'Polygon') g.coordinates.forEach(addRing);
+        else if (g.type === 'MultiPolygon') g.coordinates.forEach(p => p.forEach(addRing));
+      });
+      ctx.clip('evenodd');
+      ctx.drawImage(srcCanvas, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.drawImage(srcCanvas, 0, 0);
+    }
+
+    const mb = maplibreMap.getBounds();
+    const boundsObj = {
+      west: mb.getWest(),
+      south: mb.getSouth(),
+      east: mb.getEast(),
+      north: mb.getNorth()
+    };
+
+    const baseName = vecLayer ? `${vecLayer.name}_3D_${angleMode}` : `Vista3D_${angleMode}`;
+    if (fmt === 'png') {
+      const blob = await new Promise(res => outCanvas.toBlob(res, 'image/png'));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${baseName}.png`;
+      a.click();
+    } else {
+      const tifBlob = encodeRgbaGeoTIFF(outCanvas, boundsObj);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(tifBlob);
+      a.download = `${baseName}.tif`;
+      a.click();
+    }
+    if (typeof toast === 'function') toast(`Vista 3D exportada como ${fmt.toUpperCase()}.`, 'success');
+  } catch (err) {
+    console.error('[3D Export]', err);
+    if (typeof toast === 'function') toast('Error exportando vista 3D: ' + err.message, 'error');
+  } finally {
+    toggledLayerIds.forEach(id => {
+      try { maplibreMap.setLayoutProperty(id, 'visibility', 'visible'); } catch (_) {}
+    });
+    maplibreMap.jumpTo(savedCam);
+    if (typeof hideProgress === 'function') hideProgress();
+  }
+}
+
+window.encodeRgbaGeoTIFF = encodeRgbaGeoTIFF;
+window.openExport3DModal = openExport3DModal;
+window.closeExport3DModal = closeExport3DModal;
+window.executeExport3D = executeExport3D;
 window.initFloodSimulation = initFloodSimulation;
 window.disposeFloodSimulation = disposeFloodSimulation;
 window.ensureFloodLayersReady = ensureFloodLayersReady;
