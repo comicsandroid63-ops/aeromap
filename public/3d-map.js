@@ -1922,20 +1922,27 @@ async function executeExport3D() {
     bearing: maplibreMap.getBearing()
   };
 
-  // Realzar sombreado 3D sutilmente sin lavar los colores satelitales
+  // Realzar relieve 3D con sombras profundas sin velo blanco
   let prevHillExag = null;
   let prevHillHi = null;
+  let prevHillSh = null;
+  let prevTerrExag = current3DExaggeration;
   let prevDpr = null;
   try {
     if (typeof maplibreMap.getPixelRatio === 'function' && typeof maplibreMap.setPixelRatio === 'function') {
       prevDpr = maplibreMap.getPixelRatio();
       if (prevDpr < 2) maplibreMap.setPixelRatio(2);
     }
-    if (angleMode === 'top3d' && maplibreMap.getLayer('hills')) {
+    if (angleMode !== 'current') {
+      maplibreMap.setTerrain({ source: 'terrainSource', exaggeration: Math.max(2.5, current3DExaggeration) });
+    }
+    if (maplibreMap.getLayer('hills')) {
       prevHillExag = maplibreMap.getPaintProperty('hills', 'hillshade-exaggeration');
       prevHillHi = maplibreMap.getPaintProperty('hills', 'hillshade-highlight-color');
-      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.32);
-      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.28)');
+      prevHillSh = maplibreMap.getPaintProperty('hills', 'hillshade-shadow-color');
+      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.58);
+      maplibreMap.setPaintProperty('hills', 'hillshade-shadow-color', '#000000');
+      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.12)');
     }
   } catch (_) {}
 
@@ -1954,7 +1961,7 @@ async function executeExport3D() {
   }
 
   try {
-    const targetPitch = angleMode === 'top3d' ? 0 : (angleMode === 'tilt20' ? 20 : savedCam.pitch);
+    const targetPitch = angleMode === 'top3d' ? 18 : (angleMode === 'ortho0' ? 0 : (angleMode === 'tilt20' ? 35 : savedCam.pitch));
     const targetBearing = angleMode === 'current' ? savedCam.bearing : 0;
 
     if (vecGeo && typeof turf !== 'undefined') {
@@ -2081,11 +2088,15 @@ async function executeExport3D() {
       if (prevDpr !== null && typeof maplibreMap.setPixelRatio === 'function') {
         maplibreMap.setPixelRatio(prevDpr);
       }
+      maplibreMap.setTerrain({ source: 'terrainSource', exaggeration: prevTerrExag });
       if (prevHillExag !== null && maplibreMap.getLayer('hills')) {
         maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', prevHillExag);
       }
       if (prevHillHi !== null && maplibreMap.getLayer('hills')) {
         maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', prevHillHi);
+      }
+      if (prevHillSh !== null && maplibreMap.getLayer('hills')) {
+        maplibreMap.setPaintProperty('hills', 'hillshade-shadow-color', prevHillSh);
       }
     } catch (_) {}
     toggledLayerIds.forEach(id => {
