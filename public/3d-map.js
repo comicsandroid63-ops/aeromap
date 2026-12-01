@@ -1895,13 +1895,16 @@ function encodeRgbaGeoTIFF(canvas, bounds) {
 }
 
 function openExport3DModal() {
+  if (typeof window.openExport3DModal === 'function' && window.openExport3DModal !== openExport3DModal) {
+    return window.openExport3DModal();
+  }
   const modal = document.getElementById('export3DModal');
   if (!modal) return;
   const vecSel = document.getElementById('exp3DVectorSelect');
   const vecWrap = document.getElementById('exp3DVectorWrap');
   const areaSel = document.getElementById('exp3DAreaMode');
   const vecLayers = (typeof state !== 'undefined' && Array.isArray(state.layers))
-    ? state.layers.filter(l => l.type === 'vector' && l.geoJson && l.geoJson.features?.length)
+    ? state.layers.filter(l => l.type === 'vector' || l.geoJson || (l.mapLayer && typeof l.mapLayer.toGeoJSON === 'function'))
     : [];
   if (vecSel) {
     vecSel.innerHTML = vecLayers.length
@@ -2103,8 +2106,6 @@ async function executeExport3D() {
 }
 
 window.encodeRgbaGeoTIFF = encodeRgbaGeoTIFF;
-window.openExport3DModal = openExport3DModal;
-window.closeExport3DModal = closeExport3DModal;
 window.executeExport3D = executeExport3D;
 window.initFloodSimulation = initFloodSimulation;
 window.disposeFloodSimulation = disposeFloodSimulation;
