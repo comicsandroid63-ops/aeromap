@@ -1894,35 +1894,6 @@ function encodeRgbaGeoTIFF(canvas, bounds) {
   return new Blob([buf], { type: 'image/tiff' });
 }
 
-function openExport3DModal() {
-  if (typeof window.openExport3DModal === 'function' && window.openExport3DModal !== openExport3DModal) {
-    return window.openExport3DModal();
-  }
-  const modal = document.getElementById('export3DModal');
-  if (!modal) return;
-  const vecSel = document.getElementById('exp3DVectorSelect');
-  const vecWrap = document.getElementById('exp3DVectorWrap');
-  const areaSel = document.getElementById('exp3DAreaMode');
-  const vecLayers = (typeof state !== 'undefined' && Array.isArray(state.layers))
-    ? state.layers.filter(l => l.type === 'vector' || l.geoJson || (l.mapLayer && typeof l.mapLayer.toGeoJSON === 'function'))
-    : [];
-  if (vecSel) {
-    vecSel.innerHTML = vecLayers.length
-      ? vecLayers.map(l => `<option value="${l.id}">${l.name}</option>`).join('')
-      : '<option value="">No hay capas vectoriales cargadas</option>';
-  }
-  if (areaSel) {
-    areaSel.value = vecLayers.length ? 'shapefile' : 'viewport';
-    if (vecWrap) vecWrap.classList.toggle('hidden', areaSel.value !== 'shapefile');
-  }
-  modal.style.display = 'flex';
-}
-
-function closeExport3DModal() {
-  const modal = document.getElementById('export3DModal');
-  if (modal) modal.style.display = 'none';
-}
-
 async function executeExport3D() {
   if (!maplibreMap) return typeof toast === 'function' && toast('La vista 3D no está activa.', 'warning');
   const areaMode = document.getElementById('exp3DAreaMode')?.value || 'viewport';
