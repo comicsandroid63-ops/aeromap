@@ -1922,10 +1922,11 @@ async function executeExport3D() {
     bearing: maplibreMap.getBearing()
   };
 
-  // Realzar relieve 3D con sombras profundas sin velo blanco
+  // Realzar relieve 3D con sombras profundas y contraste topográfico
   let prevHillExag = null;
   let prevHillHi = null;
   let prevHillSh = null;
+  let prevHillAcc = null;
   let prevTerrExag = current3DExaggeration;
   let prevDpr = null;
   try {
@@ -1934,7 +1935,7 @@ async function executeExport3D() {
       if (prevDpr < 2) maplibreMap.setPixelRatio(2);
     }
     if (angleMode === 'ortho0') {
-      // Para orto-GeoTIFF exacto: sin paralaje ni distorsión perspectiva, con relieve 3D por sombreado DEM
+      // Para orto-GeoTIFF exacto: sin paralaje ni distorsión perspectiva, con relieve 3D marcado por sombreado DEM
       maplibreMap.setTerrain(null);
     } else if (angleMode !== 'current') {
       maplibreMap.setTerrain({ source: 'terrainSource', exaggeration: Math.max(2.5, current3DExaggeration) });
@@ -1943,9 +1944,11 @@ async function executeExport3D() {
       prevHillExag = maplibreMap.getPaintProperty('hills', 'hillshade-exaggeration');
       prevHillHi = maplibreMap.getPaintProperty('hills', 'hillshade-highlight-color');
       prevHillSh = maplibreMap.getPaintProperty('hills', 'hillshade-shadow-color');
-      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.62);
+      prevHillAcc = maplibreMap.getPaintProperty('hills', 'hillshade-accent-color');
+      maplibreMap.setPaintProperty('hills', 'hillshade-exaggeration', 0.98);
       maplibreMap.setPaintProperty('hills', 'hillshade-shadow-color', '#000000');
-      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.16)');
+      maplibreMap.setPaintProperty('hills', 'hillshade-accent-color', '#000000');
+      maplibreMap.setPaintProperty('hills', 'hillshade-highlight-color', 'rgba(255,255,255,0.38)');
     }
   } catch (_) {}
 
@@ -2047,7 +2050,9 @@ async function executeExport3D() {
         ctx.closePath();
       });
       ctx.clip('evenodd');
+      if (angleMode === 'ortho0') ctx.filter = 'contrast(1.16) saturate(1.08)';
       ctx.drawImage(srcCanvas, sx, sy, cw, ch, 0, 0, cw, ch);
+      ctx.filter = 'none';
       ctx.restore();
 
       if (targetPitch === 0) {
@@ -2105,6 +2110,9 @@ async function executeExport3D() {
       }
       if (prevHillSh !== null && maplibreMap.getLayer('hills')) {
         maplibreMap.setPaintProperty('hills', 'hillshade-shadow-color', prevHillSh);
+      }
+      if (prevHillAcc !== null && maplibreMap.getLayer('hills')) {
+        maplibreMap.setPaintProperty('hills', 'hillshade-accent-color', prevHillAcc);
       }
     } catch (_) {}
     toggledLayerIds.forEach(id => {
