@@ -12288,8 +12288,8 @@
         <!-- The "Paper" -->
         <div id="layoutPaper" onclick="onLayoutPaperClick(event)" ondragover="layoutResourceDragOver(event)" ondrop="layoutResourceDrop(event)" class="bg-white shadow-[0_20px_50px_rgba(0,0,0,0.1)] relative transition-all duration-300 overflow-hidden flex flex-col shrink-0" style="width: 210mm; height: 297mm;">
             <!-- Map Element (Marco Principal con líneas rectas 90°) -->
-            <style>#layoutMapFrame:hover, #layoutMapFrame:focus-within { z-index: 95 !important; }</style>
-            <div id="layoutMapFrame" onclick="layoutSelectElement('mapFrame')" class="absolute cursor-move group bg-white z-10" style="width: 190mm; height: 180mm; top: 10mm; left: 10mm; border: 1.5px solid #000000; border-radius: 0px !important; box-shadow: none; transition: all 0.2s; overflow: visible;">
+            <style>#layoutMapFrame:hover, #layoutMapFrame:focus-within, .layout-extra-map-frame:hover, .layout-extra-map-frame:focus-within { z-index: 95 !important; }</style>
+            <div id="layoutMapFrame" onclick="window.activeLayoutMapId='main'; layoutSelectElement('mapFrame')" class="absolute cursor-move group bg-white z-10" style="width: 190mm; height: 180mm; top: 10mm; left: 10mm; border: 1.5px solid #000000; border-radius: 0px !important; box-shadow: none; transition: all 0.2s; overflow: visible;">
                 <!-- Floating Toolbar on Frame -->
                 <div id="layoutMapFloatingToolbar" class="absolute -top-11 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-2 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[9999] whitespace-nowrap transition-all opacity-0 group-hover:opacity-100 pointer-events-auto" style="z-index: 9999;">
                     <button id="floatBtnModeContent" onclick="setLayoutMapMode('content')" class="px-2.5 py-1 bg-white text-zinc-900 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all" title="Mover la vista del mapa desde dentro">
@@ -12916,7 +12916,10 @@
             <div id="props-mapFrame" class="hidden flex-col gap-4">
                 <div class="flex flex-col gap-2 p-3 bg-zinc-50 rounded-xl border border-zinc-200">
                     <div class="flex justify-between items-center">
-                        <span class="text-[9px] font-black uppercase tracking-wider text-zinc-800">Actualización y Bloqueo</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[9px] font-black uppercase tracking-wider text-zinc-800">Actualización y Bloqueo</span>
+                            <span id="mapFrameTargetBadge" class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-emerald-400">Principal</span>
+                        </div>
                         <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
                     </div>
                     <div class="grid grid-cols-2 gap-1.5">
@@ -41743,6 +41746,108 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return style;
     }
 
+    window.activeLayoutMapId = window.activeLayoutMapId || 'main';
+
+    function _getActiveMapTarget() {
+        const id = window.activeLayoutMapId || 'main';
+        if (id !== 'main' && Array.isArray(layoutConfig.extraMaps)) {
+            const em = layoutConfig.extraMaps.find(m => m.id === id);
+            if (em) {
+                if (!em.grid) em.grid = _cloneLayoutObj(layoutConfig.grid);
+                if (!em.borderStyle) em.borderStyle = _cloneLayoutObj(layoutConfig.borderStyles?.mapFrame || { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' });
+                return {
+                    isExtra: true,
+                    id: em.id,
+                    obj: em,
+                    frameEl: document.getElementById(`layout-exmap-${em.id}`),
+                    containerEl: document.getElementById(`layout-exmap-canvas-${em.id}`),
+                    map: window._layoutExtraMapInstances?.[em.id] || null,
+                    grid: em.grid,
+                    borderStyle: em.borderStyle,
+                    canvasId: `layoutGridCanvas-${em.id}`
+                };
+            }
+        }
+        return {
+            isExtra: false,
+            id: 'main',
+            obj: layoutConfig,
+            frameEl: document.getElementById('layoutMapFrame'),
+            containerEl: document.getElementById('layoutMapContainer'),
+            map: window.layoutLeafletMap || null,
+            grid: layoutConfig.grid,
+            borderStyle: layoutConfig.borderStyles?.mapFrame || {},
+            canvasId: 'layoutGridCanvas'
+        };
+    }
+
+    function selectLayoutExtraMap(id) {
+        window.activeLayoutMapId = id;
+        document.querySelectorAll('.layout-element-selected').forEach(el => el.classList.remove('layout-element-selected'));
+        const frame = document.getElementById(`layout-exmap-${id}`);
+        if (frame) frame.classList.add('layout-element-selected');
+        if (typeof layoutOpenElementProps === 'function') layoutOpenElementProps('mapFrame');
+        if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
+        if (typeof _syncGridControlsUI === 'function') _syncGridControlsUI();
+        if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
+    }
+
+    function setLayoutExtraMapMode(id, mode) {
+        const em = (layoutConfig.extraMaps || []).find(m => m.id === id);
+        if (!em) return;
+        em.mode = mode;
+        const isContent = (mode === 'content');
+        const canvasDiv = document.getElementById(`layout-exmap-canvas-${id}`);
+        const frame = document.getElementById(`layout-exmap-${id}`);
+        const inst = window._layoutExtraMapInstances?.[id];
+        if (canvasDiv) canvasDiv.style.pointerEvents = isContent ? 'auto' : 'none';
+        if (frame) frame.style.cursor = isContent ? (em.locked ? 'default' : 'grab') : 'move';
+        if (inst) {
+            if (isContent && !em.locked) {
+                inst.dragging.enable();
+                inst.scrollWheelZoom.enable();
+                inst.doubleClickZoom.enable();
+            } else {
+                inst.dragging.disable();
+                inst.scrollWheelZoom.disable();
+                inst.doubleClickZoom.disable();
+            }
+        }
+        const bContent = document.getElementById(`exmap-btn-content-${id}`);
+        const bFrame = document.getElementById(`exmap-btn-frame-${id}`);
+        if (bContent && bFrame) {
+            bContent.className = isContent
+                ? 'px-2 py-1 bg-white text-zinc-900 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all'
+                : 'px-2 py-1 hover:bg-white/10 text-zinc-400 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+            bFrame.className = !isContent
+                ? 'px-2 py-1 bg-white text-zinc-900 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all'
+                : 'px-2 py-1 hover:bg-white/10 text-zinc-400 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+        }
+    }
+
+    function layoutExtraMapZoomStep(id, delta) {
+        const em = (layoutConfig.extraMaps || []).find(m => m.id === id);
+        const inst = window._layoutExtraMapInstances?.[id];
+        if (!em || !inst) return;
+        if (em.locked) {
+            if (typeof toast === 'function') toast('Vista bloqueada. Desbloquéala para hacer zoom.', 'info');
+            return;
+        }
+        inst.setZoom(inst.getZoom() + delta);
+    }
+
+    function layoutExtraMapReset(id) {
+        const em = (layoutConfig.extraMaps || []).find(m => m.id === id);
+        const inst = window._layoutExtraMapInstances?.[id];
+        if (!em || !inst) return;
+        if (em.locked) {
+            if (typeof toast === 'function') toast('Vista bloqueada. Desbloquéala para centrar.', 'info');
+            return;
+        }
+        const refMap = window.layoutLeafletMap || state.map;
+        if (refMap) inst.setView(refMap.getCenter(), refMap.getZoom(), { animate: true });
+    }
+
     function addLayoutExtraMap() {
         if (!Array.isArray(layoutConfig.extraMaps)) layoutConfig.extraMaps = [];
         const idx = layoutConfig.extraMaps.length + 1;
@@ -41759,17 +41864,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             name: `Mapa Extra ${idx}`,
             top: `${18 + offset}mm`,
             left: `${18 + offset}mm`,
-            width: '78mm',
-            height: '62mm',
+            width: '105mm',
+            height: '82mm',
             visible: true,
             locked: false,
+            mode: 'content',
             center: { lat: center.lat, lng: center.lng },
             zoom,
             baseStyle: _resolveLayoutMainBasemap(),
+            grid: _cloneLayoutObj(layoutConfig.grid),
+            borderStyle: _cloneLayoutObj(layoutConfig.borderStyles?.mapFrame || { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px', shadow: 'none' }),
             layerIds: (state.layers || []).filter(l => l.visible !== false).map(l => l.id)
         });
         renderLayoutExtraMaps();
-        if (typeof toast === 'function') toast(`Mapa Extra ${idx} agregado al plano`, 'success');
+        selectLayoutExtraMap(id);
+        if (typeof toast === 'function') toast(`Mapa Extra ${idx} agregado con la misma configuración base`, 'success');
     }
 
     function removeLayoutExtraMap(id) {
@@ -41875,19 +41984,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         if (listEl) {
             listEl.innerHTML = extraMaps.map(em => `
-                <div class="flex items-center justify-between p-2 bg-white/5 hover:bg-white/10 rounded-xl transition-colors">
+                <div onclick="selectLayoutExtraMap('${em.id}')" class="flex items-center justify-between p-2 ${window.activeLayoutMapId === em.id ? 'bg-emerald-500/20 border border-emerald-500/50' : 'bg-white/5 hover:bg-white/10'} rounded-xl transition-colors cursor-pointer">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="material-symbols-outlined text-[15px] text-emerald-400 shrink-0">add_location_alt</span>
                         <span class="text-[10px] font-bold uppercase tracking-tight truncate">${em.name}</span>
                     </div>
                     <div class="flex items-center gap-0.5 shrink-0">
-                        <button onclick="toggleLayoutExtraMapLock('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/15" title="${em.locked ? 'Desbloquear vista' : 'Bloquear vista'}">
+                        <button onclick="event.stopPropagation(); selectLayoutExtraMap('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/15" title="Propiedades del Mapa">
+                            <span class="material-symbols-outlined text-[14px] text-zinc-400">settings</span>
+                        </button>
+                        <button onclick="event.stopPropagation(); toggleLayoutExtraMapLock('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/15" title="${em.locked ? 'Desbloquear vista' : 'Bloquear vista'}">
                             <span class="material-symbols-outlined text-[14px] ${em.locked ? 'text-amber-400' : 'text-zinc-400'}">${em.locked ? 'lock' : 'lock_open'}</span>
                         </button>
-                        <button onclick="toggleLayoutExtraMapVisible('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/15" title="Mostrar/Ocultar">
+                        <button onclick="event.stopPropagation(); toggleLayoutExtraMapVisible('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/15" title="Mostrar/Ocultar">
                             <span class="material-symbols-outlined text-[15px] ${em.visible !== false ? 'text-emerald-400' : 'text-white/25'}">${em.visible !== false ? 'visibility' : 'visibility_off'}</span>
                         </button>
-                        <button onclick="removeLayoutExtraMap('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Eliminar mapa">
+                        <button onclick="event.stopPropagation(); removeLayoutExtraMap('${em.id}')" class="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400" title="Eliminar mapa">
                             <span class="material-symbols-outlined text-[14px]">delete</span>
                         </button>
                     </div>
@@ -41906,37 +42018,67 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         extraMaps.forEach((em, idx) => {
             if (em.visible === false) return;
+            if (!em.grid) em.grid = _cloneLayoutObj(layoutConfig.grid);
+            if (!em.borderStyle) em.borderStyle = _cloneLayoutObj(layoutConfig.borderStyles?.mapFrame || { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px', shadow: 'none' });
+            const st = em.borderStyle;
+            const isContent = (em.mode !== 'frame');
+            const shCss = st.shadow === 'sm' ? '0 4px 12px rgba(0,0,0,0.12)' : (st.shadow === 'lg' ? '0 14px 32px rgba(0,0,0,0.22)' : 'none');
+
             const frame = document.createElement('div');
             frame.id = `layout-exmap-${em.id}`;
-            frame.className = 'layout-extra-map-frame absolute bg-white border-[1.5px] border-black group cursor-move';
-            frame.style.cssText = `top:${em.top}; left:${em.left}; width:${em.width}; height:${em.height}; z-index:${24 + idx}; overflow:visible;`;
+            frame.className = `layout-extra-map-frame absolute bg-white group ${isContent ? (em.locked ? 'cursor-default' : 'cursor-grab') : 'cursor-move ring-4 ring-blue-500/80 ring-offset-2'}`;
+            frame.style.cssText = `top:${em.top}; left:${em.left}; width:${em.width}; height:${em.height}; z-index:${24 + idx}; overflow:visible; border-width:${st.width || '1.5px'}; border-color:${st.color || '#000000'}; border-style:${st.style || 'solid'}; background-color:${st.bg || '#ffffff'}; border-radius:${st.radius || '0px'}; box-shadow:${shCss};`;
             frame.innerHTML = `
-                <div class="absolute -top-7 left-0 bg-zinc-900 text-white px-1.5 py-0.5 flex items-center gap-1.5 text-[8.5px] font-bold uppercase opacity-0 group-hover:opacity-100 transition-opacity shadow-lg pointer-events-auto" style="z-index:9999; white-space:nowrap;">
-                    <span class="text-emerald-400">${em.name}</span>
-                    <button type="button" onclick="event.stopPropagation(); toggleLayoutExtraMapLock('${em.id}')" class="px-1 py-0.5 ${em.locked ? 'bg-amber-500 text-black' : 'bg-white/10 text-white'} rounded-none">${em.locked ? '🔒 Bloqueada' : '🔓 Libre'}</button>
-                    <button type="button" onclick="event.stopPropagation(); removeLayoutExtraMap('${em.id}')" class="px-1 py-0.5 bg-rose-600 text-white rounded-none">✕</button>
+                <div class="absolute -top-11 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-2 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all pointer-events-auto" style="z-index:9999;">
+                    <button id="exmap-btn-content-${em.id}" type="button" onclick="event.stopPropagation(); setLayoutExtraMapMode('${em.id}', 'content')" class="px-2 py-1 ${isContent ? 'bg-white text-zinc-900 font-black' : 'hover:bg-white/10 text-zinc-400 hover:text-white font-bold'} rounded-none text-[9px] uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all">
+                        <span class="material-symbols-outlined text-[13px]">pan_tool</span> Mover Vista
+                    </button>
+                    <button id="exmap-btn-frame-${em.id}" type="button" onclick="event.stopPropagation(); setLayoutExtraMapMode('${em.id}', 'frame')" class="px-2 py-1 ${!isContent ? 'bg-white text-zinc-900 font-black' : 'hover:bg-white/10 text-zinc-400 hover:text-white font-bold'} rounded-none text-[9px] uppercase tracking-wider flex items-center gap-1 transition-all">
+                        <span class="material-symbols-outlined text-[13px]">open_with</span> Mover Marco
+                    </button>
+                    <div class="w-[1px] h-3.5 bg-white/20 mx-0.5"></div>
+                    <button type="button" onclick="event.stopPropagation(); toggleLayoutExtraMapLock('${em.id}')" class="px-2 py-1 ${em.locked ? 'bg-amber-500 text-zinc-950 font-black' : 'hover:bg-white/10 text-zinc-300 hover:text-white font-bold'} rounded-none text-[9px] uppercase tracking-wider flex items-center gap-1 transition-all">
+                        <span class="material-symbols-outlined text-[13px]">${em.locked ? 'lock' : 'lock_open'}</span>
+                        <span>${em.locked ? 'Bloqueada' : 'Bloquear'}</span>
+                    </button>
+                    <div class="w-[1px] h-3.5 bg-white/20 mx-0.5"></div>
+                    <button type="button" onclick="event.stopPropagation(); layoutExtraMapZoomStep('${em.id}', -0.5)" class="w-5 h-5 rounded-none hover:bg-white/20 text-white flex items-center justify-center text-xs font-bold">−</button>
+                    <span id="exmap-zoom-${em.id}" class="text-[9px] font-mono font-bold text-zinc-300 w-8 text-center">Z${Number.isInteger(em.zoom) ? em.zoom : Number(em.zoom || 10).toFixed(1)}</span>
+                    <button type="button" onclick="event.stopPropagation(); layoutExtraMapZoomStep('${em.id}', 0.5)" class="w-5 h-5 rounded-none hover:bg-white/20 text-white flex items-center justify-center text-xs font-bold">+</button>
+                    <button type="button" onclick="event.stopPropagation(); layoutExtraMapReset('${em.id}')" class="px-1.5 h-5 rounded-none hover:bg-white/20 text-zinc-300 hover:text-white text-[8px] font-bold uppercase flex items-center justify-center">⟲</button>
+                    <button type="button" onclick="event.stopPropagation(); removeLayoutExtraMap('${em.id}')" class="px-1.5 h-5 rounded-none bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-bold ml-0.5" title="Eliminar mapa">✕</button>
                 </div>
-                <div id="layout-exmap-canvas-${em.id}" class="w-full h-full relative overflow-hidden"></div>
-                <div id="layout-exmap-res-${em.id}" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-emerald-500 border border-white cursor-nwse-resize hidden group-hover:block" style="z-index:60;"></div>
+                <div class="${em.locked ? 'flex' : 'hidden'} absolute top-1.5 right-1.5 bg-amber-500 text-zinc-950 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider items-center gap-1 shadow-sm pointer-events-none" style="z-index:600;">
+                    <span class="material-symbols-outlined text-[11px]">lock</span> Vista Bloqueada
+                </div>
+                <div id="layout-exmap-canvas-${em.id}" class="w-full h-full relative overflow-hidden" style="border-radius:${st.radius || '0px'}; pointer-events:${isContent ? 'auto' : 'none'};"></div>
+                <div id="layout-exmap-res-${em.id}" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize hidden group-hover:block rounded-sm" style="z-index:60;"></div>
             `;
+            frame.addEventListener('click', (ev) => {
+                if (ev.target.closest('button')) return;
+                ev.stopPropagation();
+                selectLayoutExtraMap(em.id);
+            });
             paper.appendChild(frame);
 
-            // Drag frame from header/border
+            // Drag frame from header/border or when in 'frame' mode
             frame.addEventListener('mousedown', (ev) => {
                 if (ev.target.id === `layout-exmap-res-${em.id}` || ev.target.closest('button')) return;
-                if (ev.target.closest(`#layout-exmap-canvas-${em.id}`) && !em.locked) return;
+                if (ev.target.closest(`#layout-exmap-canvas-${em.id}`) && em.mode !== 'frame' && !em.locked) return;
                 ev.stopPropagation();
+                selectLayoutExtraMap(em.id);
                 const sx = ev.clientX, sy = ev.clientY;
-                const sl = frame.offsetLeft, st = frame.offsetTop;
+                const sl = frame.offsetLeft, stTop = frame.offsetTop;
                 const onMove = (me) => {
                     const rect = paper.getBoundingClientRect();
                     const sc = paper.offsetWidth > 0 ? (rect.width / paper.offsetWidth) : 1;
                     frame.style.left = Math.round(sl + (me.clientX - sx) / sc) + 'px';
-                    frame.style.top = Math.round(st + (me.clientY - sy) / sc) + 'px';
+                    frame.style.top = Math.round(stTop + (me.clientY - sy) / sc) + 'px';
                 };
                 const onUp = () => {
                     em.left = frame.style.left;
                     em.top = frame.style.top;
+                    if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
                     document.removeEventListener('mousemove', onMove);
                     document.removeEventListener('mouseup', onUp);
                 };
@@ -41961,7 +42103,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     const onUp = () => {
                         em.width = frame.style.width;
                         em.height = frame.style.height;
-                        if (window._layoutExtraMapInstances[em.id]) window._layoutExtraMapInstances[em.id].invalidateSize();
+                        if (window._layoutExtraMapInstances[em.id]) {
+                            window._layoutExtraMapInstances[em.id].invalidateSize({ animate: false });
+                            if (em.grid?.enabled && typeof _drawGridOnFrame === 'function') {
+                                _drawGridOnFrame(frame, document.getElementById(`layout-exmap-canvas-${em.id}`), `layoutGridCanvas-${em.id}`, window._layoutExtraMapInstances[em.id], em.grid);
+                            }
+                        }
                         document.removeEventListener('mousemove', onMove);
                         document.removeEventListener('mouseup', onUp);
                     };
@@ -41976,12 +42123,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     preferCanvas: true,
                     attributionControl: false,
                     zoomControl: false,
-                    dragging: !em.locked,
-                    scrollWheelZoom: !em.locked,
-                    doubleClickZoom: !em.locked,
+                    zoomSnap: 0.1,
+                    zoomDelta: 0.5,
+                    dragging: isContent && !em.locked,
+                    scrollWheelZoom: isContent && !em.locked,
+                    doubleClickZoom: isContent && !em.locked,
                     boxZoom: false
                 });
-                L.tileLayer(baseUrls[em.baseStyle] || baseUrls.satellite, { maxZoom: 22, crossOrigin: 'anonymous' }).addTo(subLMap);
+                subLMap._exBaseLayer = L.tileLayer(baseUrls[em.baseStyle] || baseUrls.satellite, { maxNativeZoom: 20, maxZoom: 28, crossOrigin: 'anonymous' }).addTo(subLMap);
                 const targetLayers = (em.locked && Array.isArray(em.lockedLayersSnapshot))
                     ? em.lockedLayersSnapshot.slice().reverse()
                     : (state.layers || []).filter(l => Array.isArray(em.layerIds) ? em.layerIds.includes(l.id) : (l.visible !== false)).slice().reverse();
@@ -42020,15 +42169,34 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 });
                 const c = em.center || { lat: 4.6097, lng: -74.0817 };
                 subLMap.setView([c.lat, c.lng], em.zoom ?? 10, { animate: false });
+                const _redrawExGrid = () => {
+                    const zb = document.getElementById(`exmap-zoom-${em.id}`);
+                    if (zb) {
+                        const z = subLMap.getZoom();
+                        zb.textContent = 'Z' + (Number.isInteger(z) ? z : z.toFixed(1));
+                    }
+                    if (em.grid?.enabled && typeof _drawGridOnFrame === 'function') {
+                        if (em.grid.auto && typeof calculateAutoGridInterval === 'function') {
+                            const b = subLMap.getBounds();
+                            em.grid.intervalLat = calculateAutoGridInterval(Math.abs(b.getNorth() - b.getSouth()), 5);
+                            em.grid.intervalLng = calculateAutoGridInterval(Math.abs(b.getEast() - b.getWest()), 5);
+                        }
+                        _drawGridOnFrame(frame, mapDiv, `layoutGridCanvas-${em.id}`, subLMap, em.grid);
+                    }
+                };
                 subLMap.on('moveend zoomend', () => {
                     if (!em.locked) {
                         const nc = subLMap.getCenter();
                         em.center = { lat: nc.lat, lng: nc.lng };
                         em.zoom = subLMap.getZoom();
                     }
+                    _redrawExGrid();
                 });
                 window._layoutExtraMapInstances[em.id] = subLMap;
-                setTimeout(() => subLMap.invalidateSize({ animate: false }), 60);
+                setTimeout(() => {
+                    subLMap.invalidateSize({ animate: false });
+                    _redrawExGrid();
+                }, 80);
             } catch (_) {}
         });
     }
@@ -43444,18 +43612,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function _syncLayoutViewLockUI() {
-        const locked = !!(layoutConfig && layoutConfig.viewLocked);
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        const locked = t.isExtra ? !!t.obj.locked : !!(layoutConfig && layoutConfig.viewLocked);
         const btn = document.getElementById('floatBtnLockView');
         const icon = document.getElementById('floatLockViewIcon');
         const lbl = document.getElementById('floatLockViewLabel');
         const badge = document.getElementById('layoutViewLockedBadge');
-        if (btn) {
-            btn.className = locked
-                ? 'px-2 py-1 bg-amber-500 text-zinc-950 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all'
-                : 'px-2 py-1 hover:bg-white/10 text-zinc-300 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+        if (!t.isExtra) {
+            if (btn) {
+                btn.className = locked
+                    ? 'px-2 py-1 bg-amber-500 text-zinc-950 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all'
+                    : 'px-2 py-1 hover:bg-white/10 text-zinc-300 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+            }
+            if (icon) icon.textContent = locked ? 'lock' : 'lock_open';
+            if (lbl) lbl.textContent = locked ? 'Bloqueada' : 'Bloquear';
         }
-        if (icon) icon.textContent = locked ? 'lock' : 'lock_open';
-        if (lbl) lbl.textContent = locked ? 'Bloqueada' : 'Bloquear';
         const dBtn = document.getElementById('drawerBtnLockView');
         const dIcon = document.getElementById('drawerLockViewIcon');
         const dLbl = document.getElementById('drawerLockViewLabel');
@@ -43466,34 +43637,42 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         if (dIcon) dIcon.textContent = locked ? 'lock' : 'lock_open';
         if (dLbl) dLbl.textContent = locked ? 'Bloqueada' : 'Bloquear';
-        if (badge) {
+        if (!t.isExtra && badge) {
             badge.classList.toggle('hidden', !locked);
             badge.classList.toggle('flex', locked);
         }
-        const mapFrame = document.getElementById('layoutMapFrame');
-        const isContent = (layoutMapContent?.activeMode !== 'frame');
-        if (mapFrame && isContent) {
-            mapFrame.style.cursor = locked ? 'default' : 'grab';
-        }
-        if (window.layoutLeafletMap) {
-            const allowMove = isContent && !locked;
-            try {
-                if (allowMove) {
-                    window.layoutLeafletMap.dragging.enable();
-                    window.layoutLeafletMap.scrollWheelZoom.enable();
-                    window.layoutLeafletMap.touchZoom.enable();
-                    window.layoutLeafletMap.doubleClickZoom.enable();
-                } else {
-                    window.layoutLeafletMap.dragging.disable();
-                    window.layoutLeafletMap.scrollWheelZoom.disable();
-                    window.layoutLeafletMap.touchZoom.disable();
-                    window.layoutLeafletMap.doubleClickZoom.disable();
-                }
-            } catch (_) {}
+        if (!t.isExtra) {
+            const mapFrame = document.getElementById('layoutMapFrame');
+            const isContent = (layoutMapContent?.activeMode !== 'frame');
+            if (mapFrame && isContent) {
+                mapFrame.style.cursor = locked ? 'default' : 'grab';
+            }
+            if (window.layoutLeafletMap) {
+                const allowMove = isContent && !locked;
+                try {
+                    if (allowMove) {
+                        window.layoutLeafletMap.dragging.enable();
+                        window.layoutLeafletMap.scrollWheelZoom.enable();
+                        window.layoutLeafletMap.touchZoom.enable();
+                        window.layoutLeafletMap.doubleClickZoom.enable();
+                    } else {
+                        window.layoutLeafletMap.dragging.disable();
+                        window.layoutLeafletMap.scrollWheelZoom.disable();
+                        window.layoutLeafletMap.touchZoom.disable();
+                        window.layoutLeafletMap.doubleClickZoom.disable();
+                    }
+                } catch (_) {}
+            }
         }
     }
 
     function toggleLayoutViewLock(forceState = null) {
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        if (t.isExtra && typeof forceState !== 'boolean') {
+            toggleLayoutExtraMapLock(t.id);
+            _syncLayoutViewLockUI();
+            return;
+        }
         const nextLocked = (typeof forceState === 'boolean') ? forceState : !(layoutConfig && layoutConfig.viewLocked);
         layoutConfig.viewLocked = nextLocked;
         if (nextLocked) {
@@ -43661,10 +43840,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function _syncMapFramePropsUI() {
-        const bs = layoutConfig?.borderStyles?.mapFrame || {};
-        const mf = layoutConfig?.mapFrame || {};
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false, obj: layoutConfig, borderStyle: layoutConfig?.borderStyles?.mapFrame || {} };
+        const bs = t.borderStyle || {};
+        const mf = t.isExtra ? t.obj : (layoutConfig?.mapFrame || {});
+        const badge = document.getElementById('mapFrameTargetBadge');
+        if (badge) badge.textContent = t.isExtra ? (t.obj.name || 'Mapa Extra') : 'Principal';
         const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
-        setVal('mapFrameBasemapSelect', layoutConfig?.mapFrameBasemap || 'auto');
+        setVal('mapFrameBasemapSelect', t.isExtra ? (t.obj.baseStyle || 'satellite') : (layoutConfig?.mapFrameBasemap || 'auto'));
         setVal('mapFrameBorderColor', bs.color || '#000000');
         setVal('mapFrameBgColor', bs.bg || '#ffffff');
         setVal('mapFrameBorderWidth', bs.width || '1.5px');
@@ -43678,24 +43860,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function layoutUpdateMapFrameBasemap(val) {
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        if (t.isExtra) {
+            const baseUrls = {
+                satellite: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+                dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                terrain: 'https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}'
+            };
+            t.obj.baseStyle = (val === 'auto') ? _resolveLayoutMainBasemap() : val;
+            if (t.map?._exBaseLayer) t.map._exBaseLayer.setUrl(baseUrls[t.obj.baseStyle] || baseUrls.satellite);
+            return;
+        }
         layoutConfig.mapFrameBasemap = val || 'auto';
         if (layoutConfig.viewLocked) layoutConfig.lockedBaseStyle = val;
         if (typeof syncLayoutMapLayers === 'function') syncLayoutMapLayers();
     }
 
     function layoutUpdateMapFrameStyle(prop, val) {
-        if (!layoutConfig.borderStyles) layoutConfig.borderStyles = {};
-        if (!layoutConfig.borderStyles.mapFrame) layoutConfig.borderStyles.mapFrame = { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' };
-        layoutConfig.borderStyles.mapFrame[prop] = val;
-        const mfEl = document.getElementById('layoutMapFrame');
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        let st;
+        if (t.isExtra) {
+            if (!t.obj.borderStyle) t.obj.borderStyle = { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px', shadow: 'none' };
+            t.obj.borderStyle[prop] = val;
+            st = t.obj.borderStyle;
+        } else {
+            if (!layoutConfig.borderStyles) layoutConfig.borderStyles = {};
+            if (!layoutConfig.borderStyles.mapFrame) layoutConfig.borderStyles.mapFrame = { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' };
+            layoutConfig.borderStyles.mapFrame[prop] = val;
+            st = layoutConfig.borderStyles.mapFrame;
+        }
+        const mfEl = t.frameEl || document.getElementById('layoutMapFrame');
         if (mfEl) {
-            const st = layoutConfig.borderStyles.mapFrame;
             mfEl.style.borderWidth = st.width || '1.5px';
             mfEl.style.borderColor = st.color || '#000000';
             mfEl.style.borderStyle = st.style || 'solid';
             mfEl.style.backgroundColor = st.bg || '#ffffff';
             mfEl.style.setProperty('border-radius', st.radius || '0px', 'important');
-            const mapCont = document.getElementById('layoutMapContainer');
+            const mapCont = t.containerEl || document.getElementById('layoutMapContainer');
             if (mapCont) mapCont.style.borderRadius = st.radius || '0px';
             if (st.shadow === 'sm') mfEl.style.boxShadow = '0 4px 12px rgba(0,0,0,0.12)';
             else if (st.shadow === 'lg') mfEl.style.boxShadow = '0 14px 32px rgba(0,0,0,0.22)';
@@ -43706,15 +43909,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function layoutUpdateMapFrameGeom(prop, val) {
         const num = parseFloat(val);
         if (!Number.isFinite(num)) return;
-        if (!layoutConfig.mapFrame) layoutConfig.mapFrame = {};
-        layoutConfig.mapFrame[prop] = num + 'mm';
-        const mfEl = document.getElementById('layoutMapFrame');
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        const unit = t.isExtra && String(t.obj[prop] || '').endsWith('px') ? 'px' : 'mm';
+        if (t.isExtra) {
+            t.obj[prop] = num + unit;
+        } else {
+            if (!layoutConfig.mapFrame) layoutConfig.mapFrame = {};
+            layoutConfig.mapFrame[prop] = num + 'mm';
+        }
+        const mfEl = t.frameEl || document.getElementById('layoutMapFrame');
         if (mfEl) {
-            mfEl.style[prop] = num + 'mm';
-            if (window.layoutLeafletMap) {
+            mfEl.style[prop] = num + unit;
+            if (t.map) {
                 setTimeout(() => {
-                    window.layoutLeafletMap.invalidateSize({ animate: false });
-                    if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') layoutDrawGrid();
+                    t.map.invalidateSize({ animate: false });
+                    if (t.grid?.enabled && typeof _drawGridOnFrame === 'function') {
+                        _drawGridOnFrame(mfEl, t.containerEl, t.canvasId, t.map, t.grid);
+                    }
                 }, 40);
             }
         }
@@ -45527,6 +45738,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         // 3. Abrir automáticamente el panel de configuración (exactamente como la rueda)
         layoutOpenElementProps(key);
+        if (key === 'mapFrame') {
+            if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
+            if (typeof _syncGridControlsUI === 'function') _syncGridControlsUI();
+            if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
+        }
     }
     window.layoutSelectElement = layoutSelectElement;
 
@@ -47366,31 +47582,37 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function layoutToggleMapGrid(enabled) {
-        layoutConfig.grid.enabled = enabled;
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false, grid: layoutConfig.grid, canvasId: 'layoutGridCanvas' };
+        if (t.grid) t.grid.enabled = enabled;
         const ctrls = document.getElementById('layoutGridControls');
         if (ctrls) ctrls.style.display = enabled ? 'flex' : 'none';
-        
+
         if (enabled) {
             layoutAutoAdjustGrid(true);
         } else {
-            const existing = document.getElementById('layoutGridOverlay');
-            if (existing) existing.remove();
-            const canvas = document.getElementById('layoutGridCanvas');
+            if (!t.isExtra) {
+                const existing = document.getElementById('layoutGridOverlay');
+                if (existing) existing.remove();
+            }
+            const canvas = document.getElementById(t.canvasId || 'layoutGridCanvas');
             if (canvas) canvas.remove();
         }
     }
 
     function layoutToggleGridAuto(enabled) {
-        layoutConfig.grid.auto = enabled;
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { grid: layoutConfig.grid };
+        if (t.grid) t.grid.auto = enabled;
         if (enabled) {
             layoutAutoAdjustGrid(true);
         }
     }
 
     function layoutAutoAdjustGrid(notify = false) {
-        const m = window.layoutLeafletMap || state.map;
-        if (!m) return;
-        
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { grid: layoutConfig.grid, map: window.layoutLeafletMap };
+        const m = t.map || window.layoutLeafletMap || state.map;
+        const g = t.grid || layoutConfig.grid;
+        if (!m || !g) return;
+
         const bounds = m.getBounds();
         const spanLat = Math.abs(bounds.getNorth() - bounds.getSouth());
         const spanLng = Math.abs(bounds.getEast() - bounds.getWest());
@@ -47398,8 +47620,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const autoLat = calculateAutoGridInterval(spanLat, 5);
         const autoLng = calculateAutoGridInterval(spanLng, 5);
 
-        layoutConfig.grid.intervalLat = autoLat;
-        layoutConfig.grid.intervalLng = autoLng;
+        g.intervalLat = autoLat;
+        g.intervalLng = autoLng;
 
         const formatVal = (v) => v >= 1 ? v.toFixed(0) : v.toFixed(Math.min(6, Math.max(1, -Math.floor(Math.log10(v)) + 1)));
 
@@ -47409,7 +47631,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (inpLng) inpLng.value = formatVal(autoLng);
 
         const chkAuto = document.getElementById('chkLayoutGridAuto');
-        if (chkAuto) chkAuto.checked = layoutConfig.grid.auto;
+        if (chkAuto) chkAuto.checked = g.auto;
 
         layoutDrawGrid();
         if (notify) {
@@ -47418,10 +47640,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function _syncGridControlsUI() {
-        const g = layoutConfig?.grid || {};
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { grid: layoutConfig?.grid };
+        const g = t.grid || layoutConfig?.grid || {};
         const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
         const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
         setChk('drawerChkLayoutGrid', g.enabled !== false);
+        const ctrls = document.getElementById('layoutGridControls');
+        if (ctrls) ctrls.style.display = (g.enabled !== false) ? 'flex' : 'none';
         setChk('chkLayoutGridAuto', g.auto !== false);
         setVal('layoutGridIntervalLat', g.intervalLat ?? 0.5);
         setVal('layoutGridIntervalLng', g.intervalLng ?? 0.5);
@@ -47454,28 +47679,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function layoutUpdateGridSide(side, checked) {
-        if (!layoutConfig.grid) layoutConfig.grid = {};
-        if (!layoutConfig.grid.sides) layoutConfig.grid.sides = { top: true, bottom: true, left: true, right: true };
-        layoutConfig.grid.sides[side] = !!checked;
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { grid: layoutConfig.grid };
+        const g = t.grid || layoutConfig.grid;
+        if (!g.sides) g.sides = { top: true, bottom: true, left: true, right: true };
+        g.sides[side] = !!checked;
         layoutDrawGrid();
     }
 
     function layoutUpdateGrid(prop, val) {
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { grid: layoutConfig.grid };
+        const g = t.grid || layoutConfig.grid;
         if (['intervalLat', 'intervalLng', 'opacity', 'lineWidth', 'fontSize', 'labelBorderWidth', 'labelRadius'].includes(prop)) {
             val = parseFloat(val);
         } else if (prop === 'decimals') {
             val = parseInt(val, 10);
         }
-        layoutConfig.grid[prop] = val;
+        g[prop] = val;
         if (prop === 'labelBgColor' || prop === 'labelBorderColor' || prop === 'labelBorderWidth' || prop === 'labelRadius') {
-            layoutConfig.grid.labelBg = 'custom';
+            g.labelBg = 'custom';
             const sel = document.getElementById('layoutGridLabelBg');
             if (sel) sel.value = 'custom';
         }
 
         // Si el usuario edita manualmente el intervalo, desactivar modo auto
         if (prop === 'intervalLat' || prop === 'intervalLng') {
-            layoutConfig.grid.auto = false;
+            g.auto = false;
             const chkAuto = document.getElementById('chkLayoutGridAuto');
             if (chkAuto) chkAuto.checked = false;
         }
@@ -47484,28 +47712,58 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function layoutDrawGrid(customScale = null) {
-        const frame = document.getElementById('layoutMapFrame');
-        const container = document.getElementById('layoutMapContainer');
+        if (customScale) {
+            _drawGridOnFrame(
+                document.getElementById('layoutMapFrame'),
+                document.getElementById('layoutMapContainer'),
+                'layoutGridCanvas',
+                window.layoutLeafletMap || state.map,
+                layoutConfig.grid,
+                customScale
+            );
+            (layoutConfig.extraMaps || []).forEach(em => {
+                if (em.visible === false || !em.grid?.enabled) return;
+                _drawGridOnFrame(
+                    document.getElementById(`layout-exmap-${em.id}`),
+                    document.getElementById(`layout-exmap-canvas-${em.id}`),
+                    `layoutGridCanvas-${em.id}`,
+                    window._layoutExtraMapInstances?.[em.id],
+                    em.grid,
+                    customScale
+                );
+            });
+            return;
+        }
+        const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : null;
+        if (t && t.isExtra) {
+            _drawGridOnFrame(t.frameEl, t.containerEl, t.canvasId, t.map, t.grid, null);
+        } else {
+            _drawGridOnFrame(
+                document.getElementById('layoutMapFrame'),
+                document.getElementById('layoutMapContainer'),
+                'layoutGridCanvas',
+                window.layoutLeafletMap || state.map,
+                layoutConfig.grid,
+                null
+            );
+        }
+    }
+
+    function _drawGridOnFrame(frame, container, canvasId, m, config, customScale = null) {
         if (!frame || !container) return;
-        
-        // Eliminar elementos previos
-        const existingSvg = document.getElementById('layoutGridOverlay');
-        if (existingSvg) existingSvg.remove();
-        const existingLabels = document.getElementById('layoutGridLabelsOverlay');
-        if (existingLabels) existingLabels.remove();
-        let canvas = document.getElementById('layoutGridCanvas');
 
-        const config = layoutConfig.grid;
-        if (!config || !config.enabled) {
+        if (canvasId === 'layoutGridCanvas') {
+            const existingSvg = document.getElementById('layoutGridOverlay');
+            if (existingSvg) existingSvg.remove();
+            const existingLabels = document.getElementById('layoutGridLabelsOverlay');
+            if (existingLabels) existingLabels.remove();
+        }
+        let canvas = document.getElementById(canvasId);
+
+        if (!config || !config.enabled || !config.intervalLat || config.intervalLat <= 0 || !config.intervalLng || config.intervalLng <= 0) {
             if (canvas) canvas.remove();
             return;
         }
-        if (!config.intervalLat || config.intervalLat <= 0 || !config.intervalLng || config.intervalLng <= 0) {
-            if (canvas) canvas.remove();
-            return;
-        }
-
-        const m = window.layoutLeafletMap || state.map;
         if (!m) return;
 
         if (typeof m.invalidateSize === 'function') {
@@ -47529,7 +47787,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         if (!canvas) {
             canvas = document.createElement('canvas');
-            canvas.id = 'layoutGridCanvas';
+            canvas.id = canvasId;
             frame.appendChild(canvas);
         }
 
