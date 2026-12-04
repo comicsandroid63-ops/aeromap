@@ -41375,19 +41375,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof layoutCloseElementProps === 'function') layoutCloseElementProps();
         const num = ++_layoutTabCounter;
         const id = 'layout_tab_' + num;
-        const freshCfg = _cloneLayoutObj(_DEFAULT_LAYOUT_CONFIG);
+        const baseTab = window.layoutTabs[0];
+        const freshCfg = _cloneLayoutObj(baseTab?.config || layoutConfig || _DEFAULT_LAYOUT_CONFIG);
         freshCfg.initialized = true;
-        freshCfg.titleText = `Mapa ${num}`;
-        const center = (state.map && typeof state.map.getCenter === 'function') ? state.map.getCenter() : { lat: 4.6097, lng: -74.0817 };
-        const zoom = (state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
+        freshCfg.viewLocked = false;
+        freshCfg.lockedView = null;
+        freshCfg.lockedLayerIds = null;
+        freshCfg.lockedLayersSnapshot = null;
+        freshCfg.lockedBaseStyle = null;
+        freshCfg.extraMaps = [];
+        const initCenter = baseTab?.mapCenter
+            || (window.layoutLeafletMap && typeof window.layoutLeafletMap.getCenter === 'function' ? window.layoutLeafletMap.getCenter() : null)
+            || (state.map && typeof state.map.getCenter === 'function' ? state.map.getCenter() : { lat: 4.6097, lng: -74.0817 });
+        const initZoom = Number.isFinite(baseTab?.mapZoom)
+            ? baseTab.mapZoom
+            : ((window.layoutLeafletMap && typeof window.layoutLeafletMap.getZoom === 'function') ? window.layoutLeafletMap.getZoom()
+                : ((state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10));
         const newTab = {
             id,
             name: `Mapa ${num}`,
             config: freshCfg,
-            dpi: '300',
-            mapCenter: { lat: center.lat, lng: center.lng },
-            mapZoom: zoom,
-            subtitleText: 'Levantamiento Territorial & Análisis de Geodatos',
+            dpi: baseTab?.dpi || '300',
+            mapCenter: { lat: initCenter.lat, lng: initCenter.lng },
+            mapZoom: initZoom,
+            subtitleText: baseTab?.subtitleText || 'Levantamiento Territorial & Análisis de Geodatos',
             _resourceNodes: []
         };
         window.layoutTabs.push(newTab);
@@ -41721,14 +41732,27 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     // ══════════════════════════════════════════════════
     window._layoutExtraMapInstances = window._layoutExtraMapInstances || {};
 
+    function _resolveLayoutMainBasemap() {
+        let style = (layoutConfig?.mapFrameBasemap && layoutConfig.mapFrameBasemap !== 'auto')
+            ? layoutConfig.mapFrameBasemap
+            : (state.currentBaseStyle || 'satellite');
+        if ((!layoutConfig?.mapFrameBasemap || layoutConfig.mapFrameBasemap === 'auto') && layoutConfig?.theme) {
+            if (layoutConfig.theme === 'dark_satellite') style = 'dark';
+            else if (['cadastral', 'blueprint', 'urban', 'minimal'].includes(layoutConfig.theme)) style = 'light';
+        }
+        return style;
+    }
+
     function addLayoutExtraMap() {
         if (!Array.isArray(layoutConfig.extraMaps)) layoutConfig.extraMaps = [];
         const idx = layoutConfig.extraMaps.length + 1;
         const id = 'exmap_' + Date.now();
-        const center = (state.map && typeof state.map.getCenter === 'function')
-            ? state.map.getCenter()
-            : { lat: 4.6097, lng: -74.0817 };
-        const zoom = (state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
+        const center = (window.layoutLeafletMap && typeof window.layoutLeafletMap.getCenter === 'function')
+            ? window.layoutLeafletMap.getCenter()
+            : ((state.map && typeof state.map.getCenter === 'function') ? state.map.getCenter() : { lat: 4.6097, lng: -74.0817 });
+        const zoom = (window.layoutLeafletMap && typeof window.layoutLeafletMap.getZoom === 'function')
+            ? window.layoutLeafletMap.getZoom()
+            : ((state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10);
         const offset = ((idx - 1) % 4) * 8;
         layoutConfig.extraMaps.push({
             id,
@@ -41741,7 +41765,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             locked: false,
             center: { lat: center.lat, lng: center.lng },
             zoom,
-            baseStyle: state.currentBaseStyle || 'satellite',
+            baseStyle: _resolveLayoutMainBasemap(),
             layerIds: (state.layers || []).filter(l => l.visible !== false).map(l => l.id)
         });
         renderLayoutExtraMaps();
@@ -41875,7 +41899,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const baseUrls = {
             satellite: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
             dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-            light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+            light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            terrain: 'https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}'
         };
 
         extraMaps.forEach((em, idx) => {
@@ -41964,8 +41990,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         if (l.type === 'vector' && l.geoJson) {
                             L.geoJSON(l.geoJson, {
                                 style: (feat) => typeof getVectorFeatureStyle === 'function' ? getVectorFeatureStyle(l, feat) : { color: l.color || '#38bdf8', weight: 1.5 },
-                                pointToLayer: (feat, latlng) => L.circleMarker(latlng, { radius: 4, fillColor: l.color || '#38bdf8', color: '#fff', weight: 1, fillOpacity: 0.85 })
+                                pointToLayer: (feat, latlng) => {
+                                    const st = typeof getVectorFeatureStyle === 'function' ? getVectorFeatureStyle(l, feat) : {};
+                                    return L.circleMarker(latlng, { radius: l.pointRadius || 5, fillColor: st.fillColor || l.color || '#38bdf8', color: st.color || l.strokeColor || '#fff', weight: st.weight || 1, opacity: st.opacity || 1, fillOpacity: st.fillOpacity ?? 0.85 });
+                                }
                             }).addTo(subLMap);
+                        } else if (l.type === 'raster') {
+                            if (l._geotiffTileLayer?.geo || l.mapLayer?.geo) {
+                                const targetGeo = l._geotiffTileLayer?.geo || l.mapLayer?.geo;
+                                const targetOpts = (l._geotiffTileLayer || l.mapLayer).options || {};
+                                L.geoTIFFTileLayer(targetGeo, {
+                                    ...targetOpts,
+                                    bands: l.rendererParams?.bands || targetOpts.bands,
+                                    renderer: l.renderer || targetOpts.renderer,
+                                    rendererParams: { ...(targetOpts.rendererParams || {}), ...(l.rendererParams || {}) },
+                                    opacity: l.opacity ?? 1
+                                }).addTo(subLMap);
+                            } else if (l._tileUrl) {
+                                L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' }).addTo(subLMap);
+                            } else if (l.imageUrl && l.bounds) {
+                                const b = _normBounds(l.bounds);
+                                if (b) L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' }).addTo(subLMap);
+                            } else if (l.mapLayer?._image?.src && l.bounds) {
+                                const b = _normBounds(l.bounds);
+                                if (b) L.imageOverlay(l.mapLayer._image.src, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' }).addTo(subLMap);
+                            }
                         }
                     } catch (_) {}
                 });
