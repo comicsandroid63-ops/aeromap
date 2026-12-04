@@ -12288,20 +12288,29 @@
         <!-- The "Paper" -->
         <div id="layoutPaper" onclick="onLayoutPaperClick(event)" ondragover="layoutResourceDragOver(event)" ondrop="layoutResourceDrop(event)" class="bg-white shadow-[0_20px_50px_rgba(0,0,0,0.1)] relative transition-all duration-300 overflow-hidden flex flex-col shrink-0" style="width: 210mm; height: 297mm;">
             <!-- Map Element (Marco Principal con líneas rectas 90°) -->
+            <style>#layoutMapFrame:hover, #layoutMapFrame:focus-within { z-index: 95 !important; }</style>
             <div id="layoutMapFrame" onclick="layoutSelectElement('mapFrame')" class="absolute cursor-move group bg-white z-10" style="width: 190mm; height: 180mm; top: 10mm; left: 10mm; border: 1.5px solid #000000; border-radius: 0px !important; box-shadow: none; transition: all 0.2s; overflow: visible;">
                 <!-- Floating Toolbar on Frame -->
-                <div id="layoutMapFloatingToolbar" class="absolute -top-10 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-2 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[70] transition-all opacity-0 group-hover:opacity-100 pointer-events-auto">
+                <div id="layoutMapFloatingToolbar" class="absolute -top-11 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-2 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[9999] whitespace-nowrap transition-all opacity-0 group-hover:opacity-100 pointer-events-auto" style="z-index: 9999;">
                     <button id="floatBtnModeContent" onclick="setLayoutMapMode('content')" class="px-2.5 py-1 bg-white text-zinc-900 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all" title="Mover la vista del mapa desde dentro">
                         <span class="material-symbols-outlined text-[13px]">pan_tool</span> Mover Vista
                     </button>
                     <button id="floatBtnModeFrame" onclick="setLayoutMapMode('frame')" class="px-2.5 py-1 hover:bg-white/10 text-zinc-400 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all" title="Mover el marco en la página">
                         <span class="material-symbols-outlined text-[13px]">open_with</span> Mover Marco
                     </button>
-                    <div class="w-[1px] h-3.5 bg-white/20 mx-1"></div>
+                    <div class="w-[1px] h-3.5 bg-white/20 mx-0.5"></div>
+                    <button id="floatBtnLockView" onclick="toggleLayoutViewLock()" class="px-2 py-1 hover:bg-white/10 text-zinc-300 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all" title="Bloquear vista y capas actuales de este mapa">
+                        <span class="material-symbols-outlined text-[13px]" id="floatLockViewIcon">lock_open</span>
+                        <span id="floatLockViewLabel">Bloquear</span>
+                    </button>
+                    <div class="w-[1px] h-3.5 bg-white/20 mx-0.5"></div>
                     <button onclick="layoutContentZoomStep(-0.15)" class="w-5 h-5 rounded-none hover:bg-white/20 text-white flex items-center justify-center text-xs font-bold" title="Alejar vista">−</button>
                     <span id="floatZoomBadge" class="text-[9px] font-mono font-bold text-zinc-300 w-10 text-center">100%</span>
                     <button onclick="layoutContentZoomStep(0.15)" class="w-5 h-5 rounded-none hover:bg-white/20 text-white flex items-center justify-center text-xs font-bold" title="Acercar vista">+</button>
                     <button onclick="layoutContentReset()" class="px-1.5 h-5 rounded-none hover:bg-white/20 text-zinc-300 hover:text-white text-[8px] font-bold uppercase flex items-center justify-center ml-0.5" title="Centrar">⟲</button>
+                </div>
+                <div id="layoutViewLockedBadge" class="hidden absolute top-1.5 right-1.5 bg-amber-500 text-zinc-950 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider items-center gap-1 shadow-sm pointer-events-none" style="z-index: 600;">
+                    <span class="material-symbols-outlined text-[11px]">lock</span> Vista Bloqueada
                 </div>
 
                 <div id="layoutMapContainer" class="w-full h-full relative overflow-hidden" style="background-image: radial-gradient(#e5e7eb 1px, transparent 1px); background-size: 20px 20px; z-index: 1; isolation: isolate;">
@@ -40875,7 +40884,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         },
         snapshotCenter: null,
         snapshotZoom: null,
-        snapshotPxSize: { w: 1000, h: 1000 }
+        snapshotPxSize: { w: 1000, h: 1000 },
+        viewLocked: false,
+        lockedView: null,
+        lockedLayerIds: null,
+        lockedBaseStyle: null
     };
 
     const _DEFAULT_LAYOUT_CONFIG = JSON.parse(JSON.stringify(layoutConfig));
@@ -41025,11 +41038,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         setTimeout(() => {
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
                 window.layoutLeafletMap.invalidateSize({ animate: false });
-                if (tab.mapCenter && Number.isFinite(tab.mapZoom)) {
+                if (layoutConfig?.viewLocked && layoutConfig?.lockedView?.center) {
+                    const lv = layoutConfig.lockedView;
+                    window.layoutLeafletMap.setView([lv.center.lat, lv.center.lng], lv.zoom, { animate: false });
+                } else if (tab.mapCenter && Number.isFinite(tab.mapZoom)) {
                     window.layoutLeafletMap.setView([tab.mapCenter.lat, tab.mapCenter.lng], tab.mapZoom, { animate: false });
                 } else if (state.map && typeof state.map.getCenter === 'function') {
                     window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: false });
                 }
+                if (typeof syncLayoutMapLayers === 'function') syncLayoutMapLayers();
+                if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
                 if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
                     layoutDrawGrid();
                 } else if (typeof layoutClearGrid === 'function') {
@@ -41079,6 +41097,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                      title="Clic para cambiar · Doble clic para renombrar">
                     <span class="material-symbols-outlined text-[13px] ${isActive ? 'text-emerald-400' : 'text-zinc-400'}">map</span>
                     <span class="text-[10px] font-bold truncate">${safeName}</span>
+                    ${cfg.viewLocked ? `<span class="material-symbols-outlined text-[11px] text-amber-400 shrink-0" title="Vista bloqueada">lock</span>` : ''}
                     <span class="text-[8px] font-mono px-1 py-0.2 rounded ${isActive ? 'bg-white/15 text-zinc-200' : 'bg-zinc-100 text-zinc-500'}">${paperTag}</span>
                     ${canClose ? `<button onclick="closeLayoutTab('${tab.id}', event)" class="ml-0.5 w-4 h-4 rounded flex items-center justify-center ${isActive ? 'text-zinc-400 hover:text-white hover:bg-white/15' : 'text-zinc-400 hover:text-rose-600 hover:bg-rose-50'} transition-colors" title="Cerrar pestaña">×</button>` : ''}
                 </div>`;
@@ -41207,7 +41226,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     layoutDrawGrid();
                 }
             }
-            if (layoutConfig && layoutConfig.extent && window.layoutLeafletMap) {
+            if (layoutConfig?.viewLocked && layoutConfig?.lockedView?.center && window.layoutLeafletMap) {
+                const lv = layoutConfig.lockedView;
+                window.layoutLeafletMap.setView([lv.center.lat, lv.center.lng], lv.zoom, { animate: false });
+            } else if (layoutConfig && layoutConfig.extent && window.layoutLeafletMap) {
                 const ext = layoutConfig.extent;
                 let b = null;
                 let crs = layoutConfig.extentCrs || 'EPSG:4326';
@@ -41231,6 +41253,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     window.layoutLeafletMap.fitBounds(b, { animate: false, padding: [0, 0] });
                 }
             }
+            if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
         }, 150);
         
         if (!layoutConfig.initialized) {
@@ -42714,7 +42737,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
             light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
         };
-        let targetStyle = state.currentBaseStyle || 'satellite';
+        let targetStyle = (layoutConfig?.viewLocked && layoutConfig?.lockedBaseStyle) ? layoutConfig.lockedBaseStyle : (state.currentBaseStyle || 'satellite');
         if (layoutConfig && layoutConfig.theme) {
             if (layoutConfig.theme === 'dark_satellite') targetStyle = 'dark';
             else if (layoutConfig.theme === 'cadastral' || layoutConfig.theme === 'blueprint' || layoutConfig.theme === 'urban' || layoutConfig.theme === 'minimal') targetStyle = 'light';
@@ -42727,8 +42750,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             window.layoutLayersGroup.clearLayers();
         }
 
-        // Clonar capas visibles
-        const visibleLayers = (state.layers || []).filter(l => l.visible !== false).slice().reverse();
+        // Clonar capas visibles (o capas bloqueadas de esta vista)
+        const hasLockedLayers = !!(layoutConfig?.viewLocked && Array.isArray(layoutConfig?.lockedLayerIds));
+        const visibleLayers = (state.layers || []).filter(l => hasLockedLayers ? layoutConfig.lockedLayerIds.includes(l.id) : (l.visible !== false)).slice().reverse();
 
         // Sincronizar trazos dibujados por el usuario si existen
         if (state.drawnItems && typeof state.drawnItems.toGeoJSON === 'function') {
@@ -42833,14 +42857,87 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof syncLayoutOverviewLayers === 'function') syncLayoutOverviewLayers();
     }
 
+    function _syncLayoutViewLockUI() {
+        const locked = !!(layoutConfig && layoutConfig.viewLocked);
+        const btn = document.getElementById('floatBtnLockView');
+        const icon = document.getElementById('floatLockViewIcon');
+        const lbl = document.getElementById('floatLockViewLabel');
+        const badge = document.getElementById('layoutViewLockedBadge');
+        if (btn) {
+            btn.className = locked
+                ? 'px-2 py-1 bg-amber-500 text-zinc-950 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all'
+                : 'px-2 py-1 hover:bg-white/10 text-zinc-300 hover:text-white rounded-none text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+        }
+        if (icon) icon.textContent = locked ? 'lock' : 'lock_open';
+        if (lbl) lbl.textContent = locked ? 'Bloqueada' : 'Bloquear';
+        if (badge) {
+            badge.classList.toggle('hidden', !locked);
+            badge.classList.toggle('flex', locked);
+        }
+        const mapFrame = document.getElementById('layoutMapFrame');
+        const isContent = (layoutMapContent?.activeMode !== 'frame');
+        if (mapFrame && isContent) {
+            mapFrame.style.cursor = locked ? 'default' : 'grab';
+        }
+        if (window.layoutLeafletMap) {
+            const allowMove = isContent && !locked;
+            try {
+                if (allowMove) {
+                    window.layoutLeafletMap.dragging.enable();
+                    window.layoutLeafletMap.scrollWheelZoom.enable();
+                    window.layoutLeafletMap.touchZoom.enable();
+                    window.layoutLeafletMap.doubleClickZoom.enable();
+                } else {
+                    window.layoutLeafletMap.dragging.disable();
+                    window.layoutLeafletMap.scrollWheelZoom.disable();
+                    window.layoutLeafletMap.touchZoom.disable();
+                    window.layoutLeafletMap.doubleClickZoom.disable();
+                }
+            } catch (_) {}
+        }
+    }
+
+    function toggleLayoutViewLock(forceState = null) {
+        const nextLocked = (typeof forceState === 'boolean') ? forceState : !(layoutConfig && layoutConfig.viewLocked);
+        layoutConfig.viewLocked = nextLocked;
+        if (nextLocked) {
+            if (window.layoutLeafletMap && typeof window.layoutLeafletMap.getCenter === 'function') {
+                const c = window.layoutLeafletMap.getCenter();
+                layoutConfig.lockedView = {
+                    center: { lat: c.lat, lng: c.lng },
+                    zoom: window.layoutLeafletMap.getZoom()
+                };
+            }
+            layoutConfig.lockedLayerIds = (state.layers || []).filter(l => l.visible !== false).map(l => l.id);
+            layoutConfig.lockedBaseStyle = state.currentBaseStyle || 'satellite';
+            if (typeof toast === 'function') toast('Vista del mapa bloqueada. Puedes crear otra pestaña o cambiar capas en el mapa principal.', 'success');
+        } else {
+            layoutConfig.lockedView = null;
+            layoutConfig.lockedLayerIds = null;
+            layoutConfig.lockedBaseStyle = null;
+            if (typeof syncLayoutMapLayers === 'function') syncLayoutMapLayers();
+            if (typeof toast === 'function') toast('Vista del mapa desbloqueada.', 'info');
+        }
+        _syncLayoutViewLockUI();
+        if (typeof renderLayoutTabsBar === 'function' && window.layoutTabs?.length) renderLayoutTabsBar();
+    }
+
     function layoutContentZoomStep(delta) {
         if (!window.layoutLeafletMap) return;
+        if (layoutConfig?.viewLocked) {
+            if (typeof toast === 'function') toast('Vista bloqueada. Desbloquéala para mover o hacer zoom.', 'info');
+            return;
+        }
         window.layoutLeafletMap.setZoom(window.layoutLeafletMap.getZoom() + delta);
         updateLayoutZoomBadges();
     }
 
     function layoutContentReset() {
         if (!window.layoutLeafletMap || !state.map) return;
+        if (layoutConfig?.viewLocked) {
+            if (typeof toast === 'function') toast('Vista bloqueada. Desbloquéala para mover o hacer zoom.', 'info');
+            return;
+        }
         window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: true });
         updateLayoutZoomBadges();
         toast('Vista re-centrada con el mapa principal', 'info');
@@ -42909,7 +43006,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         if (mapFrame) {
-            mapFrame.style.cursor = isContent ? 'grab' : 'move';
+            mapFrame.style.cursor = isContent ? (layoutConfig?.viewLocked ? 'default' : 'grab') : 'move';
             mapFrame.style.zIndex = isContent ? '12' : '45';
             if (!isContent) {
                 mapFrame.classList.add('ring-4', 'ring-blue-500/80', 'ring-offset-2');
@@ -42919,7 +43016,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         if (window.layoutLeafletMap) {
-            if (isContent) {
+            if (isContent && !layoutConfig?.viewLocked) {
                 window.layoutLeafletMap.dragging.enable();
                 window.layoutLeafletMap.scrollWheelZoom.enable();
                 window.layoutLeafletMap.touchZoom.enable();
