@@ -12264,8 +12264,25 @@
       </div>
     </header>
 
+    <!-- Multi-Map Tabs Bar -->
+    <div id="layoutTabsBar" class="bg-zinc-50 border-b border-zinc-200/80 px-4 py-1.5 flex items-center justify-between gap-2 shrink-0 select-none" style="flex-shrink: 0;">
+      <div id="layoutTabsList" class="flex items-center gap-1.5 overflow-x-auto custom-scrollbar min-w-0 flex-1 py-0.5">
+        <!-- Tabs rendered dynamically by renderLayoutTabsBar() -->
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="duplicateActiveLayoutTab()" class="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-lg text-[10px] font-bold uppercase tracking-tight transition-colors shadow-sm active:scale-95" title="Duplicar mapa actual en una nueva pestaña">
+          <span class="material-symbols-outlined text-[14px] text-zinc-500">content_copy</span>
+          Duplicar
+        </button>
+        <button onclick="createNewLayoutTab()" id="btnNewLayoutTab" class="flex items-center gap-1 px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-[10px] font-bold uppercase tracking-tight transition-colors shadow-sm active:scale-95" title="Crear un nuevo mapa en otra pestaña">
+          <span class="material-symbols-outlined text-[14px]">add</span>
+          Nuevo Mapa
+        </button>
+      </div>
+    </div>
+
     <!-- Main Workspace -->
-    <div class="flex-1 min-h-0 bg-zinc-100 flex flex-row flex-nowrap overflow-hidden rounded-b-3xl relative" style="flex: 1 1 0%; min-height: 0; height: calc(100% - 68px);">
+    <div class="flex-1 min-h-0 bg-zinc-100 flex flex-row flex-nowrap overflow-hidden rounded-b-3xl relative" style="flex: 1 1 0%; min-height: 0;">
       <!-- Rulers Viewport Area -->
       <div class="flex-1 min-w-0 h-full overflow-auto p-8 flex justify-center items-start relative custom-scrollbar bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:24px_24px]" style="min-width: 0; height: 100%;">
         <!-- The "Paper" -->
@@ -40861,7 +40878,321 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         snapshotPxSize: { w: 1000, h: 1000 }
     };
 
+    const _DEFAULT_LAYOUT_CONFIG = JSON.parse(JSON.stringify(layoutConfig));
+    window.layoutTabs = [];
+    window.activeLayoutTabId = null;
+    let _layoutTabCounter = 0;
+
+    function _cloneLayoutObj(obj) {
+        try { return JSON.parse(JSON.stringify(obj)); } catch (_) { return obj; }
+    }
+
+    function _syncLayoutDomToConfig() {
+        const boxPairs = [
+            ['layoutMapFrame', 'mapFrame'],
+            ['layoutCompass', 'compass'],
+            ['layoutTitleContainer', 'titleProps'],
+            ['layoutMetadataContainer', 'metadata'],
+            ['layoutLegendContainer', 'legend'],
+            ['layoutScaleContainer', 'scale'],
+            ['layoutOverviewContainer', 'overview'],
+            ['layoutChartContainer', 'rasterChart']
+        ];
+        boxPairs.forEach(([domId, cfgKey]) => {
+            const el = document.getElementById(domId);
+            if (!el) return;
+            if (!layoutConfig[cfgKey]) layoutConfig[cfgKey] = {};
+            if (el.style.top) layoutConfig[cfgKey].top = el.style.top;
+            if (el.style.left) layoutConfig[cfgKey].left = el.style.left;
+            if (el.style.width) layoutConfig[cfgKey].width = el.style.width;
+            if (el.style.height) layoutConfig[cfgKey].height = el.style.height;
+        });
+        const titleInput = document.getElementById('layoutTitleInput');
+        if (titleInput) layoutConfig.titleText = titleInput.value || layoutConfig.titleText || '';
+    }
+
+    function _saveActiveLayoutTabState(detachResources = false) {
+        if (!window.activeLayoutTabId) return;
+        const tab = window.layoutTabs.find(t => t.id === window.activeLayoutTabId);
+        if (!tab) return;
+        _syncLayoutDomToConfig();
+        tab.config = _cloneLayoutObj(layoutConfig);
+        tab.dpi = document.getElementById('layoutExportDPI')?.value || '300';
+        if (window.layoutLeafletMap && typeof window.layoutLeafletMap.getCenter === 'function') {
+            try {
+                const c = window.layoutLeafletMap.getCenter();
+                tab.mapCenter = { lat: c.lat, lng: c.lng };
+                tab.mapZoom = window.layoutLeafletMap.getZoom();
+            } catch (_) {}
+        }
+        const subEl = document.querySelector('#layoutTitleContainer span[contenteditable]');
+        if (subEl) tab.subtitleText = subEl.textContent || '';
+        const paper = document.getElementById('layoutPaper');
+        if (paper && detachResources) {
+            const nodes = Array.from(paper.querySelectorAll('.layout-resource-item'));
+            nodes.forEach(n => n.remove());
+            tab._resourceNodes = nodes;
+        }
+    }
+
+    function _applyLayoutTabToUI(tab) {
+        if (!tab) return;
+        const dpiEl = document.getElementById('layoutExportDPI');
+        if (dpiEl && tab.dpi) dpiEl.value = tab.dpi;
+
+        const projEl = document.getElementById('layoutProjectName');
+        if (projEl) projEl.textContent = tab.name || 'Layout - Sin Título';
+
+        const subEl = document.querySelector('#layoutTitleContainer span[contenteditable]');
+        if (subEl && typeof tab.subtitleText === 'string') {
+            subEl.textContent = tab.subtitleText;
+        }
+
+        if (typeof layoutSetPaper === 'function') layoutSetPaper(layoutConfig.paper || 'A4');
+        if (typeof layoutSetOrientation === 'function') layoutSetOrientation(layoutConfig.orientation || 'portrait');
+        if (typeof layoutApplyPageSize === 'function') layoutApplyPageSize();
+
+        const tColors = layoutConfig.themeColors || { paper: '#f472b6', wall: '#00a8e8', stairs: '#fbb040', frame: '#008259' };
+        ['paper', 'wall', 'stairs', 'frame'].forEach(k => {
+            const input = document.getElementById('layoutColor' + k.charAt(0).toUpperCase() + k.slice(1));
+            const hex = document.getElementById('layoutColor' + k.charAt(0).toUpperCase() + k.slice(1) + 'Hex');
+            if (input && tColors[k]) input.value = tColors[k];
+            if (hex && tColors[k]) hex.textContent = tColors[k].toUpperCase();
+        });
+
+        const titleInputEl = document.getElementById('layoutTitleInput');
+        if (titleInputEl) titleInputEl.value = layoutConfig.titleText || '';
+        const titleDisplayEl = document.getElementById('layoutTitleDisplay');
+        if (titleDisplayEl) {
+            titleDisplayEl.textContent = layoutConfig.titleText || '';
+            if (layoutConfig.styles?.title?.fontSize) {
+                titleDisplayEl.style.fontSize = layoutConfig.styles.title.fontSize + 'px';
+                titleDisplayEl.style.lineHeight = '1.25';
+            }
+        }
+
+        const restorePairs = [
+            ['layoutMapFrame', layoutConfig.mapFrame],
+            ['layoutCompass', layoutConfig.compass],
+            ['layoutTitleContainer', layoutConfig.titleProps],
+            ['layoutMetadataContainer', layoutConfig.metadata],
+            ['layoutLegendContainer', layoutConfig.legend],
+            ['layoutScaleContainer', layoutConfig.scale],
+            ['layoutOverviewContainer', layoutConfig.overview],
+            ['layoutChartContainer', layoutConfig.rasterChart]
+        ];
+        restorePairs.forEach(([domId, box]) => {
+            const el = document.getElementById(domId);
+            if (!el || !box) return;
+            if (box.top) el.style.top = box.top;
+            if (box.left) el.style.left = box.left;
+            if (box.width) el.style.width = box.width;
+            if (box.height) el.style.height = box.height;
+        });
+
+        if (layoutConfig.elements) {
+            Object.keys(layoutConfig.elements).forEach(key => {
+                if (typeof layoutUpdateElementUI === 'function') layoutUpdateElementUI(key);
+                if (layoutConfig.styles && layoutConfig.styles[key] && typeof layoutApplyStyle === 'function') {
+                    Object.keys(layoutConfig.styles[key]).forEach(prop => {
+                        layoutApplyStyle(key, prop, layoutConfig.styles[key][prop]);
+                    });
+                }
+            });
+        }
+
+        if (typeof layoutApplyTheme === 'function') {
+            layoutApplyTheme(layoutConfig.theme || 'standard');
+        }
+
+        const paper = document.getElementById('layoutPaper');
+        if (paper) {
+            paper.querySelectorAll('.layout-qgis-injected, [id^="sh-"], .layout-resource-item').forEach(el => el.remove());
+            if (Array.isArray(tab._resourceNodes)) {
+                tab._resourceNodes.forEach(node => paper.appendChild(node));
+            }
+        }
+
+        if (Array.isArray(layoutConfig.shapes)) {
+            layoutConfig.shapes.forEach(sh => {
+                if (typeof layoutRenderShape === 'function') layoutRenderShape(sh);
+            });
+        }
+
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+        if (typeof updateZoomDisplay === 'function') updateZoomDisplay();
+
+        setTimeout(() => {
+            if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
+                window.layoutLeafletMap.invalidateSize({ animate: false });
+                if (tab.mapCenter && Number.isFinite(tab.mapZoom)) {
+                    window.layoutLeafletMap.setView([tab.mapCenter.lat, tab.mapCenter.lng], tab.mapZoom, { animate: false });
+                } else if (state.map && typeof state.map.getCenter === 'function') {
+                    window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: false });
+                }
+                if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
+                    layoutDrawGrid();
+                } else if (typeof layoutClearGrid === 'function') {
+                    layoutClearGrid();
+                }
+            }
+            if (typeof _destroyOverviewSubMaps === 'function') _destroyOverviewSubMaps();
+            if (window.layoutOverviewMap) window.layoutOverviewMap._ovCacheKey = null;
+            if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
+        }, 60);
+    }
+
+    function ensureLayoutTabsInitialized() {
+        if (!Array.isArray(window.layoutTabs)) window.layoutTabs = [];
+        if (window.layoutTabs.length === 0) {
+            const id = 'layout_tab_' + (++_layoutTabCounter);
+            const firstTab = {
+                id,
+                name: 'Mapa 1',
+                config: _cloneLayoutObj(layoutConfig),
+                dpi: document.getElementById('layoutExportDPI')?.value || '300',
+                mapCenter: null,
+                mapZoom: null,
+                subtitleText: 'Levantamiento Territorial & Análisis de Geodatos',
+                _resourceNodes: []
+            };
+            window.layoutTabs.push(firstTab);
+            window.activeLayoutTabId = id;
+        }
+        renderLayoutTabsBar();
+    }
+
+    function renderLayoutTabsBar() {
+        const list = document.getElementById('layoutTabsList');
+        if (!list) return;
+        const canClose = window.layoutTabs.length > 1;
+        list.innerHTML = window.layoutTabs.map(tab => {
+            const isActive = tab.id === window.activeLayoutTabId;
+            const cfg = isActive ? layoutConfig : (tab.config || {});
+            const paperTag = `${cfg.paper || 'A4'} ${(cfg.orientation || 'portrait') === 'landscape' ? 'H' : 'V'}`;
+            const safeName = String(tab.name || 'Mapa').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `
+                <div data-tab-id="${tab.id}"
+                     onclick="switchLayoutTab('${tab.id}')"
+                     ondblclick="renameLayoutTab('${tab.id}', event)"
+                     class="group flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer transition-all shrink-0 max-w-[200px] ${isActive ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm' : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-100 hover:text-zinc-900'}"
+                     title="Clic para cambiar · Doble clic para renombrar">
+                    <span class="material-symbols-outlined text-[13px] ${isActive ? 'text-emerald-400' : 'text-zinc-400'}">map</span>
+                    <span class="text-[10px] font-bold truncate">${safeName}</span>
+                    <span class="text-[8px] font-mono px-1 py-0.2 rounded ${isActive ? 'bg-white/15 text-zinc-200' : 'bg-zinc-100 text-zinc-500'}">${paperTag}</span>
+                    ${canClose ? `<button onclick="closeLayoutTab('${tab.id}', event)" class="ml-0.5 w-4 h-4 rounded flex items-center justify-center ${isActive ? 'text-zinc-400 hover:text-white hover:bg-white/15' : 'text-zinc-400 hover:text-rose-600 hover:bg-rose-50'} transition-colors" title="Cerrar pestaña">×</button>` : ''}
+                </div>`;
+        }).join('');
+        const activeTab = window.layoutTabs.find(t => t.id === window.activeLayoutTabId);
+        const projEl = document.getElementById('layoutProjectName');
+        if (projEl && activeTab) projEl.textContent = activeTab.name || 'Layout - Sin Título';
+    }
+
+    function switchLayoutTab(tabId) {
+        if (!tabId || tabId === window.activeLayoutTabId) return;
+        const target = window.layoutTabs.find(t => t.id === tabId);
+        if (!target) return;
+        _saveActiveLayoutTabState(true);
+        if (typeof layoutCloseElementProps === 'function') layoutCloseElementProps();
+        window.activeLayoutTabId = tabId;
+        layoutConfig = _cloneLayoutObj(target.config || _DEFAULT_LAYOUT_CONFIG);
+        _applyLayoutTabToUI(target);
+        renderLayoutTabsBar();
+    }
+
+    function createNewLayoutTab() {
+        ensureLayoutTabsInitialized();
+        _saveActiveLayoutTabState(true);
+        if (typeof layoutCloseElementProps === 'function') layoutCloseElementProps();
+        const num = ++_layoutTabCounter;
+        const id = 'layout_tab_' + num;
+        const freshCfg = _cloneLayoutObj(_DEFAULT_LAYOUT_CONFIG);
+        freshCfg.initialized = true;
+        freshCfg.titleText = `Mapa ${num}`;
+        const center = (state.map && typeof state.map.getCenter === 'function') ? state.map.getCenter() : { lat: 4.6097, lng: -74.0817 };
+        const zoom = (state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
+        const newTab = {
+            id,
+            name: `Mapa ${num}`,
+            config: freshCfg,
+            dpi: '300',
+            mapCenter: { lat: center.lat, lng: center.lng },
+            mapZoom: zoom,
+            subtitleText: 'Levantamiento Territorial & Análisis de Geodatos',
+            _resourceNodes: []
+        };
+        window.layoutTabs.push(newTab);
+        window.activeLayoutTabId = id;
+        layoutConfig = _cloneLayoutObj(freshCfg);
+        _applyLayoutTabToUI(newTab);
+        renderLayoutTabsBar();
+    }
+
+    function duplicateActiveLayoutTab() {
+        ensureLayoutTabsInitialized();
+        _saveActiveLayoutTabState(false);
+        const src = window.layoutTabs.find(t => t.id === window.activeLayoutTabId);
+        if (!src) return;
+        const paper = document.getElementById('layoutPaper');
+        const clonedNodes = [];
+        if (paper) {
+            const curNodes = Array.from(paper.querySelectorAll('.layout-resource-item'));
+            curNodes.forEach(n => {
+                n.remove();
+                clonedNodes.push(n.cloneNode(true));
+            });
+            src._resourceNodes = curNodes;
+        }
+        if (typeof layoutCloseElementProps === 'function') layoutCloseElementProps();
+        const num = ++_layoutTabCounter;
+        const id = 'layout_tab_' + num;
+        const dupTab = {
+            id,
+            name: `${src.name} (Copia)`,
+            config: _cloneLayoutObj(src.config),
+            dpi: src.dpi || '300',
+            mapCenter: src.mapCenter ? { ...src.mapCenter } : null,
+            mapZoom: src.mapZoom,
+            subtitleText: src.subtitleText || '',
+            _resourceNodes: clonedNodes
+        };
+        window.layoutTabs.push(dupTab);
+        window.activeLayoutTabId = id;
+        layoutConfig = _cloneLayoutObj(dupTab.config);
+        _applyLayoutTabToUI(dupTab);
+        renderLayoutTabsBar();
+    }
+
+    function closeLayoutTab(tabId, evt) {
+        if (evt) evt.stopPropagation();
+        if (!Array.isArray(window.layoutTabs) || window.layoutTabs.length <= 1) return;
+        const idx = window.layoutTabs.findIndex(t => t.id === tabId);
+        if (idx === -1) return;
+        const wasActive = (tabId === window.activeLayoutTabId);
+        window.layoutTabs.splice(idx, 1);
+        if (wasActive) {
+            const nextTab = window.layoutTabs[Math.min(idx, window.layoutTabs.length - 1)];
+            if (typeof layoutCloseElementProps === 'function') layoutCloseElementProps();
+            window.activeLayoutTabId = nextTab.id;
+            layoutConfig = _cloneLayoutObj(nextTab.config || _DEFAULT_LAYOUT_CONFIG);
+            _applyLayoutTabToUI(nextTab);
+        }
+        renderLayoutTabsBar();
+    }
+
+    function renameLayoutTab(tabId, evt) {
+        if (evt) evt.stopPropagation();
+        const tab = window.layoutTabs.find(t => t.id === tabId);
+        if (!tab) return;
+        const nextName = prompt('Nombre de la pestaña del mapa:', tab.name || '');
+        if (nextName !== null && nextName.trim()) {
+            tab.name = nextName.trim();
+            renderLayoutTabsBar();
+        }
+    }
+
     function openLayoutModal() {
+        ensureLayoutTabsInitialized();
         const modal = document.getElementById('layoutModal');
         modal.style.display = 'flex';
         modal.style.height = '100vh';
@@ -41110,6 +41441,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function closeLayoutModal() {
+        if (typeof _saveActiveLayoutTabState === 'function') _saveActiveLayoutTabState(false);
         document.getElementById('layoutModal').style.display = 'none';
         if (typeof layoutCloseElementProps === 'function') layoutCloseElementProps();
     }
@@ -41559,6 +41891,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (btnLetter) btnLetter.className = type === 'Letter' ? 'px-3 py-1.5 bg-zinc-900 text-white rounded-lg text-[10px] font-bold uppercase tracking-tight' : 'px-3 py-1.5 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 rounded-lg text-[10px] font-bold uppercase tracking-tight';
         
         layoutApplyPageSize();
+        if (typeof renderLayoutTabsBar === 'function' && window.layoutTabs?.length) renderLayoutTabsBar();
     }
 
     function layoutSetOrientation(o) {
@@ -41570,6 +41903,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         btnPort.className = o === 'portrait' ? 'p-1.5 bg-zinc-900 text-white rounded-lg' : 'p-1.5 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 rounded-lg';
         
         layoutApplyPageSize();
+        if (typeof renderLayoutTabsBar === 'function' && window.layoutTabs?.length) renderLayoutTabsBar();
     }
 
     function layoutApplyPageSize() {
