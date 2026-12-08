@@ -14013,9 +14013,11 @@
                         </div>
                     </div>
                     
-                    <!-- Extra Maps injected dynamically -->
-                    <div id="layoutExtraMapsList" class="space-y-1.5"></div>
-                    <div class="space-y-1.5" id="layoutElementsList">
+                    <span class="text-[8px] text-zinc-400 block -mt-2">Arrastra las capas para superponerlas (arriba = al frente)</span>
+                    <div id="layoutDesignLayersHost" class="space-y-1.5">
+                        <!-- Extra Maps injected dynamically -->
+                        <div id="layoutExtraMapsList" class="space-y-1.5"></div>
+                        <div class="space-y-1.5" id="layoutElementsList">
                         <!-- Marco de Mapa -->
                         <div onclick="layoutSelectElement('mapFrame')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer">
                            <div class="flex items-center gap-3">
@@ -14111,6 +14113,7 @@
                                </button>
                            </div>
                         </div>
+                    </div>
                     </div>
                 </div>
 
@@ -42214,8 +42217,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         if (listEl) {
             listEl.innerHTML = extraMaps.map(em => `
-                <div onclick="selectLayoutExtraMap('${em.id}')" class="flex items-center justify-between p-2 ${window.activeLayoutMapId === em.id ? 'bg-emerald-500/20 border border-emerald-500/50' : 'bg-white/5 hover:bg-white/10'} rounded-xl transition-colors cursor-pointer">
+                <div data-el-key="${em.id}" draggable="true" onclick="selectLayoutExtraMap('${em.id}')" class="flex items-center justify-between p-2 ${window.activeLayoutMapId === em.id ? 'bg-emerald-500/20 border border-emerald-500/50' : 'bg-white/5 hover:bg-white/10'} rounded-xl transition-colors cursor-grab active:cursor-grabbing">
                     <div class="flex items-center gap-2 min-w-0">
+                        <span class="material-symbols-outlined text-[13px] text-zinc-500 shrink-0">drag_indicator</span>
                         <span class="material-symbols-outlined text-[15px] text-emerald-400 shrink-0">add_location_alt</span>
                         <span class="text-[10px] font-bold uppercase tracking-tight truncate">${em.name}</span>
                     </div>
@@ -42429,6 +42433,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }, 80);
             } catch (_) {}
         });
+        if (typeof initLayoutElementsDragDrop === 'function') initLayoutElementsDragDrop();
+        if (typeof applyLayoutElementZOrder === 'function') applyLayoutElementZOrder();
     }
 
     function closeLayoutModal() {
@@ -44014,7 +44020,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         if (mapFrame) {
             mapFrame.style.cursor = isContent ? (layoutConfig?.viewLocked ? 'default' : 'grab') : 'move';
-            mapFrame.style.zIndex = isContent ? '12' : '45';
+            if (!Array.isArray(layoutConfig?.elementOrder) || layoutConfig.elementOrder.length === 0) {
+                mapFrame.style.zIndex = isContent ? '12' : '45';
+            } else if (typeof applyLayoutElementZOrder === 'function') {
+                applyLayoutElementZOrder();
+            }
             if (!isContent) {
                 mapFrame.classList.add('ring-4', 'ring-blue-500/80', 'ring-offset-2');
             } else {
@@ -47410,7 +47420,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const list = document.getElementById('layoutElementsList');
         const div = document.createElement('div');
         div.id = `item-${sh.id}`;
-        div.className = 'flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group text-white';
+        div.setAttribute('data-el-key', sh.id);
+        div.setAttribute('draggable', 'true');
+        div.className = 'flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group text-white cursor-grab active:cursor-grabbing';
         div.innerHTML = `
             <div class="flex items-center gap-3">
                 <span class="material-symbols-outlined text-[16px] text-zinc-500">rectangle</span>
@@ -47805,6 +47817,123 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
     }
 
+    // ══════════════════════════════════════════════════════════════════════
+    // DRAG-AND-DROP LAYER SUPERPOSITION (Elementos del Diseño -> z-index)
+    // ══════════════════════════════════════════════════════════════════════
+    let _layoutDraggingElKey = null;
+
+    function _getLayoutPaperElByKey(key) {
+        if (!key) return null;
+        if (key.startsWith('exmap_')) return document.getElementById(`layout-exmap-${key}`);
+        if (key.startsWith('sh-')) return document.getElementById(key);
+        const map = {
+            mapFrame: 'layoutMapFrame',
+            title: 'layoutTitleContainer',
+            metadata: 'layoutMetadataContainer',
+            legend: 'layoutLegendContainer',
+            overview: 'layoutOverviewContainer',
+            compass: 'layoutCompass',
+            scale: 'layoutScaleContainer',
+            rasterChart: 'layoutChartContainer'
+        };
+        return document.getElementById(map[key] || key);
+    }
+
+    function applyLayoutElementZOrder() {
+        const host = document.getElementById('layoutDesignLayersHost');
+        let order = Array.isArray(layoutConfig?.elementOrder) && layoutConfig.elementOrder.length > 0
+            ? layoutConfig.elementOrder
+            : (host ? Array.from(host.querySelectorAll('[data-el-key]')).map(el => el.getAttribute('data-el-key')) : []);
+        if (!order.length) return;
+        const topZ = 66;
+        order.forEach((key, idx) => {
+            const el = _getLayoutPaperElByKey(key);
+            if (!el) return;
+            const zVal = Math.max(6, topZ - idx * 3);
+            el.style.zIndex = String(zVal);
+        });
+    }
+
+    function reorderLayoutElement(dragKey, targetKey, insertAfter = false) {
+        if (!dragKey || !targetKey || dragKey === targetKey) return;
+        const host = document.getElementById('layoutDesignLayersHost');
+        if (!host) return;
+        const dragEl = host.querySelector(`[data-el-key="${dragKey}"]`);
+        const targetEl = host.querySelector(`[data-el-key="${targetKey}"]`);
+        if (!dragEl || !targetEl || !targetEl.parentNode) return;
+        if (insertAfter) {
+            targetEl.parentNode.insertBefore(dragEl, targetEl.nextSibling);
+        } else {
+            targetEl.parentNode.insertBefore(dragEl, targetEl);
+        }
+        layoutConfig.elementOrder = Array.from(host.querySelectorAll('[data-el-key]')).map(el => el.getAttribute('data-el-key'));
+        applyLayoutElementZOrder();
+    }
+
+    function initLayoutElementsDragDrop() {
+        const host = document.getElementById('layoutDesignLayersHost');
+        if (!host) return;
+
+        // Re-apply saved elementOrder to DOM if present
+        if (Array.isArray(layoutConfig?.elementOrder) && layoutConfig.elementOrder.length > 0) {
+            const mainGrp = document.getElementById('layoutMainElementsGroup') || document.getElementById('layoutElementsList');
+            if (mainGrp) {
+                layoutConfig.elementOrder.forEach(key => {
+                    const row = host.querySelector(`[data-el-key="${key}"]`);
+                    if (row) mainGrp.appendChild(row);
+                });
+            }
+        }
+
+        const rows = host.querySelectorAll('[data-el-key]');
+        rows.forEach(row => {
+            if (row.dataset.dndBound === '1') return;
+            row.dataset.dndBound = '1';
+
+            row.addEventListener('dragstart', (ev) => {
+                _layoutDraggingElKey = row.getAttribute('data-el-key');
+                row.classList.add('opacity-40');
+                if (ev.dataTransfer) {
+                    ev.dataTransfer.effectAllowed = 'move';
+                    ev.dataTransfer.setData('text/plain', _layoutDraggingElKey || '');
+                }
+            });
+
+            row.addEventListener('dragover', (ev) => {
+                if (!_layoutDraggingElKey) return;
+                ev.preventDefault();
+                if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+                const rect = row.getBoundingClientRect();
+                const after = (ev.clientY - rect.top) > (rect.height / 2);
+                row.classList.toggle('border-t-2', !after);
+                row.classList.toggle('border-b-2', after);
+                row.classList.add('border-emerald-400');
+                row.dataset.dropAfter = after ? '1' : '0';
+            });
+
+            row.addEventListener('dragleave', () => {
+                row.classList.remove('border-t-2', 'border-b-2', 'border-emerald-400');
+            });
+
+            row.addEventListener('drop', (ev) => {
+                ev.preventDefault();
+                row.classList.remove('border-t-2', 'border-b-2', 'border-emerald-400');
+                const targetKey = row.getAttribute('data-el-key');
+                const dragKey = _layoutDraggingElKey || (ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : null);
+                const after = row.dataset.dropAfter === '1';
+                reorderLayoutElement(dragKey, targetKey, after);
+            });
+
+            row.addEventListener('dragend', () => {
+                _layoutDraggingElKey = null;
+                row.classList.remove('opacity-40', 'border-t-2', 'border-b-2', 'border-emerald-400');
+                host.querySelectorAll('[data-el-key]').forEach(r => r.classList.remove('border-t-2', 'border-b-2', 'border-emerald-400'));
+            });
+        });
+
+        applyLayoutElementZOrder();
+    }
+
     function layoutRefreshElementsList() {
         const list = document.getElementById('layoutElementsList');
         if (!list) return;
@@ -47813,19 +47942,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const prevTmplItems = list.querySelectorAll('.tmpl-layer-item, .tmpl-layer-divider');
         prevTmplItems.forEach(el => el.remove());
 
-        // Asegurar que los 6 elementos principales existan en el contenedor list
+        // Asegurar que los elementos principales existan en el contenedor list
         let mainContainer = document.getElementById('layoutMainElementsGroup');
         if (!mainContainer) {
             list.innerHTML = `
                 <div id="layoutMainElementsGroup" class="space-y-1.5">
                     <!-- Marco de Mapa -->
-                    <div onclick="layoutSelectElement('mapFrame')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="mapFrame" draggable="true" onclick="window.activeLayoutMapId='main'; layoutSelectElement('mapFrame')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">map</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Marco de Mapa</span>
                        </div>
                        <div class="flex items-center gap-1">
-                           <button onclick="event.stopPropagation(); layoutToggleElementProps('mapFrame')" id="gear-btn-mapFrame" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Configuración del Marco de Mapa">
+                           <button onclick="event.stopPropagation(); window.activeLayoutMapId='main'; layoutToggleElementProps('mapFrame')" id="gear-btn-mapFrame" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Configuración del Marco de Mapa">
                                <span class="material-symbols-outlined text-[16px]">settings</span>
                            </button>
                            <button onclick="event.stopPropagation(); layoutToggleElement('mapFrame')" id="eye-mapFrame" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors" title="Mostrar/Ocultar">
@@ -47835,8 +47965,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Título Principal -->
-                    <div onclick="layoutSelectElement('title')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="title" draggable="true" onclick="layoutSelectElement('title')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">title</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Título Principal</span>
                        </div>
@@ -47851,8 +47982,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Metadatos (Coords/Fecha) -->
-                    <div onclick="layoutSelectElement('metadata')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="metadata" draggable="true" onclick="layoutSelectElement('metadata')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">info</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Metadatos (Coords/Fecha)</span>
                        </div>
@@ -47867,8 +47999,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Leyenda activa -->
-                    <div onclick="layoutSelectElement('legend')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="legend" draggable="true" onclick="layoutSelectElement('legend')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">list_alt</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Leyenda activa</span>
                        </div>
@@ -47883,8 +48016,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Localización (Contexto Regional) -->
-                    <div onclick="layoutSelectElement('overview')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="overview" draggable="true" onclick="layoutSelectElement('overview')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">travel_explore</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Localización</span>
                        </div>
@@ -47899,8 +48033,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Rosa de los vientos -->
-                    <div onclick="layoutSelectElement('compass')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="compass" draggable="true" onclick="layoutSelectElement('compass')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">explore</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Rosa de los vientos</span>
                        </div>
@@ -47915,8 +48050,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Escala métrica -->
-                    <div onclick="layoutSelectElement('scale')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div data-el-key="scale" draggable="true" onclick="layoutSelectElement('scale')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">linear_scale</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Escala métrica</span>
                        </div>
@@ -47931,8 +48067,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     </div>
 
                     <!-- Gráficas Ráster (solo visible si hay capas ráster; desactivada por defecto) -->
-                    <div id="layout-elem-row-rasterChart" onclick="layoutSelectElement('rasterChart')" class="hidden items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-pointer text-white">
-                       <div class="flex items-center gap-3">
+                    <div id="layout-elem-row-rasterChart" data-el-key="rasterChart" draggable="true" onclick="layoutSelectElement('rasterChart')" class="hidden items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
                            <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">bar_chart</span>
                            <span class="text-[10px] font-bold uppercase tracking-tight">Gráficas Ráster</span>
                        </div>
@@ -47948,6 +48085,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 </div>
             `;
         }
+        if (typeof initLayoutElementsDragDrop === 'function') initLayoutElementsDragDrop();
 
         // Mostrar fila de Gráficas Ráster únicamente cuando existen capas ráster cargadas
         const hasRasters = Array.isArray(state?.layers) && state.layers.some(l => l.type === 'raster');
