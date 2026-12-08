@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
     return res.status(200).end();
   }
 
-  const { user_id, project_id } = req.query;
+  const { user_id, project_id, scope } = req.query;
 
   if (req.method === 'DELETE' || (req.method === 'POST' && req.query.action === 'delete')) {
     let name, storagePath;
@@ -91,21 +91,25 @@ module.exports = async (req, res) => {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  let query = 'SELECT * FROM layers';
+  let query = 'SELECT layers.*, projects.name AS project_name FROM layers LEFT JOIN projects ON layers.project_id = projects.id';
   const conditions = [];
   const args = [];
   
-  if (project_id) {
+  if (scope === 'all' && user_id) {
+    const validUid = toValidUuid(user_id, GUEST_UUID);
+    conditions.push('(layers.user_id = ? OR projects.user_id = ?)');
+    args.push(validUid, validUid);
+  } else if (project_id) {
     // Proyecto compartido: se listan TODOS los archivos del proyecto (invitados incluidos)
     const validPid = toValidUuid(project_id, null);
     if (validPid) {
-      conditions.push('project_id = ?');
+      conditions.push('layers.project_id = ?');
       args.push(validPid);
     } else {
-      conditions.push('project_id IS NULL');
+      conditions.push('layers.project_id IS NULL');
     }
   } else if (user_id) {
-    conditions.push('user_id = ?');
+    conditions.push('layers.user_id = ?');
     args.push(toValidUuid(user_id, GUEST_UUID));
   }
   
@@ -113,7 +117,7 @@ module.exports = async (req, res) => {
     query += ' WHERE ' + conditions.join(' AND ');
   }
   
-  query += ' ORDER BY created_at DESC';
+  query += ' ORDER BY layers.created_at DESC';
 
   const { rows: layersData } = await db.execute({ sql: query, args });
 
@@ -141,10 +145,15 @@ module.exports = async (req, res) => {
     const displayName = layer.name || path.basename(storagePath);
     
     return {
+      id: layer.id || null,
       name: displayName,
       url: fileUrl,
       storagePath: rawStorage,
       type: /\.gpkg$/i.test(storagePath) ? 'application/geopackage' : (layer.type === 'vector' ? 'application/json' : 'image/tiff'),
+      layerType: layer.type || 'vector',
+      projectId: layer.project_id || null,
+      projectName: layer.project_name || 'Sin Proyecto / General',
+      createdAt: layer.created_at || null,
       isActive: layer.visible === 1,
       exists: fileExists
     };

@@ -4375,6 +4375,20 @@
       </div>
 
 
+      <!-- Carpeta de Archivos (Explorador multi-proyecto) -->
+      <div id="fileVaultSidebarCard" class="bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200/80 rounded-lg p-3.5 cursor-pointer hover:shadow-md hover:border-amber-300 transition-all" onclick="openFileVaultModal()">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">folder_open</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-[10px] font-black uppercase tracking-widest text-zinc-900">Carpeta de Archivos</p>
+            <p id="fileVaultSidebarSubtitle" class="text-[8.5px] text-zinc-500 truncate mt-0.5">Archivos de todos tus proyectos</p>
+          </div>
+          <span class="material-symbols-outlined text-amber-600 text-[18px]">chevron_right</span>
+        </div>
+      </div>
+
       <div class="bg-white/40 border border-zinc-200 rounded-lg p-4 space-y-2">
         <div class="mb-2 flex items-center justify-between">
           <span class="text-[10px] font-bold uppercase tracking-widest text-zinc-900">Cargas en la nube</span>
@@ -12071,6 +12085,71 @@
   </div>
 
   <!-- Layout Manager Modal (QGIS Style) -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- CARPETA DE ARCHIVOS (EXPLORADOR MULTI-PROYECTO) -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <div id="fileVaultModal" class="hidden fixed inset-0 z-[8500] bg-zinc-900/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeFileVaultModal()">
+    <div class="bg-white rounded-3xl shadow-2xl border border-zinc-200 w-full max-w-4xl h-[78vh] flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="px-6 py-4 border-b border-zinc-100 flex items-center justify-between gap-4 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-700 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[22px]">folder_open</span>
+          </div>
+          <div>
+            <h2 class="text-sm font-black uppercase tracking-wider text-zinc-900">Carpeta de Archivos</h2>
+            <p class="text-[10px] text-zinc-500">Todos tus archivos subidos organizados por proyecto · Ábrelos y úsalos en cualquier proyecto</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="refreshFileVault()" class="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-xl text-[10px] font-bold uppercase flex items-center gap-1 transition-colors">
+            <span class="material-symbols-outlined text-[15px]">refresh</span> Actualizar
+          </button>
+          <button onclick="closeFileVaultModal()" class="w-8 h-8 rounded-full hover:bg-zinc-100 flex items-center justify-center text-zinc-400 hover:text-zinc-800 transition-colors" title="Cerrar">
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Body: Folders sidebar + Files list -->
+      <div class="flex-1 min-h-0 flex overflow-hidden">
+        <!-- Left Folders Tree -->
+        <aside class="w-60 bg-zinc-50 border-r border-zinc-200/80 p-3 flex flex-col gap-2 overflow-y-auto custom-scrollbar shrink-0">
+          <span class="text-[9px] font-black uppercase tracking-widest text-zinc-400 px-2">Carpetas por Proyecto</span>
+          <div id="fileVaultFoldersList" class="flex flex-col gap-1"></div>
+        </aside>
+
+        <!-- Right Files Area -->
+        <div class="flex-1 min-w-0 flex flex-col overflow-hidden bg-white">
+          <!-- Search & Filters -->
+          <div class="p-3 border-b border-zinc-100 flex flex-wrap items-center gap-2 shrink-0">
+            <div class="flex-1 min-w-[180px] relative">
+              <span class="material-symbols-outlined text-[16px] text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2">search</span>
+              <input id="fileVaultSearchInput" type="text" oninput="renderFileVaultFiles()" placeholder="Buscar shapefile, tiff, geojson, gpkg..." class="w-full pl-8 pr-3 py-1.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-medium outline-none focus:ring-1 focus:ring-black">
+            </div>
+            <div class="flex items-center gap-1" id="fileVaultTypeFilters">
+              <button onclick="setFileVaultTypeFilter('all')" data-ftype="all" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-900 text-white">Todos</button>
+              <button onclick="setFileVaultTypeFilter('vector')" data-ftype="vector" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200">Vectores</button>
+              <button onclick="setFileVaultTypeFilter('raster')" data-ftype="raster" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200">Ráster</button>
+              <button onclick="setFileVaultTypeFilter('package')" data-ftype="package" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200">ZIP / GPKG</button>
+            </div>
+          </div>
+
+          <!-- Active Folder Title + Count -->
+          <div class="px-4 py-2 bg-zinc-50/60 border-b border-zinc-100 flex items-center justify-between text-[10px] shrink-0">
+            <span id="fileVaultCurrentFolderTitle" class="font-black uppercase tracking-wider text-zinc-700">Todos los archivos</span>
+            <span id="fileVaultFilesCount" class="font-bold text-zinc-400">0 archivos</span>
+          </div>
+
+          <!-- Files Grid/List -->
+          <div id="fileVaultFilesContainer" class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-2">
+            <div class="text-center text-xs text-zinc-400 py-10">Cargando archivos...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="layoutModal" style="display: none; height: 100vh; width: 100vw;" class="fixed inset-0 z-[8000] bg-zinc-900/60 backdrop-blur-md flex flex-col p-4 h-screen w-screen overflow-hidden">
     <!-- Header/Toolbar -->
     <header class="bg-white rounded-t-3xl border-b border-zinc-100 p-4 flex justify-between items-center shadow-sm shrink-0" style="flex-shrink: 0;">
@@ -18438,12 +18517,314 @@ self.onmessage = async function(e) {
         });
         
         $cloudUploadStatus.textContent = `Nube: ${groupedFiles.length} elementos detectados`;
+        if (typeof _syncVaultLocalCache === 'function') _syncVaultLocalCache(groupedFiles);
     } catch (err) {
         console.error('List error:', err);
         $cloudList.innerHTML = `<li class="text-error text-[8px] break-all">Error: ${err.message}</li>`;
         $cloudUploadStatus.textContent = 'Fallo en la nube';
     }
 }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // CARPETA DE ARCHIVOS (EXPLORADOR MULTI-PROYECTO)
+    // ══════════════════════════════════════════════════════════════════════
+    window._fileVaultItems = [];
+    window._fileVaultActiveFolder = '__all__';
+    window._fileVaultTypeFilter = 'all';
+
+    function _getVaultStorageKey() {
+      const uid = _currentUser?.id || 'guest';
+      return `aeromap_file_vault_${uid}`;
+    }
+
+    function _readLocalVaultItems() {
+      try {
+        const raw = localStorage.getItem(_getVaultStorageKey());
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) { return []; }
+    }
+
+    function _writeLocalVaultItems(items) {
+      try {
+        localStorage.setItem(_getVaultStorageKey(), JSON.stringify((items || []).slice(0, 300)));
+      } catch (_) {}
+    }
+
+    function registerFileInVault(fileObj) {
+      if (!fileObj || !fileObj.name) return;
+      const pid = fileObj.projectId || _currentProject?.id || '__general__';
+      const pname = fileObj.projectName || _currentProject?.name || 'Sin Proyecto / General';
+      const item = {
+        id: fileObj.id || ('vf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        name: fileObj.name,
+        url: fileObj.url || '',
+        storagePath: fileObj.storagePath || '',
+        type: fileObj.type || '',
+        layerType: fileObj.layerType || (fileObj.type?.includes('tiff') ? 'raster' : 'vector'),
+        projectId: pid,
+        projectName: pname,
+        createdAt: fileObj.createdAt || new Date().toISOString()
+      };
+      const existing = _readLocalVaultItems();
+      const key = (item.url || item.storagePath || item.name) + '|' + item.projectId;
+      const filtered = existing.filter(x => ((x.url || x.storagePath || x.name) + '|' + (x.projectId || '__general__')) !== key);
+      filtered.unshift(item);
+      _writeLocalVaultItems(filtered);
+      _updateFileVaultSidebarBadge(filtered.length);
+    }
+
+    function _syncVaultLocalCache(cloudItems) {
+      if (!Array.isArray(cloudItems)) return;
+      cloudItems.forEach(f => {
+        if (f.url || f.storagePath) {
+          registerFileInVault({
+            id: f.id,
+            name: f.name,
+            url: f.url,
+            storagePath: f.storagePath,
+            type: f.type,
+            layerType: f.layerType,
+            projectId: f.projectId || _currentProject?.id || '__general__',
+            projectName: f.projectName || _currentProject?.name || 'Sin Proyecto / General',
+            createdAt: f.createdAt
+          });
+        }
+      });
+    }
+
+    function _updateFileVaultSidebarBadge(count) {
+      const sub = document.getElementById('fileVaultSidebarSubtitle');
+      if (sub && Number.isFinite(count) && count > 0) {
+        sub.textContent = `${count} archivo${count === 1 ? '' : 's'} disponibles entre proyectos`;
+      }
+    }
+
+    async function openFileVaultModal() {
+      const modal = document.getElementById('fileVaultModal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      await refreshFileVault();
+    }
+
+    function closeFileVaultModal() {
+      const modal = document.getElementById('fileVaultModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function refreshFileVault() {
+      const container = document.getElementById('fileVaultFilesContainer');
+      if (container) container.innerHTML = '<div class="text-center text-xs text-zinc-400 py-10 animate-pulse">Cargando carpetas de proyectos...</div>';
+      const merged = new Map();
+      const addItem = (f) => {
+        const pid = f.projectId || '__general__';
+        const dedupKey = `${f.url || f.storagePath || f.name}|${pid}`;
+        if (!merged.has(dedupKey)) {
+          merged.set(dedupKey, {
+            id: f.id || dedupKey,
+            name: String(f.name || 'Archivo').replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/, ''),
+            rawName: f.name || 'Archivo',
+            url: f.url || '',
+            storagePath: f.storagePath || '',
+            type: f.type || '',
+            layerType: f.layerType || (/tif|img/i.test(f.name || '') ? 'raster' : 'vector'),
+            projectId: pid,
+            projectName: f.projectName || 'Sin Proyecto / General',
+            createdAt: f.createdAt || null
+          });
+        }
+      };
+
+      try {
+        const uid = _currentUser?.id || 'guest';
+        const res = await fetch(`/api/files?user_id=${encodeURIComponent(uid)}&scope=all`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) data.forEach(addItem);
+        }
+      } catch (e) {
+        console.warn('[FileVault] API fetch fallback to local cache:', e);
+      }
+
+      _readLocalVaultItems().forEach(addItem);
+
+      window._fileVaultItems = Array.from(merged.values());
+      _updateFileVaultSidebarBadge(window._fileVaultItems.length);
+      renderFileVaultFolders();
+      renderFileVaultFiles();
+    }
+
+    function selectFileVaultFolder(folderKey) {
+      window._fileVaultActiveFolder = folderKey || '__all__';
+      renderFileVaultFolders();
+      renderFileVaultFiles();
+    }
+
+    function setFileVaultTypeFilter(typeKey) {
+      window._fileVaultTypeFilter = typeKey || 'all';
+      document.querySelectorAll('#fileVaultTypeFilters button').forEach(btn => {
+        const active = btn.dataset.ftype === window._fileVaultTypeFilter;
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-900 text-white'
+          : 'px-2.5 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 text-zinc-600 hover:bg-zinc-200';
+      });
+      renderFileVaultFiles();
+    }
+
+    function renderFileVaultFolders() {
+      const list = document.getElementById('fileVaultFoldersList');
+      if (!list) return;
+      const items = window._fileVaultItems || [];
+      const folderMap = new Map();
+      items.forEach(item => {
+        const key = item.projectId || '__general__';
+        if (!folderMap.has(key)) {
+          folderMap.set(key, { key, name: item.projectName || 'Sin Proyecto / General', count: 0 });
+        }
+        folderMap.get(key).count++;
+      });
+
+      const activeKey = window._fileVaultActiveFolder || '__all__';
+      const allBtn = `
+        <button onclick="selectFileVaultFolder('__all__')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-colors ${activeKey === '__all__' ? 'bg-zinc-900 text-white shadow-sm' : 'text-zinc-700 hover:bg-zinc-200/70'}">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="material-symbols-outlined text-[16px] ${activeKey === '__all__' ? 'text-amber-400' : 'text-amber-600'}">inventory_2</span>
+            <span class="text-[10.5px] font-bold truncate">Todos los archivos</span>
+          </div>
+          <span class="text-[9px] font-mono px-1.5 py-0.5 rounded ${activeKey === '__all__' ? 'bg-white/15 text-white' : 'bg-zinc-200 text-zinc-600'}">${items.length}</span>
+        </button>`;
+
+      const folderBtns = Array.from(folderMap.values()).map(f => {
+        const isAct = activeKey === f.key;
+        const isCurrent = _currentProject && _currentProject.id === f.key;
+        const safeName = String(f.name).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `
+          <button onclick="selectFileVaultFolder('${f.key}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-colors ${isAct ? 'bg-zinc-900 text-white shadow-sm' : 'text-zinc-700 hover:bg-zinc-200/70'}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="material-symbols-outlined text-[16px] ${isAct ? 'text-amber-400' : 'text-amber-500'}">${isAct ? 'folder_open' : 'folder'}</span>
+              <span class="text-[10.5px] font-bold truncate" title="${safeName}">${safeName}${isCurrent ? ' (Actual)' : ''}</span>
+            </div>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded shrink-0 ${isAct ? 'bg-white/15 text-white' : 'bg-zinc-200 text-zinc-600'}">${f.count}</span>
+          </button>`;
+      }).join('');
+
+      list.innerHTML = allBtn + folderBtns;
+    }
+
+    function renderFileVaultFiles() {
+      const container = document.getElementById('fileVaultFilesContainer');
+      const titleEl = document.getElementById('fileVaultCurrentFolderTitle');
+      const countEl = document.getElementById('fileVaultFilesCount');
+      if (!container) return;
+
+      const folderKey = window._fileVaultActiveFolder || '__all__';
+      const typeFilter = window._fileVaultTypeFilter || 'all';
+      const q = (document.getElementById('fileVaultSearchInput')?.value || '').trim().toLowerCase();
+
+      let filtered = (window._fileVaultItems || []).filter(item => {
+        if (folderKey !== '__all__' && (item.projectId || '__general__') !== folderKey) return false;
+        if (q && !item.name.toLowerCase().includes(q) && !(item.projectName || '').toLowerCase().includes(q)) return false;
+        if (typeFilter === 'vector') return item.layerType === 'vector' || /\.(geojson|json|kml|shp)$/i.test(item.name);
+        if (typeFilter === 'raster') return item.layerType === 'raster' || /\.(tif|tiff|img|jp2)$/i.test(item.name);
+        if (typeFilter === 'package') return /\.(zip|gpkg)$/i.test(item.name) || item.type?.includes('zip') || item.type?.includes('geopackage');
+        return true;
+      });
+
+      if (titleEl) {
+        if (folderKey === '__all__') {
+          titleEl.textContent = 'Todos los archivos';
+        } else {
+          const match = (window._fileVaultItems || []).find(i => (i.projectId || '__general__') === folderKey);
+          titleEl.textContent = `Carpeta: ${match ? match.projectName : 'Proyecto'}`;
+        }
+      }
+      if (countEl) countEl.textContent = `${filtered.length} archivo${filtered.length === 1 ? '' : 's'}`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="flex flex-col items-center justify-center py-14 text-zinc-400 gap-2">
+            <span class="material-symbols-outlined text-[40px] text-zinc-300">folder_off</span>
+            <p class="text-xs font-bold">No se encontraron archivos en esta carpeta</p>
+            <p class="text-[10px]">Sube archivos en cualquier proyecto y aparecerán aquí automáticamente.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((f) => {
+        const lower = (f.name || '').toLowerCase();
+        let icon = 'description', badgeColor = 'bg-zinc-100 text-zinc-600', kindLabel = 'Archivo';
+        if (f.layerType === 'raster' || lower.endsWith('.tif') || lower.endsWith('.tiff') || lower.endsWith('.img')) {
+          icon = 'photo_size_select_actual'; badgeColor = 'bg-emerald-50 text-emerald-700'; kindLabel = 'Ráster';
+        } else if (lower.endsWith('.gpkg')) {
+          icon = 'layers'; badgeColor = 'bg-violet-50 text-violet-700'; kindLabel = 'GeoPackage';
+        } else if (lower.endsWith('.zip')) {
+          icon = 'folder_zip'; badgeColor = 'bg-amber-50 text-amber-700'; kindLabel = 'ZIP / SHP';
+        } else {
+          icon = 'polyline'; badgeColor = 'bg-blue-50 text-blue-700'; kindLabel = 'Vector';
+        }
+        const safeName = String(f.name).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const safeProj = String(f.projectName || 'General').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const safeId = encodeURIComponent(f.id);
+        return `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-zinc-200/80 hover:border-zinc-400 hover:bg-zinc-50/70 transition-all group">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-9 h-9 rounded-xl ${badgeColor} flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[19px]">${icon}</span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <p class="text-xs font-bold text-zinc-900 truncate" title="${safeName}">${safeName}</p>
+                  <span class="text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded ${badgeColor} shrink-0">${kindLabel}</span>
+                </div>
+                <p class="text-[9.5px] text-zinc-500 truncate mt-0.5">📁 ${safeProj}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="loadFileFromVault('${safeId}')" class="px-3 py-1.5 bg-zinc-900 hover:bg-emerald-600 text-white rounded-xl text-[10px] font-bold uppercase tracking-tight flex items-center gap-1 transition-colors shadow-sm active:scale-95" title="Cargar este archivo en el proyecto actual">
+                <span class="material-symbols-outlined text-[14px]">add_circle</span> Usar aquí
+              </button>
+              <button onclick="deleteFileFromVault('${safeId}')" class="w-8 h-8 rounded-xl hover:bg-rose-50 text-zinc-400 hover:text-rose-600 flex items-center justify-center transition-colors" title="Eliminar archivo">
+                <span class="material-symbols-outlined text-[16px]">delete</span>
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadFileFromVault(encodedId) {
+      const id = decodeURIComponent(encodedId || '');
+      const item = (window._fileVaultItems || []).find(f => f.id === id);
+      if (!item || !item.url) {
+        if (typeof toast === 'function') toast('Este archivo no tiene URL disponible en la nube.', 'error');
+        return;
+      }
+      if (typeof toast === 'function') toast(`Cargando "${item.name}" en el proyecto actual...`, 'info');
+      closeFileVaultModal();
+      if (typeof loadFromCloud === 'function') {
+        await loadFromCloud(item.url, item.rawName || item.name);
+      }
+    }
+
+    async function deleteFileFromVault(encodedId) {
+      const id = decodeURIComponent(encodedId || '');
+      const item = (window._fileVaultItems || []).find(f => f.id === id);
+      if (!item) return;
+      if (!confirm(`¿Eliminar "${item.name}" de la Carpeta de Archivos?`)) return;
+      try {
+        if (item.storagePath || item.url) {
+          await fetch('/api/files?action=delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: item.rawName || item.name, storagePath: item.storagePath || item.url })
+          });
+        }
+      } catch (_) {}
+      const remaining = _readLocalVaultItems().filter(x => x.id !== item.id && (x.url || x.storagePath) !== (item.url || item.storagePath));
+      _writeLocalVaultItems(remaining);
+      await refreshFileVault();
+      if (typeof listSupabaseFiles === 'function') listSupabaseFiles();
+      if (typeof toast === 'function') toast('Archivo eliminado de la carpeta', 'info');
+    }
 
 async function deleteFromCloud(fileName, url, storagePath) {
     const displayName = fileName.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/, '');
