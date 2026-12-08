@@ -44893,6 +44893,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             } catch (_) {}
         };
 
+        const _CF_BOUNDARIES_API = 'https://aeromap-boundaries-api.aeromap-geo.workers.dev';
+        const cacheKey = `${level}:${center.lat.toFixed(2)},${center.lng.toFixed(2)}`;
+        if (targetMap._ovCacheKey === cacheKey && targetMap._ovContextLayer) return;
+
+        if (window._ovBoundaryCache[cacheKey]) {
+            targetMap._ovCacheKey = cacheKey;
+            const cached = window._ovBoundaryCache[cacheKey];
+            if (cached._isMulti) {
+                applyGeo(cached.fc, cached.activeFeat, cached.label);
+            } else {
+                applyGeo(cached, null, cached.properties?.shortName || cached.properties?.name);
+            }
+            return;
+        }
+
+        // 1. Consulta primaria en Cloudflare D1 (aeromap-boundaries-api)
+        try {
+            const cfUrl = `${_CF_BOUNDARIES_API}/lookup?lat=${center.lat.toFixed(5)}&lng=${center.lng.toFixed(5)}&level=${encodeURIComponent(level)}`;
+            const cfResp = await fetch(cfUrl);
+            if (cfResp.ok) {
+                const cfData = await cfResp.json();
+                if (cfData?.ok && cfData.featureCollection && (level === 'continental' || level === 'mundial')) {
+                    const label = level === 'mundial' ? 'Mundo' : (cfData.name || 'Mundo');
+                    window._ovBoundaryCache[cacheKey] = { _isMulti: true, fc: cfData.featureCollection, activeFeat: cfData.activeFeature || null, label };
+                    targetMap._ovCacheKey = cacheKey;
+                    applyGeo(cfData.featureCollection, cfData.activeFeature || null, label);
+                    return;
+                }
+                if (cfData?.ok && cfData.feature) {
+                    const shortName = cfData.name || cfData.feature.properties?.shortName || '';
+                    window._ovBoundaryCache[cacheKey] = cfData.feature;
+                    targetMap._ovCacheKey = cacheKey;
+                    applyGeo(cfData.feature, null, shortName);
+                    return;
+                }
+            }
+        } catch (_) {}
+
+        // 2. Fallback local para continentes si no hay conexión con el Worker
         if (level === 'continental' || level === 'mundial') {
             const pt = turf.point([center.lng, center.lat]);
             let activeFeat = null;
@@ -44901,9 +44940,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (inside) activeFeat = f;
                 return { ...f, properties: { ...f.properties, _isBg: !inside } };
             });
-            const cKey = `${level}:${activeFeat?.properties?.name || 'world'}`;
-            if (targetMap._ovCacheKey === cKey && targetMap._ovContextLayer) return;
-            targetMap._ovCacheKey = cKey;
+            targetMap._ovCacheKey = cacheKey;
             applyGeo({ type: 'FeatureCollection', features: feats }, activeFeat, level === 'continental' ? activeFeat?.properties?.name : 'Mundo');
             return;
         }
@@ -44912,15 +44949,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const nomZoom = nomZoomMap[level];
         if (!nomZoom) return;
 
-        const cacheKey = `${level}:${center.lat.toFixed(1)},${center.lng.toFixed(1)}`;
-        if (targetMap._ovCacheKey === cacheKey && targetMap._ovContextLayer) return;
-        if (window._ovBoundaryCache[cacheKey]) {
-            targetMap._ovCacheKey = cacheKey;
-            const cached = window._ovBoundaryCache[cacheKey];
-            applyGeo(cached, null, cached.properties?.shortName || cached.properties?.name);
-            return;
-        }
-
+        // 3. Fallback secundario Nominatim
         try {
             const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&zoom=${nomZoom}&polygon_geojson=1&polygon_threshold=0.008`;
             const resp = await fetch(url, { headers: { 'Accept-Language': 'es' } });
