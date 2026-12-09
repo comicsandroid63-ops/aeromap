@@ -24528,13 +24528,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 return;
             }
 
-            // Handle raster files inside ZIP (e.g. Sentinel-2 bands)
+            // Handle raster files inside ZIP (e.g. Sentinel-2, Landsat, Pleiades, disorganized GeoTIFFs)
             if (tiffEntries.length > 0) {
-                hideProgress();
                 if (opts.isRestored) {
+                    hideProgress();
                     await autoImportTiffZip(tiffEntries, file, opts);
                 } else {
-                    openTiffZipModal(tiffEntries, file, opts);
+                    showProgress(`Leyendo metadatos reales de ${tiffEntries.length} capa(s)...`, 25, 'Inspector de Metadatos');
+                    try {
+                        await inspectZipRasterMetadata(file, tiffEntries, allZipEntries);
+                    } catch (metaErr) {
+                        console.warn('[MetadataInspector] Fallback por error leyendo metadatos:', metaErr);
+                    }
+                    hideProgress();
+                    openTiffZipModal(tiffEntries, file, { ...opts, allZipEntries });
                 }
                 return;
             }
@@ -27307,23 +27314,662 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _pendingTiffImport = null;
     }
 
-    // ─── ZIP TIFF band selection modal ───
+    // ─── ZIP / Multi-Raster Metadata Inspector + Panchromatic Engine ───
     let _pendingTiffZip = null;
+
+    function formatGsdLabel(gsdMeters) {
+      if (!gsdMeters || !isFinite(gsdMeters) || gsdMeters <= 0) return null;
+      if (gsdMeters < 1) {
+        return `${Number(gsdMeters.toFixed(2))}m`;
+      }
+      if (gsdMeters < 10) {
+        const rounded = Math.round(gsdMeters);
+        if (Math.abs(gsdMeters - rounded) < 0.08) return `${rounded}m`;
+        return `${Number(gsdMeters.toFixed(1))}m`;
+      }
+      const rounded = Math.round(gsdMeters);
+      if (Math.abs(gsdMeters - rounded) < 0.35) return `${rounded}m`;
+      return `${Number(gsdMeters.toFixed(1))}m`;
+    }
+
+    async function getEntryBlob(zipFile, entry) {
+      if (!entry) return null;
+      if (entry.isDirectFile && entry.fileObj) return entry.fileObj;
+      if (entry.isMemory && entry.data) return new Blob([entry.data]);
+      return await extractZipEntry(zipFile, entry);
+    }
+
+    async function extractZipEntryHeaderBlob(zipFile, entry, maxCompBytes = 262144) {
+      if (!entry) return null;
+      if (entry.isDirectFile && entry.fileObj) {
+        return { blob: entry.fileObj, isFull: true };
+      }
+      if (entry.isMemory && entry.data) {
+        return { blob: new Blob([entry.data]), isFull: true };
+      }
+      if (!zipFile || typeof zipFile.slice !== 'function' || typeof entry.lOffset !== 'number') {
+        return null;
+      }
+      const localHeaderSize = 30;
+      const hdrBuf = await zipFile.slice(entry.lOffset, entry.lOffset + localHeaderSize).arrayBuffer();
+      const hdrView = new DataView(hdrBuf);
+      const fnLen = hdrView.getUint16(26, true);
+      const extraLen = hdrView.getUint16(28, true);
+      const dataStart = entry.lOffset + localHeaderSize + fnLen + extraLen;
+      if (entry.compMethod === 0) {
+        // Uncompressed STORE: zero-copy Blob slice supports full lazy GeoTIFF range reads
+        return { blob: zipFile.slice(dataStart, dataStart + entry.compSize), isFull: true };
+      }
+      if (entry.uncompSize > 0 && entry.uncompSize <= 35 * 1024 * 1024) {
+        const fullBlob = await extractZipEntry(zipFile, entry);
+        return { blob: fullBlob, isFull: true };
+      }
+      // Large deflated file (>35MB): stream-inflate only the header prefix
+      if (typeof fflate !== 'undefined' && fflate.Inflate) {
+        const sliceSize = Math.min(entry.compSize, maxCompBytes);
+        const compBytes = new Uint8Array(await zipFile.slice(dataStart, dataStart + sliceSize).arrayBuffer());
+        const chunks = [];
+        let total = 0;
+        const maxOut = 1024 * 1024;
+        try {
+          const infl = new fflate.Inflate((chunk) => {
+            if (total < maxOut) {
+              chunks.push(chunk);
+              total += chunk.byteLength;
+            }
+          });
+          infl.push(compBytes, false);
+        } catch (_) {}
+        if (chunks.length > 0) {
+          return { blob: new Blob(chunks), isFull: false };
+        }
+      }
+      return null;
+    }
+
+    function detectRoleFromMetadataText(text) {
+      if (!text) return {};
+      const t = String(text);
+      const out = {};
+      if (/\b(panchromatic|pancrom[aá]tica?|pan\s*band|band\s*8\b.*pan|PAN_BAND)\b/i.test(t)) {
+        out.isPanchromatic = true;
+        out.bandRole = 'pan';
+      } else if (/\b(QA_PIXEL|QA_RADSAT|QA_AEROSOL|QUALITY|CLOUD_MASK|MSK_DETFOO|MSK_QUALIT)\b/i.test(t)) {
+        out.isMask = true;
+        out.maskType = 'Máscaras (QA)';
+      } else if (/\b(VV|VH|HH|HV)\b.*\b(SAR|GRD|SIGMA0|BACKSCATTER)\b/i.test(t) || /\bSENTINEL-?1\b/i.test(t)) {
+        out.isSar = true;
+      }
+      if (!out.bandRole) {
+        if (/\b(red\b|rojo|band\s*4\b.*red|B0?4)\b/i.test(t)) out.bandRole = 'red';
+        else if (/\b(green\b|verde|band\s*3\b.*green|B0?3)\b/i.test(t)) out.bandRole = 'green';
+        else if (/\b(blue\b|azul|band\s*2\b.*blue|B0?2)\b/i.test(t)) out.bandRole = 'blue';
+        else if (/\b(nir\b|near.?infrared|B0?8A?)\b/i.test(t)) out.bandRole = 'nir';
+        else if (/\b(swir|short.?wave)\b/i.test(t)) out.bandRole = 'swir';
+      }
+      return out;
+    }
+
+    async function parseGeoTiffHeaderMetadata(blob) {
+      if (!blob || !window.GeoTIFF) return null;
+      let tiff = null;
+      try {
+        tiff = await window.GeoTIFF.fromBlob(blob);
+      } catch (_) {
+        try {
+          if (blob.size <= 35 * 1024 * 1024) {
+            tiff = await window.GeoTIFF.fromArrayBuffer(await blob.arrayBuffer());
+          }
+        } catch (__) {
+          return null;
+        }
+      }
+      if (!tiff) return null;
+      const img = await tiff.getImage();
+      const width = img.getWidth();
+      const height = img.getHeight();
+      const samplesPerPixel = img.getSamplesPerPixel ? img.getSamplesPerPixel() : 1;
+      const bitsPerSample = img.getBitsPerSample ? img.getBitsPerSample() : [8];
+      const geoKeys = (img.getGeoKeys ? img.getGeoKeys() : {}) || {};
+      const fd = img.fileDirectory || {};
+
+      let res = null;
+      try { res = img.getResolution ? img.getResolution() : null; } catch (_) {}
+      let bbox = null;
+      try { bbox = img.getBoundingBox ? img.getBoundingBox() : null; } catch (_) {}
+
+      if (!res && bbox && width > 0 && height > 0) {
+        res = [Math.abs(bbox[2] - bbox[0]) / width, Math.abs(bbox[3] - bbox[1]) / height];
+      }
+
+      let gsdMeters = null;
+      const epsg = geoKeys.ProjectedCSTypeGeoKey || geoKeys.GeographicTypeGeoKey || null;
+      if (res && isFinite(res[0]) && isFinite(res[1]) && Math.abs(res[0]) > 0 && Math.abs(res[1]) > 0) {
+        const isGeographic =
+          geoKeys.GTModelTypeGeoKey === 2 ||
+          (!geoKeys.ProjectedCSTypeGeoKey && Math.abs(res[0]) < 0.05 && bbox && Math.abs(bbox[1]) <= 90 && Math.abs(bbox[3]) <= 90);
+        if (isGeographic) {
+          const midLat = bbox ? (bbox[1] + bbox[3]) / 2 : 0;
+          const mY = Math.abs(res[1]) * 111320;
+          const mX = Math.abs(res[0]) * 111320 * Math.max(0.1, Math.cos(midLat * Math.PI / 180));
+          gsdMeters = (mX + mY) / 2;
+        } else {
+          const unitScale = (geoKeys.ProjLinearUnitsGeoKey === 9002 || geoKeys.ProjLinearUnitsGeoKey === 9003) ? 0.3048 : 1.0;
+          gsdMeters = ((Math.abs(res[0]) + Math.abs(res[1])) / 2) * unitScale;
+        }
+      }
+
+      const rawText = [fd.GDAL_METADATA || '', fd.ImageDescription || '', fd.Software || ''].join(' ');
+      const roleHints = detectRoleFromMetadataText(rawText);
+
+      return {
+        source: 'GeoTIFF',
+        width,
+        height,
+        samplesPerPixel,
+        bitsPerSample: Array.isArray(bitsPerSample) ? bitsPerSample[0] : bitsPerSample,
+        bbox,
+        epsg,
+        gsdMeters,
+        resLabel: formatGsdLabel(gsdMeters),
+        gdalMetadata: fd.GDAL_METADATA || '',
+        imageDescription: fd.ImageDescription || '',
+        ...roleHints
+      };
+    }
+
+    async function parseJp2HeaderMetadata(blob) {
+      if (!blob) return null;
+      const maxRead = Math.min(blob.size, 131072);
+      const buf = await blob.slice(0, maxRead).arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const view = new DataView(buf);
+      const meta = { source: 'JP2', width: 0, height: 0, samplesPerPixel: 1, gsdMeters: null, resLabel: null };
+
+      // 1. Scan for ihdr box (image width, height, num components)
+      for (let i = 0; i < bytes.length - 18; i++) {
+        if (bytes[i] === 0x69 && bytes[i + 1] === 0x68 && bytes[i + 2] === 0x64 && bytes[i + 3] === 0x72) {
+          const h = view.getUint32(i + 4, false);
+          const w = view.getUint32(i + 8, false);
+          const c = view.getUint16(i + 12, false);
+          if (w > 0 && h > 0 && w < 200000 && h < 200000 && c >= 1 && c <= 32) {
+            meta.height = h;
+            meta.width = w;
+            meta.samplesPerPixel = c;
+            break;
+          }
+        }
+      }
+
+      // 2. Scan for GeoJP2 UUID (b14bf8bd-083d-4b43-a5ae-8cd7d5a6ce03) containing embedded GeoTIFF
+      const geoUuid = [0xb1, 0x4b, 0xf8, 0xbd, 0x08, 0x3d, 0x4b, 0x43, 0xa5, 0xae, 0x8c, 0xd7, 0xd5, 0xa6, 0xce, 0x03];
+      for (let i = 0; i < bytes.length - 24; i++) {
+        if (bytes[i] === 0xb1 && bytes[i + 1] === 0x4b && bytes[i + 2] === 0xf8 && bytes[i + 3] === 0xbd) {
+          let match = true;
+          for (let k = 0; k < 16; k++) {
+            if (bytes[i + k] !== geoUuid[k]) { match = false; break; }
+          }
+          if (match) {
+            const boxLen = i >= 8 ? view.getUint32(i - 8, false) : 0;
+            const tiffStart = i + 16;
+            const tiffEnd = (boxLen > 24 && i - 8 + boxLen <= bytes.length) ? (i - 8 + boxLen) : bytes.length;
+            if (tiffEnd > tiffStart + 16) {
+              const embMeta = await parseGeoTiffHeaderMetadata(new Blob([bytes.slice(tiffStart, tiffEnd)]));
+              if (embMeta && embMeta.gsdMeters) {
+                Object.assign(meta, embMeta, {
+                  source: 'GeoJP2',
+                  width: meta.width || embMeta.width,
+                  height: meta.height || embMeta.height,
+                  samplesPerPixel: meta.samplesPerPixel || embMeta.samplesPerPixel
+                });
+                return meta;
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Scan for GMLJP2 <gml:offsetVector> XML text
+      try {
+        const text = new TextDecoder('latin1').decode(bytes);
+        const ovMatch = text.match(/<gml:offsetVector[^>]*>\s*([-0-9.eE]+)\s+([-0-9.eE]+)/i);
+        if (ovMatch) {
+          const vx = Math.abs(parseFloat(ovMatch[1])) || 0;
+          const vy = Math.abs(parseFloat(ovMatch[2])) || 0;
+          const gsd = Math.hypot(vx, vy);
+          if (gsd > 0 && isFinite(gsd)) {
+            meta.gsdMeters = gsd < 0.05 ? gsd * 111320 : gsd;
+            meta.resLabel = formatGsdLabel(meta.gsdMeters);
+            meta.source = 'GMLJP2';
+          }
+        }
+      } catch (_) {}
+
+      return meta.width > 0 || meta.gsdMeters ? meta : null;
+    }
+
+    async function parseSidecarMetadataFiles(zipFile, allEntries) {
+      const sidecarByFile = {};
+      const globalInfo = { sensor: null, isSar: false, panGsd: null, refGsd: null, thmGsd: null };
+      if (!Array.isArray(allEntries) || allEntries.length === 0) return { sidecarByFile, globalInfo };
+
+      const candidates = allEntries.filter(e =>
+        e && e.fileName &&
+        /\.(txt|xml|json|imd|dim|safe)$/i.test(e.fileName) &&
+        /(MTL|MTD_MSI|MTD_TL|manifest\.safe|\.imd$|\.dim$|metadata|stac)/i.test(e.fileName) &&
+        (!e.uncompSize || e.uncompSize < 5 * 1024 * 1024)
+      ).slice(0, 8);
+
+      for (const cand of candidates) {
+        try {
+          const blob = await getEntryBlob(zipFile, cand);
+          if (!blob) continue;
+          const text = await blob.text();
+
+          // Landsat MTL.txt
+          if (/GROUP\s*=\s*(LANDSAT_METADATA_FILE|L1_METADATA_FILE)/i.test(text) || /GRID_CELL_SIZE_REFLECTIVE/i.test(text)) {
+            const getVal = (key) => {
+              const m = text.match(new RegExp(`${key}\\s*=\\s*"?([^"\\r\\n]+)"?`, 'i'));
+              return m ? m[1].trim() : null;
+            };
+            const panGsd = parseFloat(getVal('GRID_CELL_SIZE_PANCHROMATIC')) || null;
+            const refGsd = parseFloat(getVal('GRID_CELL_SIZE_REFLECTIVE')) || null;
+            const thmGsd = parseFloat(getVal('GRID_CELL_SIZE_THERMAL')) || null;
+            globalInfo.sensor = getVal('SPACECRAFT_ID') || globalInfo.sensor;
+            globalInfo.panGsd = panGsd || globalInfo.panGsd;
+            globalInfo.refGsd = refGsd || globalInfo.refGsd;
+            globalInfo.thmGsd = thmGsd || globalInfo.thmGsd;
+
+            const isL7 = /LANDSAT_7/i.test(globalInfo.sensor || '');
+            const fileRegex = /FILE_NAME_(BAND_[A-Z0-9_]+|QUALITY_[A-Z0-9_]+)\s*=\s*"([^"]+)"/gi;
+            let fm;
+            while ((fm = fileRegex.exec(text)) !== null) {
+              const key = fm[1].toUpperCase();
+              const fName = fm[2].trim().toLowerCase();
+              const info = { source: 'MTL.txt' };
+              if (key.startsWith('QUALITY_')) {
+                info.isMask = true;
+                info.maskType = 'Máscaras (QA)';
+              } else if (key === 'BAND_8' && panGsd) {
+                info.gsdMeters = panGsd;
+                info.resLabel = formatGsdLabel(panGsd);
+                info.isPanchromatic = true;
+                info.bandRole = 'pan';
+              } else if (/_B(10|11|6)/.test(key) || key.includes('ST_B10')) {
+                const g = thmGsd || refGsd;
+                if (g) { info.gsdMeters = g; info.resLabel = formatGsdLabel(g); }
+                info.bandRole = 'thermal';
+              } else {
+                if (refGsd) { info.gsdMeters = refGsd; info.resLabel = formatGsdLabel(refGsd); }
+                if ((isL7 && key === 'BAND_3') || (!isL7 && (key === 'BAND_4' || key === 'BAND_SR_B4'))) info.bandRole = 'red';
+                else if ((isL7 && key === 'BAND_2') || (!isL7 && (key === 'BAND_3' || key === 'BAND_SR_B3'))) info.bandRole = 'green';
+                else if ((isL7 && key === 'BAND_1') || (!isL7 && (key === 'BAND_2' || key === 'BAND_SR_B2'))) info.bandRole = 'blue';
+                else if ((isL7 && key === 'BAND_4') || (!isL7 && (key === 'BAND_5' || key === 'BAND_SR_B5'))) info.bandRole = 'nir';
+              }
+              sidecarByFile[fName] = info;
+            }
+          }
+
+          // Sentinel-2 MTD XML
+          if (/MTD_MSI|S2[A-C]_OPER|Spectral_Information/i.test(text)) {
+            globalInfo.sensor = globalInfo.sensor || 'SENTINEL-2';
+            const imgRegex = /<IMAGE_FILE[^>]*>([^<]+)<\/IMAGE_FILE>/gi;
+            let im;
+            while ((im = imgRegex.exec(text)) !== null) {
+              const rel = im[1].trim();
+              const base = rel.split('/').pop().toLowerCase();
+              const rMatch = rel.match(/(10|20|60)m/i);
+              if (rMatch) {
+                const g = parseInt(rMatch[1], 10);
+                sidecarByFile[base] = { gsdMeters: g, resLabel: `${g}m`, source: 'MTD.xml' };
+                sidecarByFile[base + '.jp2'] = sidecarByFile[base];
+                sidecarByFile[base + '.tif'] = sidecarByFile[base];
+              }
+            }
+          }
+
+          // Sentinel-1 manifest.safe
+          if (/Sentinel-1/i.test(text) && /GRD|SAR/i.test(text)) {
+            globalInfo.sensor = 'SENTINEL-1';
+            globalInfo.isSar = true;
+          }
+        } catch (_) {}
+      }
+      return { sidecarByFile, globalInfo };
+    }
+
+    function bboxesOverlap(a, b) {
+      if (!a || !b || a.length < 4 || b.length < 4) return true;
+      const aMinX = Math.min(a[0], a[2]), aMaxX = Math.max(a[0], a[2]);
+      const aMinY = Math.min(a[1], a[3]), aMaxY = Math.max(a[1], a[3]);
+      const bMinX = Math.min(b[0], b[2]), bMaxX = Math.max(b[0], b[2]);
+      const bMinY = Math.min(b[1], b[3]), bMaxY = Math.max(b[1], b[3]);
+      return aMinX < bMaxX && aMaxX > bMinX && aMinY < bMaxY && aMaxY > bMinY;
+    }
+
+    async function inspectZipRasterMetadata(zipFile, tiffEntries, allZipEntries = []) {
+      if (!Array.isArray(tiffEntries) || tiffEntries.length === 0) return;
+      const { sidecarByFile, globalInfo } = await parseSidecarMetadataFiles(zipFile, allZipEntries);
+
+      // Inspect individual raster headers (parallelized in small batches of 4 for speed)
+      const batchSize = 4;
+      for (let i = 0; i < tiffEntries.length; i += batchSize) {
+        const batch = tiffEntries.slice(i, i + batchSize);
+        await Promise.all(batch.map(async (entry) => {
+          const fnLower = (entry.fileName || '').toLowerCase();
+          const baseNoExt = fnLower.replace(/\.[^.]+$/, '');
+          const sidecar = sidecarByFile[fnLower] || sidecarByFile[baseNoExt] || null;
+          let headerMeta = null;
+          try {
+            const hdrObj = await extractZipEntryHeaderBlob(zipFile, entry);
+            if (hdrObj && hdrObj.blob) {
+              if (/\.(jp2|j2k)$/i.test(fnLower)) {
+                headerMeta = await parseJp2HeaderMetadata(hdrObj.blob);
+              } else {
+                headerMeta = await parseGeoTiffHeaderMetadata(hdrObj.blob);
+              }
+            }
+          } catch (e) {
+            console.warn('[MetadataInspector] No se pudo leer cabecera de', entry.fileName, e?.message);
+          }
+
+          const merged = {
+            ...(sidecar || {}),
+            ...(headerMeta || {}),
+          };
+          // Keep sidecar bandRole / isPanchromatic / isMask if header didn't specify one
+          if (sidecar) {
+            if (sidecar.isPanchromatic && !merged.isPanchromatic) merged.isPanchromatic = true;
+            if (sidecar.isMask && !merged.isMask) { merged.isMask = true; merged.maskType = sidecar.maskType; }
+            if (sidecar.bandRole && !merged.bandRole) merged.bandRole = sidecar.bandRole;
+            if (!merged.gsdMeters && sidecar.gsdMeters) {
+              merged.gsdMeters = sidecar.gsdMeters;
+              merged.resLabel = sidecar.resLabel || formatGsdLabel(sidecar.gsdMeters);
+            }
+            if (headerMeta && sidecar.source && headerMeta.source) {
+              merged.source = `${headerMeta.source} + ${sidecar.source}`;
+            }
+          }
+          if (globalInfo.isSar) merged.isSar = true;
+          if (globalInfo.sensor && !merged.sensor) merged.sensor = globalInfo.sensor;
+
+          entry._meta = merged;
+        }));
+      }
+
+      // Cross-file spatial & structural panchromatic detection (works even on completely disorganized/renamed layers!)
+      const validNonMask = tiffEntries.filter(e => e._meta && !e._meta.isMask && !e._meta.isSar && e._meta.gsdMeters > 0);
+      if (validNonMask.length >= 2) {
+        // Group by formatted resolution
+        const byRes = {};
+        validNonMask.forEach(e => {
+          const lbl = e._meta.resLabel || formatGsdLabel(e._meta.gsdMeters);
+          if (!lbl) return;
+          if (!byRes[lbl]) byRes[lbl] = { gsd: e._meta.gsdMeters, entries: [] };
+          byRes[lbl].entries.push(e);
+        });
+        const sortedRes = Object.entries(byRes).sort((a, b) => a[1].gsd - b[1].gsd);
+        if (sortedRes.length >= 2) {
+          const finest = sortedRes[0][1];
+          const finestSingleBands = finest.entries.filter(e => (e._meta.samplesPerPixel || 1) === 1);
+          // Classic panchromatic signature: 1 single-band raster at finer resolution (ratio 1.6x–6.0x) overlapping >=3 coarser bands
+          if (finest.entries.length === 1 && finestSingleBands.length === 1) {
+            const panCand = finestSingleBands[0];
+            for (let k = 1; k < sortedRes.length; k++) {
+              const coarser = sortedRes[k][1];
+              const ratio = coarser.gsd / finest.gsd;
+              const totalCoarserBands = coarser.entries.reduce((acc, e) => acc + (e._meta.samplesPerPixel || 1), 0);
+              const overlaps = coarser.entries.some(ce => bboxesOverlap(panCand._meta.bbox, ce._meta.bbox));
+              if (ratio >= 1.6 && ratio <= 6.0 && totalCoarserBands >= 3 && overlaps) {
+                panCand._meta.isPanchromatic = true;
+                panCand._meta.bandRole = 'pan';
+                panCand._meta.panRatio = Number(ratio.toFixed(1));
+                panCand._meta.panTargetResLabel = sortedRes[k][0];
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function encodeSimpleRGBGeoTiff(rgbBytes, width, height, refImg) {
+      const fd = refImg?.fileDirectory || {};
+      const origW = refImg?.getWidth ? refImg.getWidth() : width;
+      const origH = refImg?.getHeight ? refImg.getHeight() : height;
+
+      let scale = [1, 1, 0];
+      if (fd.ModelPixelScale && fd.ModelPixelScale.length >= 2) {
+        scale = [
+          Math.abs(fd.ModelPixelScale[0]) * (origW / width),
+          Math.abs(fd.ModelPixelScale[1]) * (origH / height),
+          0
+        ];
+      } else if (refImg?.getResolution) {
+        try {
+          const r = refImg.getResolution();
+          scale = [Math.abs(r[0]) * (origW / width), Math.abs(r[1]) * (origH / height), 0];
+        } catch (_) {}
+      }
+
+      let tiepoint = [0, 0, 0, 0, 0, 0];
+      if (fd.ModelTiepoint && fd.ModelTiepoint.length >= 6) {
+        tiepoint = [0, 0, 0, fd.ModelTiepoint[3], fd.ModelTiepoint[4], fd.ModelTiepoint[5] || 0];
+      } else if (refImg?.getOrigin) {
+        try {
+          const o = refImg.getOrigin();
+          tiepoint = [0, 0, 0, o[0], o[1], 0];
+        } catch (_) {}
+      }
+
+      const geoKeyDir = fd.GeoKeyDirectory ? Array.from(fd.GeoKeyDirectory) : null;
+      const geoDoubleParams = fd.GeoDoubleParams ? Array.from(fd.GeoDoubleParams) : null;
+      const geoAsciiStr = typeof fd.GeoAsciiParams === 'string' ? (fd.GeoAsciiParams.endsWith('\0') ? fd.GeoAsciiParams : fd.GeoAsciiParams + '\0') : null;
+      const nodataStr = '0\0';
+
+      // Build IFD entries (must be sorted by tag ascending)
+      const tags = [
+        { id: 256, type: 4, count: 1, val: width },
+        { id: 257, type: 4, count: 1, val: height },
+        { id: 258, type: 3, count: 3, arr: [8, 8, 8] },
+        { id: 259, type: 3, count: 1, val: 1 },
+        { id: 262, type: 3, count: 1, val: 2 },
+        { id: 273, type: 4, count: 1, val: 0, isStripOffset: true },
+        { id: 277, type: 3, count: 1, val: 3 },
+        { id: 278, type: 4, count: 1, val: height },
+        { id: 279, type: 4, count: 1, val: rgbBytes.byteLength },
+        { id: 284, type: 3, count: 1, val: 1 },
+        { id: 33550, type: 12, count: 3, arr: scale },
+        { id: 33922, type: 12, count: 6, arr: tiepoint },
+      ];
+      if (geoKeyDir && geoKeyDir.length > 0) tags.push({ id: 34735, type: 3, count: geoKeyDir.length, arr: geoKeyDir });
+      if (geoDoubleParams && geoDoubleParams.length > 0) tags.push({ id: 34736, type: 12, count: geoDoubleParams.length, arr: geoDoubleParams });
+      if (geoAsciiStr) tags.push({ id: 34737, type: 2, count: geoAsciiStr.length, str: geoAsciiStr });
+      tags.push({ id: 42113, type: 2, count: nodataStr.length, str: nodataStr });
+
+      const typeSize = (t) => (t === 2 ? 1 : t === 3 ? 2 : t === 4 ? 4 : t === 12 ? 8 : 1);
+      const ifdOffset = 8;
+      const ifdSize = 2 + tags.length * 12 + 4;
+      let extraSize = 0;
+      tags.forEach(t => {
+        const bytes = t.count * typeSize(t.type);
+        if (bytes > 4) extraSize += bytes + (bytes % 2);
+      });
+      const pixelOffset = ifdOffset + ifdSize + extraSize;
+      const totalSize = pixelOffset + rgbBytes.byteLength;
+      const outBuf = new ArrayBuffer(totalSize);
+      const view = new DataView(outBuf);
+      const u8 = new Uint8Array(outBuf);
+
+      // TIFF Header (Little-endian II, 42, IFD offset 8)
+      view.setUint8(0, 0x49); view.setUint8(1, 0x49);
+      view.setUint16(2, 42, true);
+      view.setUint32(4, ifdOffset, true);
+
+      view.setUint16(ifdOffset, tags.length, true);
+      let entryPos = ifdOffset + 2;
+      let extraPos = ifdOffset + ifdSize;
+
+      for (const t of tags) {
+        view.setUint16(entryPos, t.id, true);
+        view.setUint16(entryPos + 2, t.type, true);
+        view.setUint32(entryPos + 4, t.count, true);
+        const bytes = t.count * typeSize(t.type);
+        if (t.isStripOffset) {
+          view.setUint32(entryPos + 8, pixelOffset, true);
+        } else if (bytes <= 4) {
+          if (t.str) {
+            for (let c = 0; c < t.str.length; c++) view.setUint8(entryPos + 8 + c, t.str.charCodeAt(c));
+          } else if (t.type === 3) {
+            view.setUint16(entryPos + 8, t.val, true);
+          } else {
+            view.setUint32(entryPos + 8, t.val, true);
+          }
+        } else {
+          view.setUint32(entryPos + 8, extraPos, true);
+          if (t.str) {
+            for (let c = 0; c < t.str.length; c++) view.setUint8(extraPos + c, t.str.charCodeAt(c));
+          } else if (t.type === 3) {
+            t.arr.forEach((v, idx) => view.setUint16(extraPos + idx * 2, v, true));
+          } else if (t.type === 12) {
+            t.arr.forEach((v, idx) => view.setFloat64(extraPos + idx * 8, v, true));
+          }
+          extraPos += bytes + (bytes % 2);
+        }
+        entryPos += 12;
+      }
+      view.setUint32(entryPos, 0, true); // next IFD = 0
+      u8.set(rgbBytes, pixelOffset);
+      return outBuf;
+    }
+
+    function computeBandPercentiles(arr, sampleStep = 4) {
+      const vals = [];
+      for (let i = 0; i < arr.length; i += sampleStep) {
+        const v = arr[i];
+        if (v > 0 && isFinite(v)) vals.push(v);
+      }
+      if (vals.length === 0) return { min: 0, max: 1 };
+      vals.sort((a, b) => a - b);
+      const p2 = vals[Math.floor(vals.length * 0.02)] ?? vals[0];
+      const p98 = vals[Math.floor(vals.length * 0.98)] ?? vals[vals.length - 1];
+      return { min: p2, max: p98 > p2 ? p98 : p2 + 1 };
+    }
+
+    async function createClientPansharpenedGeoTiff(zipFile, panEntry, msEntries, outBaseName) {
+      if (!window.GeoTIFF) throw new Error('GeoTIFF no está disponible para pansharpening');
+
+      showProgress('Extrayendo banda pancromática de alta resolución...', 20, 'Pansharpening');
+      const panBlob = await getEntryBlob(zipFile, panEntry);
+      const panTiff = await window.GeoTIFF.fromBlob(panBlob);
+      const panImg = await panTiff.getImage();
+      const origW = panImg.getWidth();
+      const origH = panImg.getHeight();
+      const maxEdge = 2048;
+      const scaleDown = Math.min(1, maxEdge / Math.max(origW, origH));
+      const outW = Math.max(1, Math.round(origW * scaleDown));
+      const outH = Math.max(1, Math.round(origH * scaleDown));
+
+      const panRasters = await panImg.readRasters({ width: outW, height: outH, samples: [0], resampleMethod: 'bilinear' });
+      const panData = panRasters[0];
+
+      // Determine RGB source from MS entries (either 1 multiband file >=3 bands, or 3 separate single-band files)
+      let rData, gData, bData;
+      const multiBandFile = msEntries.find(e => (e._meta?.samplesPerPixel || 1) >= 3);
+      if (multiBandFile) {
+        showProgress(`Leyendo bandas RGB multiespectrales (${multiBandFile.fileName})...`, 45, 'Pansharpening');
+        const msBlob = await getEntryBlob(zipFile, multiBandFile);
+        const msTiff = await window.GeoTIFF.fromBlob(msBlob);
+        const msImg = await msTiff.getImage();
+        const msRasters = await msImg.readRasters({ width: outW, height: outH, samples: [0, 1, 2], resampleMethod: 'bilinear' });
+        [rData, gData, bData] = msRasters;
+      } else {
+        const pickBand = (role, regex, fallbackIdx) =>
+          msEntries.find(e => e._meta?.bandRole === role) ||
+          msEntries.find(e => regex.test(e.fileName || '')) ||
+          msEntries[Math.min(fallbackIdx, msEntries.length - 1)];
+        const isL7 = msEntries.some(e => /L[ET]07/i.test(e.fileName || '')) || /L[ET]07/i.test(zipFile?.name || '');
+        const rEntry = pickBand('red', isL7 ? /B0?3/i : /(B0?4|red)/i, 0);
+        const gEntry = pickBand('green', isL7 ? /B0?2/i : /(B0?3|green)/i, Math.min(1, msEntries.length - 1));
+        const bEntry = pickBand('blue', isL7 ? /B0?1/i : /(B0?2|blue)/i, Math.min(2, msEntries.length - 1));
+
+        const readMsBand = async (entry, pct) => {
+          showProgress(`Leyendo banda multiespectral (${entry.fileName})...`, pct, 'Pansharpening');
+          const blob = await getEntryBlob(zipFile, entry);
+          const tiff = await window.GeoTIFF.fromBlob(blob);
+          const img = await tiff.getImage();
+          const ras = await img.readRasters({ width: outW, height: outH, samples: [0], resampleMethod: 'bilinear' });
+          return ras[0];
+        };
+        rData = await readMsBand(rEntry, 40);
+        gData = await readMsBand(gEntry, 55);
+        bData = await readMsBand(bEntry, 70);
+      }
+
+      showProgress('Aplicando fusión Brovey/IHS pancromática...', 82, 'Pansharpening');
+      const pStats = computeBandPercentiles(panData);
+      const rStats = computeBandPercentiles(rData);
+      const gStats = computeBandPercentiles(gData);
+      const bStats = computeBandPercentiles(bData);
+
+      const n = outW * outH;
+      const rgbOut = new Uint8Array(n * 3);
+      const pSpan = pStats.max - pStats.min;
+      const rSpan = rStats.max - rStats.min;
+      const gSpan = gStats.max - gStats.min;
+      const bSpan = bStats.max - bStats.min;
+
+      for (let i = 0; i < n; i++) {
+        const pv = panData[i];
+        const rv = rData[i], gv = gData[i], bv = bData[i];
+        if (pv === 0 && rv === 0 && gv === 0 && bv === 0) continue;
+        const pN = Math.max(0, Math.min(1, (pv - pStats.min) / pSpan));
+        const rN = Math.max(0, Math.min(1, (rv - rStats.min) / rSpan));
+        const gN = Math.max(0, Math.min(1, (gv - gStats.min) / gSpan));
+        const bN = Math.max(0, Math.min(1, (bv - bStats.min) / bSpan));
+        const intensity = (rN + gN + bN) / 3;
+        const factor = intensity > 0.01 ? (pN / intensity) : 1;
+        // Hybrid Brovey (70%) + IHS shift (30%) for crisp detail without color clipping
+        const delta = pN - intensity;
+        const rF = 0.7 * (rN * factor) + 0.3 * (rN + delta);
+        const gF = 0.7 * (gN * factor) + 0.3 * (gN + delta);
+        const bF = 0.7 * (bN * factor) + 0.3 * (bN + delta);
+        const o = i * 3;
+        rgbOut[o]     = Math.max(1, Math.min(255, Math.round(rF * 255)));
+        rgbOut[o + 1] = Math.max(1, Math.min(255, Math.round(gF * 255)));
+        rgbOut[o + 2] = Math.max(1, Math.min(255, Math.round(bF * 255)));
+      }
+
+      const geoTiffBuf = encodeSimpleRGBGeoTiff(rgbOut, outW, outH, panImg);
+      const panResLbl = panEntry._meta?.resLabel || 'PAN';
+      const outFileName = `${outBaseName}_Pansharpen_${panResLbl}.tif`;
+      return new File([geoTiffBuf], outFileName, { type: 'image/tiff' });
+    }
 
     function openTiffZipModal(entries, zipFile, opts = {}) {
       _pendingTiffZip = { entries, zipFile, opts };
       const $list = document.getElementById('importList');
-      const zipName = zipFile.name.replace(/\.zip$/i, '');
+      const zipName = (zipFile?.name || 'Capas Raster').replace(/\.zip$/i, '');
 
-      // Group by resolution (etiqueta explícita manda; si no hay, heurística por misión)
+      // Group by REAL metadata first (GeoTIFF / JP2 / MTL / XML); filename regexes only as fallback
       const resGroups = {};
-      const zipIsS2 = /S2[A-C]/i.test(zipFile.name);
-      const zipIsS1 = /S1[A-C]|_GRDH?_|_SLC_/i.test(zipFile.name);
-      const zipIsLandsat = /L[ETC]0[789]|LC0[89]|LE0?7|LT0?5/i.test(zipFile.name);
+      const groupMeta = {};
+      const zipIsS2 = /S2[A-C]/i.test(zipFile?.name || '') || entries.some(e => e._meta?.sensor === 'SENTINEL-2');
+      const zipIsS1 = /S1[A-C]|_GRDH?_|_SLC_/i.test(zipFile?.name || '') || entries.some(e => e._meta?.isSar);
+      const zipIsLandsat = /L[ETC]0[789]|LC0[89]|LE0?7|LT0?5/i.test(zipFile?.name || '') || entries.some(e => /LANDSAT/i.test(e._meta?.sensor || ''));
+
       entries.forEach((e, idx) => {
         const fn = e.fileName || '';
         const fpath = e.path || fn;
-        // Separar máscaras de calidad (Sentinel-2 QI_DATA / MSK_* y Landsat QA_*)
+        const mObj = e._meta || null;
+
+        // 1. Quality masks (from metadata or standard QA/QI naming)
+        if (mObj?.isMask) {
+          const mKey = mObj.maskType || 'Máscaras (QA)';
+          if (!resGroups[mKey]) resGroups[mKey] = [];
+          resGroups[mKey].push(idx);
+          return;
+        }
         if (/^(MSK_DETFOO|MSK_QUALIT|PVI|TCI)/i.test(fn) || /\/QI_DATA\//i.test(fpath)) {
           if (!resGroups['Máscaras (QI)']) resGroups['Máscaras (QI)'] = [];
           resGroups['Máscaras (QI)'].push(idx);
@@ -27334,68 +27980,116 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           resGroups['Máscaras (QA)'].push(idx);
           return;
         }
-        // Tag explícito: 10m, 20m, 60m, 30m, 15m en cualquier parte del nombre
-        const m = fn.match(/(?:^|[^0-9])(15|10|20|30|60)\s*m\b/i);
-        let res = m ? m[1].toLowerCase() + 'm' : 'Otras';
 
-        if (res === 'Otras' && (zipIsS1 || /s1[a-c]?-?iw-?grd/i.test(fn))) {
-            res = '10m (SAR)';
-        } else if (res === 'Otras' && (zipIsS2 || /S2[A-C]_/i.test(fn))) {
-            // Sentinel-2: B02,B03,B04,B08=10m · B05,B06,B07,B8A,B11,B12,SCL=20m · B01,B09,B10=60m
-            if (/(B0?5|B0?6|B0?7|B8A|B11|B12|scl|rededge|swir)/i.test(fn)) res = '20m';
-            else if (/(B0?1|B0?9|B10|coastal|aerosol|cirrus|vapor|water)/i.test(fn)) res = '60m';
-            else if (/(B0?2|B0?3|B0?4|B08|blue|green|red|nir)/i.test(fn)) res = '10m';
-        } else if (res === 'Otras' && (zipIsLandsat || /_B\d{1,2}[_.]/i.test(fn))) {
-            // Landsat: pancromática B8=15m (L1TP), resto multiespectral/térmica L2=30m
-            if (/_B0?8[_.]/i.test(fn)) res = '15m';
-            else if (/_B\d{1,2}[_.]/i.test(fn)) res = '30m';
+        // 2. Resolution: REAL metadata takes strict priority over filenames
+        let res = null;
+        let isPan = !!mObj?.isPanchromatic;
+        if (mObj?.resLabel) {
+          res = mObj.isSar ? `${mObj.resLabel} (SAR)` : mObj.resLabel;
+        }
+
+        // Fallback to filename/mission heuristics ONLY if binary/sidecar metadata wasn't available
+        if (!res) {
+          const m = fn.match(/(?:^|[^0-9])(0\.\d+|1\.5|15|10|20|30|60)\s*m\b/i);
+          if (m) res = m[1].toLowerCase() + 'm';
+        }
+        if (!res && (zipIsS1 || /s1[a-c]?-?iw-?grd/i.test(fn))) {
+          res = '10m (SAR)';
+        } else if (!res && (zipIsS2 || /S2[A-C]_/i.test(fn))) {
+          if (/(B0?5|B0?6|B0?7|B8A|B11|B12|scl|rededge|swir)/i.test(fn)) res = '20m';
+          else if (/(B0?1|B0?9|B10|coastal|aerosol|cirrus|vapor|water)/i.test(fn)) res = '60m';
+          else if (/(B0?2|B0?3|B0?4|B08|blue|green|red|nir)/i.test(fn)) res = '10m';
+        } else if (!res && (zipIsLandsat || /_B\d{1,2}[_.]/i.test(fn))) {
+          if (/_B0?8[_.]/i.test(fn)) { res = '15m'; isPan = true; }
+          else if (/_B\d{1,2}[_.]/i.test(fn)) res = '30m';
+        } else if (!res && /\b(pan|panchrom|pancrom)\b/i.test(fn)) {
+          isPan = true;
+          res = 'Pancromática';
+        }
+        if (!res) res = 'Otras';
+
+        // Tag panchromatic group clearly
+        if (isPan && !res.includes('Pancromática')) {
+          res = `${res} (Pancromática)`;
+          if (e._meta) e._meta.isPanchromatic = true;
         }
 
         if (!resGroups[res]) resGroups[res] = [];
         resGroups[res].push(idx);
+        if (!groupMeta[res]) {
+          groupMeta[res] = {
+            isPan,
+            source: mObj?.source || null,
+            dims: (mObj?.width && mObj?.height) ? `${mObj.width}×${mObj.height} px` : null,
+            epsg: mObj?.epsg || null,
+            totalBands: 0
+          };
+        }
+        groupMeta[res].totalBands += (mObj?.samplesPerPixel || 1);
       });
+
       _pendingTiffZip.resGroups = resGroups;
+      _pendingTiffZip.groupMeta = groupMeta;
       _pendingTiffZip.isS1 = zipIsS1;
 
       const resKeys = Object.keys(resGroups).sort((a,b) => {
          if (a.startsWith('Máscaras')) return 1;
          if (b.startsWith('Máscaras')) return -1;
-         const numA = parseInt(a) || 999;
-         const numB = parseInt(b) || 999;
+         const numA = parseFloat(a) || 999;
+         const numB = parseFloat(b) || 999;
          return numA - numB;
       });
 
       const realResKeys = resKeys.filter(k => !k.startsWith('Máscaras'));
+      const panGroupKey = realResKeys.find(k => groupMeta[k]?.isPan || k.includes('Pancromática')) || null;
+      const msGroupKey = realResKeys.find(k => k !== panGroupKey && (groupMeta[k]?.totalBands || resGroups[k].length) >= 3) || null;
+      const hasPanchromaticFusion = Boolean(!zipIsS1 && panGroupKey && msGroupKey);
+      _pendingTiffZip.panGroupKey = panGroupKey;
+      _pendingTiffZip.msGroupKey = msGroupKey;
+      _pendingTiffZip.hasPanchromaticFusion = hasPanchromaticFusion;
+
       const resSelectorHtml = realResKeys.length > 1 ? `
         <div class="flex items-center justify-between gap-2 p-3 bg-emerald-50/70 rounded-2xl border border-emerald-200 mb-3">
           <div class="flex flex-col">
             <span class="text-[10px] font-black uppercase tracking-tight text-emerald-900">Resolución de Importación</span>
-            <span class="text-[8px] text-emerald-700">Resoluciones detectadas en este archivo</span>
+            <span class="text-[8px] text-emerald-700">Detectado directamente de los metadatos del archivo</span>
           </div>
           <select id="zipTargetResolutionSelect" onchange="onZipTargetResolutionChange(this.value)" class="bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 text-[10px] font-black text-emerald-950 outline-none">
             <option value="native">Selección manual</option>
-            ${realResKeys.map((k, i) => `<option value="${k}" ${i === 0 ? 'selected' : ''}>${k} (${resGroups[k].length} bandas)</option>`).join('')}
+            ${hasPanchromaticFusion ? `<option value="pansharpen" selected>Fusión ${panGroupKey.replace(' (Pancromática)', '')} (PAN + ${msGroupKey})</option>` : ''}
+            ${realResKeys.map((k, i) => `<option value="${k}" ${(!hasPanchromaticFusion && i === 0) ? 'selected' : ''}>${k} (${resGroups[k].length} ${resGroups[k].length === 1 ? 'banda' : 'bandas'})</option>`).join('')}
           </select>
         </div>
       ` : '';
 
-      // Build resolution list with checkboxes — por defecto SOLO la resolución más
-      // fina viene marcada (10m antes que 20m/60m/30m; 'Otras' y 'Máscaras (QI)' al final).
-      $list.innerHTML = resSelectorHtml + resKeys.map((res, idx) => `
+      // Default checked groups: if Pansharpening is available, check PAN + MS; otherwise check finest non-mask resolution
+      const isDefaultChecked = (res, idx) => {
+        if (hasPanchromaticFusion) return res === panGroupKey || res === msGroupKey;
+        return idx === 0;
+      };
+
+      $list.innerHTML = resSelectorHtml + resKeys.map((res, idx) => {
+        const gm = groupMeta[res] || {};
+        const checked = isDefaultChecked(res, idx);
+        const metaParts = [`${resGroups[res].length} ${resGroups[res].length === 1 ? 'archivo' : 'bandas'}`];
+        if (gm.dims) metaParts.push(gm.dims);
+        if (gm.source) metaParts.push(gm.source);
+        return `
         <div class="flex items-center gap-4 p-4 bg-zinc-50 rounded-2xl border border-zinc-100 hover:border-black/20 hover:bg-white transition-all cursor-pointer group" onclick="toggleZipResCheck('${res}')">
-          <div class="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-500 group-hover:bg-purple-500 group-hover:text-white transition-colors">
-            <span class="material-symbols-outlined">layers</span>
+          <div class="w-10 h-10 rounded-xl ${gm.isPan ? 'bg-amber-500/15 text-amber-600 group-hover:bg-amber-500' : 'bg-purple-500/10 text-purple-500 group-hover:bg-purple-500'} flex items-center justify-center group-hover:text-white transition-colors">
+            <span class="material-symbols-outlined">${gm.isPan ? 'auto_awesome' : 'layers'}</span>
           </div>
           <div class="flex-1 flex flex-col min-w-0">
             <span class="text-[11px] font-black uppercase tracking-tight text-zinc-900 truncate">Resolución ${res}</span>
-            <span class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">${resGroups[res].length} bandas disponibles</span>
+            <span class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest truncate">${metaParts.join(' · ')}</span>
           </div>
           <div class="relative flex items-center">
-            <input type="checkbox" id="zip-res-chk-${res}" ${idx === 0 ? 'checked' : ''} class="w-5 h-5 accent-purple-500 rounded-lg border-zinc-300 focus:ring-0 pointer-events-none zip-res-chk" value="${res}">
+            <input type="checkbox" id="zip-res-chk-${res}" ${checked ? 'checked' : ''} class="w-5 h-5 accent-purple-500 rounded-lg border-zinc-300 focus:ring-0 pointer-events-none zip-res-chk" value="${res}">
           </div>
         </div>
-      `).join('');
-      // Repintar filas no marcadas + contador inicial
+      `;
+      }).join('');
+
       requestAnimationFrame(() => {
         document.querySelectorAll('.zip-res-chk').forEach(chk => {
           const parent = chk.closest('.group');
@@ -27408,13 +28102,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       });
 
       // Add mode toggle at bottom of list
+      const panShortRes = panGroupKey ? panGroupKey.replace(' (Pancromática)', '') : 'PAN';
       $list.innerHTML += `
         <div class="border-t border-zinc-200 pt-4 mt-4 space-y-3">
-          ${zipIsS1 ? '' : `
-          <div class="flex items-center gap-3 p-3 rounded-xl border-2 border-emerald-500 bg-emerald-500/5 cursor-pointer" id="zipModeFastRGB">
-            <input type="radio" name="zipTiffMode" value="fast_rgb" checked onchange="onZipTiffModeChange()">
+          ${hasPanchromaticFusion ? `
+          <div class="flex items-center gap-3 p-3 rounded-xl border-2 border-amber-500 bg-amber-500/5 cursor-pointer" id="zipModePansharpen">
+            <input type="radio" name="zipTiffMode" value="pansharpen" checked onchange="onZipTiffModeChange()">
             <div class="flex flex-col flex-1">
-              <span class="text-[10px] font-black uppercase tracking-tight text-emerald-700">Crear RGB Color Real (Recomendado)</span>
+              <span class="text-[10px] font-black uppercase tracking-tight text-amber-800">Fusión Pancromática · Pansharpening (${panShortRes})</span>
+              <span class="text-[8px] text-zinc-500">Fusiona la banda pancromática (${panShortRes}) con RGB (${msGroupKey}) para máxima nitidez en color real.</span>
+            </div>
+          </div>` : ''}
+          ${zipIsS1 ? '' : `
+          <div class="flex items-center gap-3 p-3 rounded-xl ${hasPanchromaticFusion ? 'border border-zinc-200 hover:bg-zinc-50' : 'border-2 border-emerald-500 bg-emerald-500/5'} cursor-pointer" id="zipModeFastRGB">
+            <input type="radio" name="zipTiffMode" value="fast_rgb" ${hasPanchromaticFusion ? '' : 'checked'} onchange="onZipTiffModeChange()">
+            <div class="flex flex-col flex-1">
+              <span class="text-[10px] font-black uppercase tracking-tight text-emerald-700">Crear RGB Color Real ${hasPanchromaticFusion ? '' : '(Recomendado)'}</span>
               <span class="text-[8px] text-zinc-400">Combina SOLO las 3 bandas de color real (Rojo, Verde, Azul). ¡Rápido y liviano!</span>
             </div>
           </div>`}
@@ -27456,6 +28159,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (_pendingTiffZip) _pendingTiffZip.targetResolution = val;
       if (!val || val === 'native') return;
       const chks = Array.from(document.querySelectorAll('.zip-res-chk'));
+      if (val === 'pansharpen' && _pendingTiffZip?.hasPanchromaticFusion) {
+        const { panGroupKey, msGroupKey } = _pendingTiffZip;
+        chks.forEach(c => {
+          c.checked = (c.value === panGroupKey || c.value === msGroupKey);
+          const parent = c.closest('.group');
+          if (parent) {
+            parent.classList.toggle('bg-zinc-50', c.checked);
+            parent.classList.toggle('border-zinc-200', c.checked);
+            parent.classList.toggle('bg-white', !c.checked);
+            parent.classList.toggle('border-zinc-100', !c.checked);
+          }
+        });
+        const panRadio = document.querySelector('input[name="zipTiffMode"][value="pansharpen"]');
+        if (panRadio) { panRadio.checked = true; onZipTiffModeChange(); }
+        updateZipSelCount();
+        return;
+      }
       const exactMatch = chks.find(c => c.value === val || c.value.startsWith(val));
       if (exactMatch) {
         chks.forEach(c => {
@@ -27503,7 +28223,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     
     function onZipTiffModeChange() {
       const mode = document.querySelector('input[name="zipTiffMode"]:checked')?.value;
-      document.getElementById('zipRgbSelectors').style.display = (mode === 'rgb' || mode === 'fast_rgb') ? 'grid' : 'none';
+      const rgbSel = document.getElementById('zipRgbSelectors');
+      if (rgbSel) rgbSel.style.display = (mode === 'rgb' || mode === 'fast_rgb') ? 'grid' : 'none';
       document.querySelectorAll('[id^="zipMode"]').forEach(el => {
         const radio = el.querySelector('input[name="zipTiffMode"]');
         el.className = `flex items-center gap-3 p-3 rounded-xl cursor-pointer ${radio?.checked ? 'border-2 border-purple-500 bg-purple-500/5' : 'border border-zinc-200 hover:bg-zinc-50'}`;
@@ -27516,7 +28237,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     async function confirmTiffZipImport() {
       if (!_pendingTiffZip) return;
-      const { entries, zipFile, opts, resGroups } = _pendingTiffZip;
+      const { entries, zipFile, opts, resGroups, panGroupKey, msGroupKey } = _pendingTiffZip;
       const targetRes = document.getElementById('zipTargetResolutionSelect')?.value || _pendingTiffZip.targetResolution || 'native';
       const mode = document.querySelector('input[name="zipTiffMode"]:checked')?.value || 'fast_rgb';
 
@@ -27538,42 +28259,71 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return;
       }
 
+      if (mode === 'pansharpen') {
+        try {
+          const panEntry = selectedEntries.find(e => e._meta?.isPanchromatic) ||
+                           (panGroupKey && resGroups[panGroupKey] ? entries[resGroups[panGroupKey][0]] : null);
+          let msEntries = selectedEntries.filter(e => e !== panEntry && !e._meta?.isMask);
+          if (msEntries.length === 0 && msGroupKey && resGroups[msGroupKey]) {
+            msEntries = resGroups[msGroupKey].map(i => entries[i]);
+          }
+          if (!panEntry || msEntries.length === 0) {
+            throw new Error('Se necesita la banda pancromática y bandas multiespectrales para fusionar');
+          }
+          const outBaseName = (zipFile?.name || 'Satelite').replace(/\.zip$/i, '');
+          const panFile = await createClientPansharpenedGeoTiff(zipFile, panEntry, msEntries, outBaseName);
+          showProgress(`Cargando imagen fusionada (${panFile.name})...`, 92, 'Pansharpening');
+          await loadTiff(panFile, opts);
+          hideProgress();
+          toast(`Fusión pancromática completada: ${panFile.name}`, 'success');
+        } catch (e) {
+          hideProgress();
+          console.error('[Pansharpen] Error:', e);
+          toast(`Error en fusión pancromática: ${e.message}`, 'error');
+        }
+        _pendingTiffZip = null;
+        return;
+      }
+
       if (mode === 'rgb' || mode === 'fast_rgb') {
-        const bandOptions = selectedEntries.map((e, i) => ({ name: e.fileName, idx: i }));
-        const getBest = (regex) => bandOptions.find(b => regex.test(b.name)) || bandOptions[0];
+        const bandOptions = selectedEntries.map((e, i) => ({ name: e.fileName, role: e._meta?.bandRole, idx: i }));
+        const getBest = (role, regex) => bandOptions.find(b => b.role === role) || bandOptions.find(b => regex.test(b.name)) || bandOptions[0];
         const isL7 = selectedEntries.some(e => /L[ET]07/i.test(e.fileName)) || /L[ET]07/i.test(zipFile?.name || '');
-        let R = getBest(isL7 ? /B0?3/i : /(B0?4|red)/i); // Red
-        let G = getBest(isL7 ? /B0?2/i : /(B0?3|green)/i); // Green
-        let B = getBest(isL7 ? /B0?1/i : /(B0?2|blue)/i); // Blue
+        let R = getBest('red', isL7 ? /B0?3/i : /(B0?4|red)/i); // Red
+        let G = getBest('green', isL7 ? /B0?2/i : /(B0?3|green)/i); // Green
+        let B = getBest('blue', isL7 ? /B0?1/i : /(B0?2|blue)/i); // Blue
         
         let finalEntries = selectedEntries;
         let renderBands = [R.idx, G.idx, B.idx];
         
         if (mode === 'fast_rgb') {
             finalEntries = [R, G, B].map(b => selectedEntries[b.idx]);
+            // Deduplicate if user only selected 1 band (e.g. single panchromatic band)
+            const uniqueEntries = [];
+            finalEntries.forEach(fe => { if (!uniqueEntries.includes(fe)) uniqueEntries.push(fe); });
+            finalEntries = uniqueEntries;
             renderBands = [0, 1, 2];
         }
         
-        showProgress(`Procesando ZIP y creando capa ${mode === 'fast_rgb' ? 'RGB rápida' : 'multibanda'} (${finalEntries.length} bandas)...`, 10);
-        const isVercelLive = location.hostname.includes('vercel.app') || (!location.hostname.includes('localhost') && !location.hostname.includes('127.0.0.1'));
+        showProgress(`Procesando y creando capa ${mode === 'fast_rgb' ? 'RGB rápida' : 'multibanda'} (${finalEntries.length} bandas)...`, 10);
+        const isVercelLive = zipFile?.isVirtualMultiFile || location.hostname.includes('vercel.app') || (!location.hostname.includes('localhost') && !location.hostname.includes('127.0.0.1'));
         if (isVercelLive) {
-          // En Vercel Serverless (sin GDAL en servidor), se extraen y suben las bandas seleccionadas a Cloudflare R2
-          showProgress(`Extrayendo ${finalEntries.length} banda(s) y subiendo a Cloudflare R2...`, 15);
+          showProgress(`Extrayendo ${finalEntries.length} banda(s) y cargando...`, 15);
           try {
             for (let i = 0; i < finalEntries.length; i++) {
               const entry = finalEntries[i];
               const pct = 15 + Math.round((i / finalEntries.length) * 80);
-              showProgress(`Subiendo a Cloudflare R2 (${i + 1}/${finalEntries.length}): ${entry.fileName}...`, pct);
-              const tiffBlob = await extractZipEntry(zipFile, entry);
-              const tiffFile = new File([tiffBlob], entry.fileName, { type: 'image/tiff' });
+              showProgress(`Cargando (${i + 1}/${finalEntries.length}): ${entry.fileName}...`, pct);
+              const tiffBlob = await getEntryBlob(zipFile, entry);
+              const tiffFile = entry.isDirectFile ? entry.fileObj : new File([tiffBlob], entry.fileName, { type: 'image/tiff' });
               await loadTiff(tiffFile, opts);
             }
             hideProgress();
-            toast(`Bandas satelitales importadas y subidas a Cloudflare R2`, 'success');
+            toast(`Bandas satelitales importadas correctamente`, 'success');
           } catch(vErr) {
             hideProgress();
             console.error('[Vercel Cloudflare R2 Zip Import] Error:', vErr);
-            toast(`Error subiendo bandas a Cloudflare R2: ${vErr.message}`, 'error');
+            toast(`Error importando bandas: ${vErr.message}`, 'error');
           }
           _pendingTiffZip = null;
           return;
@@ -27646,8 +28396,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const entry = selectedEntries[i];
             const pct = 10 + (i / selectedEntries.length) * 80;
             showProgress(`Importando (${i + 1}/${selectedEntries.length}): ${entry.fileName}`, pct);
-            const tiffBlob = await extractZipEntry(zipFile, entry);
-            const tiffFile = new File([tiffBlob], entry.fileName, { type: 'image/tiff' });
+            const tiffBlob = await getEntryBlob(zipFile, entry);
+            const tiffFile = entry.isDirectFile ? entry.fileObj : new File([tiffBlob], entry.fileName, { type: 'image/tiff' });
             await loadTiff(tiffFile, opts);
           }
           hideProgress();
@@ -37854,7 +38604,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         && !f.name.toLowerCase().endsWith('.gpkg')
                         && !f.name.toLowerCase().endsWith('.gpkg-wal')
                         && !f.name.toLowerCase().endsWith('.gpkg-shm')
-                        && !/\.(tiff?|img)$/i.test(f.name))
+                        && !/\.(tiff?|img|jp2|j2k)$/i.test(f.name))
               .map(async file => {
                   try {
                       const res = await uploadFileToSupabase(file);
@@ -37881,7 +38631,36 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           return 0;
       });
 
+      // Múltiples capas raster sueltas/desorganizadas: analizar metadatos reales y abrir modal inteligente
+      const hasQgisFile = sortedFiles.some(f => /\.(qgz|qgs)$/i.test(f.name));
+      const looseRasters = (!opts.isRestored && !hasQgisFile)
+          ? sortedFiles.filter(f => /\.(tiff?|img|jp2|j2k)$/i.test(f.name))
+          : [];
+      const handledLooseRasters = new Set();
+      if (looseRasters.length > 1) {
+          const looseSidecars = sortedFiles
+              .filter(f => /\.(txt|xml|json|imd|dim|safe)$/i.test(f.name))
+              .map(f => ({ fileName: f.name, path: f.webkitRelativePath || f.name, isDirectFile: true, fileObj: f, uncompSize: f.size }));
+          const virtualEntries = looseRasters.map(f => ({
+              fileName: f.name,
+              path: f.webkitRelativePath || f.name,
+              isDirectFile: true,
+              fileObj: f,
+              uncompSize: f.size
+          }));
+          showProgress(`Leyendo metadatos reales de ${looseRasters.length} capas sueltas...`, 25, 'Inspector de Metadatos');
+          try {
+              await inspectZipRasterMetadata(null, virtualEntries, looseSidecars);
+          } catch (metaErr) {
+              console.warn('[MultiFileMetadata] Fallback:', metaErr);
+          }
+          hideProgress();
+          openTiffZipModal(virtualEntries, { name: `${looseRasters.length} capas raster`, isVirtualMultiFile: true }, opts);
+          looseRasters.forEach(f => handledLooseRasters.add(f));
+      }
+
       for (const file of sortedFiles) {
+          if (handledLooseRasters.has(file)) continue;
           const name = file.name.toLowerCase();
           if (window._loadedByQgisFiles && window._loadedByQgisFiles.has(name)) {
               continue;
