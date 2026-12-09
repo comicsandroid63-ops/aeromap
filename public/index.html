@@ -10832,8 +10832,14 @@
 
           <!-- 6. Teledetección, Multibanda e Índices -->
           <div class="space-y-2">
-            <span class="text-[10px] font-black uppercase tracking-widest text-emerald-600">6. Teledetección, Multibanda e Índices (ia)</span>
+            <span class="text-[10px] font-black uppercase tracking-widest text-emerald-600">6. Teledetección, Preprocesamiento Satelital e Índices (ia)</span>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button onclick="closeRasterAdvancedModal(); openRasterToolModal('pansharpen_layers');" class="p-3 rounded-xl border border-amber-200 bg-amber-50/30 hover:border-amber-500 hover:bg-amber-50/70 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Pansharpening (Fusión Pancromática)</div><p class="text-[10px] text-zinc-500">Fusiona capas cargadas (Brovey, IHS, Gram-Schmidt).</p></button>
+              <button onclick="closeRasterAdvancedModal(); openRasterToolModal('cloud_mask');" class="p-3 rounded-xl border border-sky-200 bg-sky-50/30 hover:border-sky-500 hover:bg-sky-50/70 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Máscara de Nubes y Sombras</div><p class="text-[10px] text-zinc-500">QA_PIXEL (Landsat), SCL (Sentinel-2) o personalizado.</p></button>
+              <button onclick="closeRasterAdvancedModal(); openRasterToolModal('radiometric_calib');" class="p-3 rounded-xl border border-orange-200 bg-orange-50/30 hover:border-orange-500 hover:bg-orange-50/70 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Calibración Radiométrica y LST (°C)</div><p class="text-[10px] text-zinc-500">DN → Reflectancia TOA / DOS1 y Temperatura B10/B11/B6.</p></button>
+              <button onclick="closeRasterAdvancedModal(); openRasterToolModal('sar_tools');" class="p-3 rounded-xl border border-purple-200 bg-purple-50/30 hover:border-purple-500 hover:bg-purple-50/70 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Herramientas SAR (Sentinel-1)</div><p class="text-[10px] text-zinc-500">Speckle (Lee/Frost/Mediana), dB, VV/VH y RVI.</p></button>
+              <button onclick="closeRasterAdvancedModal(); openRasterToolModal('extract_band');" class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/30 hover:border-emerald-500 hover:bg-emerald-50/70 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Extraer Bandas (ExtractBand)</div><p class="text-[10px] text-zinc-500">Separa bandas individuales de un ráster multibanda.</p></button>
+              <button onclick="closeRasterAdvancedModal(); openSpectralProfilePanel();" class="p-3 rounded-xl border border-indigo-200 bg-indigo-50/30 hover:border-indigo-500 hover:bg-indigo-50/70 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Perfil Espectral Interactivo</div><p class="text-[10px] text-zinc-500">Clic en mapa para graficar firma espectral y exportar CSV.</p></button>
               <button onclick="closeRasterAdvancedModal(); openRasterToolModal('composite_bands');" class="p-3 rounded-xl border border-zinc-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition-all"><div class="text-xs font-bold text-zinc-900">CompositeBands</div><p class="text-[10px] text-zinc-500">Apilar bandas en ráster multibanda.</p></button>
               <button onclick="closeRasterAdvancedModal(); openRasterToolModal('change_detection');" class="p-3 rounded-xl border border-zinc-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition-all"><div class="text-xs font-bold text-zinc-900">ComputeChangeRaster</div><p class="text-[10px] text-zinc-500">Detección de cambios T1 vs T2.</p></button>
               <button onclick="closeRasterAdvancedModal(); openRasterToolModal('spectral_indices');" class="p-3 rounded-xl border border-zinc-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition-all"><div class="text-xs font-bold text-zinc-900">Índices (EVI, NBR, HeatIndex, Windchill)</div><p class="text-[10px] text-zinc-500">NDVI, NDWI, SAVI, NDBI, EVI, NBR.</p></button>
@@ -60527,6 +60533,135 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 desc: 'Normaliza valores a escala [0..100] (Lineal, Log, Sigmoide) o divide en N zonas iguales (Slice).',
                 html: () => `<div class="grid grid-cols-2 gap-2">${_sel('srRescaleMode', 'Función', '<option value="linear">Rescale Lineal (0-100)</option><option value="log">Rescale Logarítmico</option><option value="sigmoid">Rescale Sigmoide</option><option value="slice">Slice (N clases iguales)</option>')}${_num('srSliceN', 'N clases (para Slice)', 5, 2, 1)}</div>`
             },
+            pansharpen_layers: {
+                title: 'Pansharpening (Fusión Pancromática)', subtitle: 'TELEDETECCIÓN · ALTA RESOLUCIÓN', icon: 'auto_awesome',
+                color: 'text-amber-600', bg: 'bg-amber-500/10', btn: 'Fusionar Capas', btnColor: 'bg-amber-600 hover:bg-amber-700',
+                desc: 'Fusiona una capa pancromática de alta resolución (Capa Principal arriba) con capas multiespectrales ya cargadas (1 multibanda o 3 bandas R/G/B).',
+                html: () => `
+                <div class="space-y-2.5">
+                  ${_sel('srPanSourceMode', 'Origen Multiespectral', '<option value="multiband">1 Capa Multibanda (≥3 bandas)</option><option value="separate">3 Capas Separadas (Rojo, Verde, Azul)</option>')}
+                  <div id="srPanMultiWrap">${_sel('srPanMsLayer', 'Capa Multiespectral (RGB / ≥3 bandas)', _rOpts())}</div>
+                  <div id="srPanSepWrap" class="hidden grid grid-cols-3 gap-2">
+                    ${_sel('srPanRLayer', 'Banda Roja (R)', _rOpts())}
+                    ${_sel('srPanGLayer', 'Banda Verde (G)', _rOpts())}
+                    ${_sel('srPanBLayer', 'Banda Azul (B)', _rOpts())}
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${_sel('srPanMethod', 'Método de Fusión', '<option value="brovey">Brovey (Clásico)</option><option value="ihs">IHS (Intensidad-Tono-Saturación)</option><option value="gram_schmidt">Gram-Schmidt (Adaptativo)</option><option value="hybrid" selected>Híbrido Brovey + IHS</option>')}
+                    ${_sel('srPanStretch', 'Estiramiento Radiométrico', '<option value="p2_98" selected>Percentil 2% - 98%</option><option value="p1_99">Percentil 1% - 99%</option><option value="minmax">Mínimo - Máximo</option><option value="none">Sin estiramiento</option>')}
+                  </div>
+                  <div class="grid grid-cols-4 gap-2">
+                    ${_num('srPanWR', 'Peso R', 0.33, 0, 0.05)}
+                    ${_num('srPanWG', 'Peso G', 0.34, 0, 0.05)}
+                    ${_num('srPanWB', 'Peso B', 0.33, 0, 0.05)}
+                    ${_sel('srPanMaxRes', 'Res. Máx', '<option value="512">512 px</option><option value="1024">1024 px</option><option value="2048" selected>2048 px</option>')}
+                  </div>
+                </div>`
+            },
+            cloud_mask: {
+                title: 'Máscara de Nubes y Sombras', subtitle: 'TELEDETECCIÓN · CLOUD MASKING', icon: 'cloud_off',
+                color: 'text-sky-600', bg: 'bg-sky-500/10', btn: 'Aplicar Máscara', btnColor: 'bg-sky-600 hover:bg-sky-700',
+                desc: 'Enmascara nubes, cirros y sombras en la capa principal usando la banda QA_PIXEL (Landsat), SCL (Sentinel-2) o valores personalizados.',
+                html: () => `
+                <div class="space-y-2.5">
+                  ${_sel('srCloudMaskLayer', 'Capa de Máscara (QA_PIXEL / SCL / BQA)', _rOpts())}
+                  ${_sel('srCloudSensor', 'Esquema de Máscara', '<option value="landsat_c2">Landsat Collection 2 (QA_PIXEL · Bits)</option><option value="sentinel2_scl">Sentinel-2 L2A (SCL · Clases 0–11)</option><option value="landsat_c1">Landsat Collection 1 (BQA · Bits)</option><option value="custom">Personalizado (Valores / Umbral)</option>')}
+                  <div id="srCloudOptsLandsatC2" class="p-3 bg-zinc-50 rounded-xl border border-zinc-200 space-y-1.5">
+                    <span class="text-[10px] font-bold uppercase text-zinc-500 block">Bits QA_PIXEL a enmascarar (Landsat C2)</span>
+                    <div class="grid grid-cols-2 gap-1.5 text-xs">
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-l2" value="1" checked> Bit 1 · Nube dilatada</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-l2" value="2" checked> Bit 2 · Cirros</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-l2" value="3" checked> Bit 3 · Nube</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-l2" value="4" checked> Bit 4 · Sombra de nube</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-l2" value="5"> Bit 5 · Nieve / Hielo</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-l2" value="0" checked> Bit 0 · Relleno (Fill)</label>
+                    </div>
+                  </div>
+                  <div id="srCloudOptsS2" class="hidden p-3 bg-zinc-50 rounded-xl border border-zinc-200 space-y-1.5">
+                    <span class="text-[10px] font-bold uppercase text-zinc-500 block">Clases SCL a enmascarar (Sentinel-2)</span>
+                    <div class="grid grid-cols-2 gap-1.5 text-xs">
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-s2" value="1" checked> 1 · Saturado / Defectuoso</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-s2" value="3" checked> 3 · Sombra de nube</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-s2" value="8" checked> 8 · Nube prob. media</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-s2" value="9" checked> 9 · Nube prob. alta</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-s2" value="10" checked> 10 · Cirros delgados</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="sr-cm-s2" value="11"> 11 · Nieve / Hielo</label>
+                    </div>
+                  </div>
+                  <div id="srCloudOptsCustom" class="hidden grid grid-cols-2 gap-2">
+                    ${_sel('srCloudCustomOp', 'Condición', '<option value="in">Igual a lista (ej. 8,9,10)</option><option value="gt">Mayor que (>)</option><option value="lt">Menor que (<)</option>')}
+                    ${_txt('srCloudCustomVals', 'Valores / Umbral', '8,9,10', 'ej. 8,9,10 o 200')}
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${_num('srCloudBuffer', 'Dilatación / Buffer (px)', 0, 0, 1)}
+                    ${_sel('srCloudFill', 'Relleno de píxel enmascarado', '<option value="nodata">Transparente (NoData)</option><option value="interp">Interpolar con vecinos</option>')}
+                  </div>
+                </div>`
+            },
+            radiometric_calib: {
+                title: 'Calibración Radiométrica / Atmosférica y LST', subtitle: 'TELEDETECCIÓN · RADIOMETRÍA Y TÉRMICA', icon: 'thermostat',
+                color: 'text-orange-600', bg: 'bg-orange-500/10', btn: 'Calibrar Capa', btnColor: 'bg-orange-600 hover:bg-orange-700',
+                desc: 'Convierte DN a Reflectancia TOA, aplica Corrección Atmosférica DOS1 o calcula Temperatura Superficial (LST en °C / K) desde bandas térmicas.',
+                html: () => `
+                <div class="space-y-2.5">
+                  ${_sel('srCalibMode', 'Proceso Radiométrico', '<option value="toa">Reflectancia TOA (Landsat L1 DN → TOA)</option><option value="dos1">Corrección Atmosférica DOS1 (TOA - Objeto Oscuro)</option><option value="sr_scale">Reflectancia Superficial (Landsat L2 / Sentinel-2)</option><option value="lst_l8_b10">Temperatura Superficial LST · Landsat 8/9 B10 (L1)</option><option value="lst_l8_b11">Temperatura Superficial LST · Landsat 8/9 B11 (L1)</option><option value="lst_l2_st">Temperatura Superficial LST · Landsat C2 L2 (ST_B10)</option><option value="lst_l5_b6">Temperatura Superficial LST · Landsat 5/7 B6 (L1)</option>')}
+                  <div id="srCalibReflParams" class="grid grid-cols-2 gap-2">
+                    ${_num('srCalibMult', 'Factor Multiplicativo (MULT)', 0.00002, -10, 'any')}
+                    ${_num('srCalibAdd', 'Factor Aditivo (ADD)', -0.1, -1000, 'any')}
+                    ${_num('srCalibSunElev', 'Elevación Solar (°)', 55, 1, 0.1)}
+                    ${_num('srCalibDarkPct', 'DOS1 Percentil Oscuro (%)', 1, 0, 0.5)}
+                  </div>
+                  <div id="srCalibLstParams" class="hidden grid grid-cols-2 gap-2">
+                    ${_num('srCalibML', 'RADIANCE_MULT (ML)', 0.0003342, 0, 'any')}
+                    ${_num('srCalibAL', 'RADIANCE_ADD (AL)', 0.1, -1000, 'any')}
+                    ${_num('srCalibK1', 'Constante K1', 774.8853, 0, 'any')}
+                    ${_num('srCalibK2', 'Constante K2', 1321.0789, 0, 'any')}
+                    ${_num('srCalibEmis', 'Emisividad Superficial (ε)', 0.98, 0.5, 0.01)}
+                    ${_sel('srCalibUnit', 'Unidad de Salida', '<option value="C">Grados Celsius (°C)</option><option value="K">Kelvin (K)</option>')}
+                  </div>
+                </div>`
+            },
+            sar_tools: {
+                title: 'Herramientas SAR (Sentinel-1)', subtitle: 'RADAR DE APERTURA SINTÉTICA · SAR', icon: 'radar',
+                color: 'text-purple-600', bg: 'bg-purple-500/10', btn: 'Procesar SAR', btnColor: 'bg-purple-600 hover:bg-purple-700',
+                desc: 'Aplica filtros de moteado (Lee, Frost, Mediana), convierte a decibelios (10·log10) o calcula índices Dual-Pol (VV/VH, RVI, RGB SAR).',
+                html: () => `
+                <div class="space-y-2.5">
+                  ${_sel('srSarOp', 'Operación SAR', '<option value="db">Conversión a Decibelios (dB = 10·log10(σ0))</option><option value="speckle">Filtro de Moteado (Speckle Filter)</option><option value="speckle_db">Filtro Speckle + Conversión a dB</option><option value="ratio_vv_vh">Índice Dual-Pol: Ratio VV / VH</option><option value="rvi">Índice Radar de Vegetación (RVI = 4·VH / (VV + VH))</option><option value="sar_rgb">Compuesto Falso Color SAR (R=VV, G=VH, B=VV/VH)</option>')}
+                  <div id="srSarSpeckleWrap" class="grid grid-cols-3 gap-2">
+                    ${_sel('srSarFilter', 'Filtro Speckle', '<option value="lee">Lee (Adaptativo)</option><option value="frost">Frost (Exponencial)</option><option value="median">Mediana</option>')}
+                    ${_sel('srSarWin', 'Ventana', '<option value="3" selected>3 × 3</option><option value="5">5 × 5</option><option value="7">7 × 7</option>')}
+                    ${_num('srSarEnl', 'ENL / Damping', 4, 0.5, 0.5)}
+                  </div>
+                  <div id="srSarDualWrap" class="hidden">
+                    ${_sel('srSarVhLayer', 'Segunda Polarización (VH)', _rOpts())}
+                  </div>
+                  <div id="srSarDbWrap" class="grid grid-cols-2 gap-2">
+                    ${_num('srSarDbMin', 'Rango dB Mínimo', -25, -60, 1)}
+                    ${_num('srSarDbMax', 'Rango dB Máximo', 0, -40, 1)}
+                  </div>
+                </div>`
+            },
+            extract_band: {
+                title: 'Extraer Bandas (ExtractBand)', subtitle: 'TELEDETECCIÓN · SEPARACIÓN DE BANDAS', icon: 'call_split',
+                color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Extraer Bandas', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
+                desc: 'Extrae una o varias bandas individuales de un ráster multibanda ya cargado como capas GeoTIFF independientes.',
+                html: () => `
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Bandas disponibles en la capa seleccionada</span>
+                    <div class="flex gap-2">
+                      <button type="button" onclick="document.querySelectorAll('.sr-ext-band-chk').forEach(c=>c.checked=true)" class="text-[10px] font-bold text-emerald-600 hover:underline">Todas</button>
+                      <button type="button" onclick="document.querySelectorAll('.sr-ext-band-chk').forEach(c=>c.checked=false)" class="text-[10px] font-bold text-zinc-400 hover:underline">Ninguna</button>
+                    </div>
+                  </div>
+                  <div id="srExtractBandsList" class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-zinc-50 rounded-xl border border-zinc-200 max-h-44 overflow-y-auto"></div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${_txt('srExtPrefix', 'Prefijo de salida (opcional)', '', 'ej. Escena_')}
+                    ${_sel('srExtPalette', 'Visualización', '<option value="gray">Escala de Grises (Nativo)</option><option value="viridis">Pseudocolor Viridis</option>')}
+                  </div>
+                </div>`
+            },
             composite_bands: {
                 title: 'CompositeBands (Apilar Bandas)', subtitle: 'TELEDETECCIÓN · ARCGIS IA', icon: 'layers',
                 color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Apilar Bandas', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
@@ -60607,6 +60742,116 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         dynParams.innerHTML = cfg.html();
         document.getElementById('singleRasterNotice').classList.add('hidden');
 
+        // Dynamic UI bindings for Remote Sensing & Satellite Preprocessing tools
+        if (_currentRasterTool === 'pansharpen_layers') {
+            const srcMode = document.getElementById('srPanSourceMode');
+            const syncPan = () => {
+                const isSep = srcMode?.value === 'separate';
+                document.getElementById('srPanMultiWrap')?.classList.toggle('hidden', isSep);
+                document.getElementById('srPanSepWrap')?.classList.toggle('hidden', !isSep);
+            };
+            srcMode?.addEventListener('change', syncPan);
+            // Auto-detect if loaded layers are single-band (e.g. Landsat B2/B3/B4 + B8)
+            const hasMulti = rasterLayers.some(l => (l.bands || 1) >= 3);
+            if (!hasMulti && rasterLayers.length >= 3 && srcMode) {
+                srcMode.value = 'separate';
+                const pickId = (rx, fb) => (rasterLayers.find(l => rx.test(l.name)) || rasterLayers[Math.min(fb, rasterLayers.length - 1)])?.id;
+                const rEl = document.getElementById('srPanRLayer');
+                const gEl = document.getElementById('srPanGLayer');
+                const bEl = document.getElementById('srPanBLayer');
+                if (rEl) rEl.value = pickId(/(B0?4|_red)/i, 0) || rEl.value;
+                if (gEl) gEl.value = pickId(/(B0?3|_green)/i, 1) || gEl.value;
+                if (bEl) bEl.value = pickId(/(B0?2|_blue)/i, 2) || bEl.value;
+                const panL = rasterLayers.find(l => /(B0?8|pan|pancrom)/i.test(l.name));
+                if (panL) sel.value = panL.id;
+            }
+            syncPan();
+        } else if (_currentRasterTool === 'cloud_mask') {
+            const sensorSel = document.getElementById('srCloudSensor');
+            const syncCloud = () => {
+                const v = sensorSel?.value;
+                document.getElementById('srCloudOptsLandsatC2')?.classList.toggle('hidden', v !== 'landsat_c2' && v !== 'landsat_c1');
+                document.getElementById('srCloudOptsS2')?.classList.toggle('hidden', v !== 'sentinel2_scl');
+                document.getElementById('srCloudOptsCustom')?.classList.toggle('hidden', v !== 'custom');
+            };
+            sensorSel?.addEventListener('change', syncCloud);
+            const maskL = rasterLayers.find(l => /(QA_PIXEL|BQA|SCL|MSK)/i.test(l.name));
+            const maskSel = document.getElementById('srCloudMaskLayer');
+            if (maskL && maskSel) {
+                maskSel.value = maskL.id;
+                if (/SCL/i.test(maskL.name) && sensorSel) sensorSel.value = 'sentinel2_scl';
+                else if (/BQA/i.test(maskL.name) && sensorSel) sensorSel.value = 'landsat_c1';
+            }
+            syncCloud();
+        } else if (_currentRasterTool === 'radiometric_calib') {
+            const modeSel = document.getElementById('srCalibMode');
+            const syncCalib = () => {
+                const v = modeSel?.value || 'toa';
+                const isLst = v.startsWith('lst_');
+                document.getElementById('srCalibReflParams')?.classList.toggle('hidden', isLst);
+                document.getElementById('srCalibLstParams')?.classList.toggle('hidden', !isLst);
+                if (v === 'sr_scale') {
+                    document.getElementById('srCalibMult').value = 0.0000275;
+                    document.getElementById('srCalibAdd').value = -0.2;
+                } else if (v === 'toa' || v === 'dos1') {
+                    document.getElementById('srCalibMult').value = 0.00002;
+                    document.getElementById('srCalibAdd').value = -0.1;
+                } else if (v === 'lst_l8_b10') {
+                    document.getElementById('srCalibML').value = 0.0003342;
+                    document.getElementById('srCalibAL').value = 0.1;
+                    document.getElementById('srCalibK1').value = 774.8853;
+                    document.getElementById('srCalibK2').value = 1321.0789;
+                } else if (v === 'lst_l8_b11') {
+                    document.getElementById('srCalibML').value = 0.0003342;
+                    document.getElementById('srCalibAL').value = 0.1;
+                    document.getElementById('srCalibK1').value = 480.8883;
+                    document.getElementById('srCalibK2').value = 1201.1442;
+                } else if (v === 'lst_l2_st') {
+                    document.getElementById('srCalibML').value = 0.00341802;
+                    document.getElementById('srCalibAL').value = 149.0;
+                    document.getElementById('srCalibK1').value = 0;
+                    document.getElementById('srCalibK2').value = 0;
+                } else if (v === 'lst_l5_b6') {
+                    document.getElementById('srCalibML').value = 0.055375;
+                    document.getElementById('srCalibAL').value = 1.18243;
+                    document.getElementById('srCalibK1').value = 607.76;
+                    document.getElementById('srCalibK2').value = 1260.56;
+                }
+            };
+            modeSel?.addEventListener('change', syncCalib);
+            syncCalib();
+        } else if (_currentRasterTool === 'sar_tools') {
+            const opSel = document.getElementById('srSarOp');
+            const syncSar = () => {
+                const v = opSel?.value || 'db';
+                const needsDual = v === 'ratio_vv_vh' || v === 'rvi' || v === 'sar_rgb';
+                const needsSpeckle = v === 'speckle' || v === 'speckle_db';
+                const needsDb = v === 'db' || v === 'speckle_db';
+                document.getElementById('srSarDualWrap')?.classList.toggle('hidden', !needsDual);
+                document.getElementById('srSarSpeckleWrap')?.classList.toggle('hidden', !needsSpeckle);
+                document.getElementById('srSarDbWrap')?.classList.toggle('hidden', !needsDb);
+            };
+            opSel?.addEventListener('change', syncSar);
+            const vhL = rasterLayers.find(l => /\bvh\b|_vh_|[-_]vh[-_.]/i.test(l.name));
+            if (vhL && document.getElementById('srSarVhLayer')) document.getElementById('srSarVhLayer').value = vhL.id;
+            syncSar();
+        } else if (_currentRasterTool === 'extract_band') {
+            const renderBandChecks = () => {
+                const lyr = rasterLayers.find(l => String(l.id) === String(sel.value)) || rasterLayers[0];
+                const nB = Math.max(1, lyr?.bands || lyr?._gridData?.bands?.length || lyr?.georaster?.values?.length || 1);
+                const wrap = document.getElementById('srExtractBandsList');
+                if (!wrap) return;
+                const bandNames = ['Banda 1 (R)', 'Banda 2 (G)', 'Banda 3 (B)', 'Banda 4 (NIR)', 'Banda 5', 'Banda 6', 'Banda 7', 'Banda 8', 'Banda 9', 'Banda 10', 'Banda 11', 'Banda 12'];
+                wrap.innerHTML = Array.from({ length: nB }, (_, i) => `
+                  <label class="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-zinc-200">
+                    <input type="checkbox" class="sr-ext-band-chk accent-emerald-600" value="${i}" checked>
+                    <span>${bandNames[i] || ('Banda ' + (i + 1))}</span>
+                  </label>`).join('');
+            };
+            sel.onchange = renderBandChecks;
+            renderBandChecks();
+        }
+
         modal.style.display = 'flex';
     }
 
@@ -60684,6 +60929,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         'zonal_stats_table', 'tabulate_area', 'zonal_histogram', 'focal_filter', 'cell_stats',
         'euc_distance', 'cost_distance_path', 'density_raster', 'interp_raster',
         'raster_con_null', 'weighted_overlay', 'generalize_raster', 'rescale_slice',
+        'pansharpen_layers', 'cloud_mask', 'radiometric_calib', 'sar_tools', 'extract_band',
         'composite_bands', 'change_detection', 'spectral_indices', 'classify_pca',
         'mosaic_rasters', 'resample_agg', 'project_raster', 'split_raster', 'extract_raster', 'raster_to_vector', 'vector_to_raster'
     ]);
@@ -60694,10 +60940,42 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return b;
     }
 
-    async function _extractRasterGrid(layer, maxDim = 128) {
+    async function _extractRasterGrid(layer, maxDim = 256) {
         const b = _normRasterBounds(layer?.bounds);
         if (layer?._gridData?.values) {
             return { ...layer._gridData, bounds: b };
+        }
+        // Read REAL pixel data from GeoTIFF clientGeo or layer.file when available
+        try {
+            let gtImg = layer?._clientGeo?.image || layer?.clientGeo?.image || null;
+            if (!gtImg && layer?.file && window.GeoTIFF) {
+                const gtTiff = await window.GeoTIFF.fromBlob(layer.file);
+                gtImg = await gtTiff.getImage();
+            }
+            if (gtImg && typeof gtImg.readRasters === 'function') {
+                const srcW = gtImg.getWidth(), srcH = gtImg.getHeight();
+                const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+                const w = Math.max(16, Math.round(srcW * scale));
+                const h = Math.max(16, Math.round(srcH * scale));
+                const ras = await gtImg.readRasters({ width: w, height: h, resampleMethod: 'bilinear' });
+                const nd = layer?._clientGeo?.noDataValue ?? layer?.clientGeo?.noDataValue ?? null;
+                const bands = [];
+                for (let bi = 0; bi < ras.length; bi++) {
+                    const src = ras[bi];
+                    const dst = new Float32Array(w * h);
+                    for (let i = 0; i < w * h; i++) {
+                        const v = src[i];
+                        dst[i] = (nd !== null && v === nd) || !Number.isFinite(v) ? NaN : v;
+                    }
+                    bands.push(dst);
+                }
+                if (bands.length > 0) {
+                    return { width: w, height: h, values: bands[0], bands, bounds: b, refImg: gtImg };
+                }
+            }
+        } catch (gtErr) {
+            console.warn('[_extractRasterGrid] GeoTIFF read fallback:', gtErr?.message);
+        }
         }
         const rawGeo = layer?.georaster || (layer?.rasters ? { values: layer.rasters, width: layer.width, height: layer.height } : null);
         if (rawGeo && rawGeo.values && rawGeo.values[0] && rawGeo.width && rawGeo.height) {
@@ -61339,7 +61617,416 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 else out[i] = t * 100;
             }
             emitRaster(`${mode === 'slice' ? 'Slice' : 'Rescale'}_${sourceLayer.name}`, out, mode === 'slice' ? 'categorical' : 'viridis');
-        // 6. TELEDETECCIÓN, MULTIBANDA E ÍNDICES
+        // 6. TELEDETECCIÓN, PREPROCESAMIENTO SATELITAL E ÍNDICES
+        } else if (tool === 'pansharpen_layers') {
+            const srcMode = document.getElementById('srPanSourceMode')?.value || 'multiband';
+            const method = document.getElementById('srPanMethod')?.value || 'hybrid';
+            const stretch = document.getElementById('srPanStretch')?.value || 'p2_98';
+            const wR = parseFloat(document.getElementById('srPanWR')?.value) || 0.33;
+            const wG = parseFloat(document.getElementById('srPanWG')?.value) || 0.34;
+            const wB = parseFloat(document.getElementById('srPanWB')?.value) || 0.33;
+            const wSum = Math.max(1e-6, wR + wG + wB);
+            const nwR = wR / wSum, nwG = wG / wSum, nwB = wB / wSum;
+            const maxRes = Math.max(128, Math.min(2048, parseInt(document.getElementById('srPanMaxRes')?.value || '1024', 10) || 1024));
+
+            const panGrid = await _extractRasterGrid(sourceLayer, maxRes);
+            const pw = panGrid.width, ph = panGrid.height, pn = pw * ph;
+            const panArr = panGrid.bands[0] || panGrid.values;
+
+            const resampleToPan = (arr, sw, sh) => {
+                if (sw === pw && sh === ph) return arr;
+                const dst = new Float32Array(pn);
+                for (let y = 0; y < ph; y++) {
+                    const fy = (y / Math.max(1, ph - 1)) * (sh - 1);
+                    const y0 = Math.floor(fy), y1 = Math.min(sh - 1, y0 + 1), wy = fy - y0;
+                    for (let x = 0; x < pw; x++) {
+                        const fx = (x / Math.max(1, pw - 1)) * (sw - 1);
+                        const x0 = Math.floor(fx), x1 = Math.min(sw - 1, x0 + 1), wx = fx - x0;
+                        const v00 = arr[y0 * sw + x0], v10 = arr[y0 * sw + x1], v01 = arr[y1 * sw + x0], v11 = arr[y1 * sw + x1];
+                        const v0 = v00 * (1 - wx) + v10 * wx, v1 = v01 * (1 - wx) + v11 * wx;
+                        dst[y * pw + x] = v0 * (1 - wy) + v1 * wy;
+                    }
+                }
+                return dst;
+            };
+
+            let rArr, gArr, bArr;
+            if (srcMode === 'separate') {
+                const lR = state.layers.find(l => String(l.id) === String(document.getElementById('srPanRLayer')?.value)) || sourceLayer;
+                const lG = state.layers.find(l => String(l.id) === String(document.getElementById('srPanGLayer')?.value)) || sourceLayer;
+                const lB = state.layers.find(l => String(l.id) === String(document.getElementById('srPanBLayer')?.value)) || sourceLayer;
+                const gR = await _extractRasterGrid(lR, maxRes);
+                const gG = await _extractRasterGrid(lG, maxRes);
+                const gB = await _extractRasterGrid(lB, maxRes);
+                rArr = resampleToPan(gR.bands[0] || gR.values, gR.width, gR.height);
+                gArr = resampleToPan(gG.bands[0] || gG.values, gG.width, gG.height);
+                bArr = resampleToPan(gB.bands[0] || gB.values, gB.width, gB.height);
+            } else {
+                const lMs = state.layers.find(l => String(l.id) === String(document.getElementById('srPanMsLayer')?.value)) || sourceLayer;
+                const gMs = await _extractRasterGrid(lMs, maxRes);
+                rArr = resampleToPan(gMs.bands[0] || gMs.values, gMs.width, gMs.height);
+                gArr = resampleToPan(gMs.bands[1] || gMs.bands[0] || gMs.values, gMs.width, gMs.height);
+                bArr = resampleToPan(gMs.bands[2] || gMs.bands[0] || gMs.values, gMs.width, gMs.height);
+            }
+
+            const getRange = (arr) => {
+                if (stretch === 'none') return { min: 0, max: 255 };
+                const vals = [];
+                const step = Math.max(1, Math.floor(arr.length / 20000));
+                for (let i = 0; i < arr.length; i += step) if (Number.isFinite(arr[i]) && arr[i] !== 0) vals.push(arr[i]);
+                if (!vals.length) return { min: 0, max: 1 };
+                vals.sort((a, b) => a - b);
+                const lo = stretch === 'minmax' ? 0 : (stretch === 'p1_99' ? 0.01 : 0.02);
+                const hi = stretch === 'minmax' ? 1 : (stretch === 'p1_99' ? 0.99 : 0.98);
+                const mn = vals[Math.floor(vals.length * lo)] ?? vals[0];
+                const mx = vals[Math.min(vals.length - 1, Math.floor(vals.length * hi))] ?? vals[vals.length - 1];
+                return { min: mn, max: mx > mn ? mx : mn + 1 };
+            };
+            const pSt = getRange(panArr), rSt = getRange(rArr), gSt = getRange(gArr), bSt = getRange(bArr);
+            const norm = (v, st) => Math.max(0, Math.min(1, (v - st.min) / (st.max - st.min)));
+
+            // Precompute Gram-Schmidt gains if selected
+            let gsR = 1, gsG = 1, gsB = 1;
+            if (method === 'gram_schmidt') {
+                let mP = 0, mR = 0, mG = 0, mB = 0, cnt = 0;
+                const step = Math.max(1, Math.floor(pn / 25000));
+                for (let i = 0; i < pn; i += step) {
+                    if (!Number.isFinite(panArr[i]) || !Number.isFinite(rArr[i])) continue;
+                    const rn = norm(rArr[i], rSt), gn = norm(gArr[i], gSt), bn = norm(bArr[i], bSt);
+                    mP += nwR * rn + nwG * gn + nwB * bn; mR += rn; mG += gn; mB += bn; cnt++;
+                }
+                if (cnt > 10) {
+                    mP /= cnt; mR /= cnt; mG /= cnt; mB /= cnt;
+                    let varP = 0, covR = 0, covG = 0, covB = 0;
+                    for (let i = 0; i < pn; i += step) {
+                        if (!Number.isFinite(panArr[i]) || !Number.isFinite(rArr[i])) continue;
+                        const rn = norm(rArr[i], rSt), gn = norm(gArr[i], gSt), bn = norm(bArr[i], bSt);
+                        const ps = nwR * rn + nwG * gn + nwB * bn;
+                        const dp = ps - mP;
+                        varP += dp * dp; covR += (rn - mR) * dp; covG += (gn - mG) * dp; covB += (bn - mB) * dp;
+                    }
+                    if (varP > 1e-8) { gsR = covR / varP; gsG = covG / varP; gsB = covB / varP; }
+                }
+            }
+
+            const canvas = document.createElement('canvas'); canvas.width = pw; canvas.height = ph;
+            const ctx = canvas.getContext('2d'), img = ctx.createImageData(pw, ph);
+            const outR = new Float32Array(pn), outG = new Float32Array(pn), outB = new Float32Array(pn);
+            for (let i = 0; i < pn; i++) {
+                if (!Number.isFinite(panArr[i]) || !Number.isFinite(rArr[i])) { img.data[i * 4 + 3] = 0; continue; }
+                const pN = norm(panArr[i], pSt), rN = norm(rArr[i], rSt), gN = norm(gArr[i], gSt), bN = norm(bArr[i], bSt);
+                const intensity = nwR * rN + nwG * gN + nwB * bN;
+                let rf, gf, bf;
+                if (method === 'brovey') {
+                    const f = intensity > 0.01 ? (pN / intensity) : 1;
+                    rf = rN * f; gf = gN * f; bf = bN * f;
+                } else if (method === 'ihs') {
+                    const d = pN - intensity;
+                    rf = rN + d; gf = gN + d; bf = bN + d;
+                } else if (method === 'gram_schmidt') {
+                    const d = pN - intensity;
+                    rf = rN + gsR * d; gf = gN + gsG * d; bf = bN + gsB * d;
+                } else {
+                    const f = intensity > 0.01 ? (pN / intensity) : 1;
+                    const d = pN - intensity;
+                    rf = 0.7 * (rN * f) + 0.3 * (rN + d);
+                    gf = 0.7 * (gN * f) + 0.3 * (gN + d);
+                    bf = 0.7 * (bN * f) + 0.3 * (bN + d);
+                }
+                const r8 = Math.max(0, Math.min(255, Math.round(rf * 255)));
+                const g8 = Math.max(0, Math.min(255, Math.round(gf * 255)));
+                const b8 = Math.max(0, Math.min(255, Math.round(bf * 255)));
+                outR[i] = r8; outG[i] = g8; outB[i] = b8;
+                img.data[i * 4] = r8; img.data[i * 4 + 1] = g8; img.data[i * 4 + 2] = b8; img.data[i * 4 + 3] = 255;
+            }
+            ctx.putImageData(img, 0, 0);
+            addProcessedRasterLayer({ name: `Pansharpen_${method}_${sourceLayer.name}`, canvas, bounds: panGrid.bounds, bands: 3, gridData: { width: pw, height: ph, values: outR, bands: [outR, outG, outB] } });
+
+        } else if (tool === 'cloud_mask') {
+            const maskLayer = state.layers.find(l => String(l.id) === String(document.getElementById('srCloudMaskLayer')?.value)) || sourceLayer;
+            const sensor = document.getElementById('srCloudSensor')?.value || 'landsat_c2';
+            const bufPx = Math.max(0, Math.min(5, parseInt(document.getElementById('srCloudBuffer')?.value || '0', 10) || 0));
+            const fillMode = document.getElementById('srCloudFill')?.value || 'nodata';
+            const gMask = await _extractRasterGrid(maskLayer, Math.max(w, h));
+
+            const l2Bits = Array.from(document.querySelectorAll('.sr-cm-l2:checked')).map(c => parseInt(c.value, 10));
+            const s2Vals = new Set(Array.from(document.querySelectorAll('.sr-cm-s2:checked')).map(c => parseInt(c.value, 10)));
+            const customOp = document.getElementById('srCloudCustomOp')?.value || 'in';
+            const customRaw = (document.getElementById('srCloudCustomVals')?.value || '').trim();
+            const customList = new Set(customRaw.split(',').map(s => parseFloat(s.trim())).filter(Number.isFinite));
+            const customThr = parseFloat(customRaw) || 0;
+
+            const isCloud = new Uint8Array(n);
+            for (let y = 0; y < h; y++) {
+                const my = Math.min(gMask.height - 1, Math.floor((y / h) * gMask.height));
+                for (let x = 0; x < w; x++) {
+                    const mx = Math.min(gMask.width - 1, Math.floor((x / w) * gMask.width));
+                    const mv = gMask.values[my * gMask.width + mx];
+                    if (!Number.isFinite(mv)) continue;
+                    const iv = Math.round(mv);
+                    let masked = false;
+                    if (sensor === 'landsat_c2') {
+                        masked = l2Bits.some(bit => ((iv >> bit) & 1) === 1);
+                    } else if (sensor === 'landsat_c1') {
+                        // Collection 1 BQA: bit 0=Fill, bit 4=Cloud, bit 7-8=Cloud Shadow, bit 11-12=Cirrus
+                        const c1Map = { 0: 0, 1: 4, 2: 11, 3: 4, 4: 7, 5: 9 };
+                        masked = l2Bits.some(bit => ((iv >> (c1Map[bit] ?? bit)) & 1) === 1);
+                    } else if (sensor === 'sentinel2_scl') {
+                        masked = s2Vals.has(iv);
+                    } else {
+                        if (customOp === 'gt') masked = mv > customThr;
+                        else if (customOp === 'lt') masked = mv < customThr;
+                        else masked = customList.has(iv);
+                    }
+                    if (masked) isCloud[y * w + x] = 1;
+                }
+            }
+            // Optional mask dilation / buffer
+            let finalMask = isCloud;
+            if (bufPx > 0) {
+                finalMask = new Uint8Array(n);
+                for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                    if (!isCloud[y * w + x]) continue;
+                    for (let dy = -bufPx; dy <= bufPx; dy++) for (let dx = -bufPx; dx <= bufPx; dx++) {
+                        const ny = y + dy, nx = x + dx;
+                        if (ny >= 0 && ny < h && nx >= 0 && nx < w) finalMask[ny * w + nx] = 1;
+                    }
+                }
+            }
+
+            let maskedCount = 0;
+            const outBands = gA.bands.map(band => {
+                const dst = new Float32Array(band);
+                for (let i = 0; i < n; i++) if (finalMask[i]) { dst[i] = NaN; }
+                if (fillMode === 'interp') {
+                    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+                        const idx = y * w + x;
+                        if (!finalMask[idx]) continue;
+                        let s = 0, c = 0;
+                        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+                            const ny = y + dy, nx = x + dx;
+                            if (ny >= 0 && ny < h && nx >= 0 && nx < w && !finalMask[ny * w + nx] && Number.isFinite(band[ny * w + nx])) {
+                                s += band[ny * w + nx]; c++;
+                            }
+                        }
+                        if (c > 0) dst[idx] = s / c;
+                    }
+                }
+                return dst;
+            });
+            for (let i = 0; i < n; i++) if (finalMask[i]) maskedCount++;
+            const pctMasked = ((maskedCount / Math.max(1, n)) * 100).toFixed(1);
+
+            if (outBands.length >= 3) {
+                const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+                const ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
+                const maxV = outBands[0].reduce((m, v) => (Number.isFinite(v) && v > m ? v : m), 1);
+                const scale255 = maxV > 255 ? 255 / maxV : 1;
+                for (let i = 0; i < n; i++) {
+                    if (!Number.isFinite(outBands[0][i])) { img.data[i * 4 + 3] = 0; continue; }
+                    img.data[i * 4] = Math.min(255, Math.max(0, Math.round(outBands[0][i] * scale255)));
+                    img.data[i * 4 + 1] = Math.min(255, Math.max(0, Math.round(outBands[1][i] * scale255)));
+                    img.data[i * 4 + 2] = Math.min(255, Math.max(0, Math.round(outBands[2][i] * scale255)));
+                    img.data[i * 4 + 3] = 255;
+                }
+                ctx.putImageData(img, 0, 0);
+                addProcessedRasterLayer({ name: `CloudMasked_${sourceLayer.name}`, canvas, bounds: b, bands: outBands.length, gridData: { width: w, height: h, values: outBands[0], bands: outBands } });
+            } else {
+                emitRaster(`CloudMasked_${sourceLayer.name}`, outBands[0], 'viridis');
+            }
+            toast(`Máscara aplicada (${sensor}): ${pctMasked}% de píxeles enmascarados como nubes/sombras`, 'success');
+
+        } else if (tool === 'radiometric_calib') {
+            const mode = document.getElementById('srCalibMode')?.value || 'toa';
+            const out = new Float32Array(n);
+            let label = 'TOA';
+            let palette = 'viridis';
+            let unit = '';
+            if (mode === 'toa' || mode === 'dos1' || mode === 'sr_scale') {
+                const mult = parseFloat(document.getElementById('srCalibMult')?.value);
+                const add = parseFloat(document.getElementById('srCalibAdd')?.value);
+                const sunElev = Math.max(1, parseFloat(document.getElementById('srCalibSunElev')?.value) || 55);
+                const darkPct = Math.max(0, Math.min(10, parseFloat(document.getElementById('srCalibDarkPct')?.value) || 1));
+                const sinElev = mode === 'sr_scale' ? 1 : Math.sin(sunElev * Math.PI / 180);
+                const M = Number.isFinite(mult) ? mult : 0.00002;
+                const A = Number.isFinite(add) ? add : -0.1;
+                for (let i = 0; i < n; i++) {
+                    const dn = gA.values[i];
+                    if (!Number.isFinite(dn) || dn <= 0) { out[i] = NaN; continue; }
+                    out[i] = Math.max(0, (M * dn + A) / sinElev);
+                }
+                if (mode === 'dos1') {
+                    const valid = [];
+                    for (let i = 0; i < n; i++) if (Number.isFinite(out[i])) valid.push(out[i]);
+                    valid.sort((a, b) => a - b);
+                    const darkVal = valid.length ? valid[Math.floor(valid.length * (darkPct / 100))] : 0;
+                    for (let i = 0; i < n; i++) if (Number.isFinite(out[i])) out[i] = Math.max(0, out[i] - darkVal);
+                    label = 'DOS1_Reflectance';
+                } else {
+                    label = mode === 'sr_scale' ? 'SR_Reflectance' : 'TOA_Reflectance';
+                }
+            } else {
+                // LST (Thermal Band -> Radiance -> Brightness Temp -> Emissivity-corrected LST)
+                const ml = parseFloat(document.getElementById('srCalibML')?.value) || 0.0003342;
+                const al = parseFloat(document.getElementById('srCalibAL')?.value) || 0.1;
+                const k1 = parseFloat(document.getElementById('srCalibK1')?.value) || 0;
+                const k2 = parseFloat(document.getElementById('srCalibK2')?.value) || 0;
+                const emis = Math.max(0.5, Math.min(1.0, parseFloat(document.getElementById('srCalibEmis')?.value) || 0.98));
+                const outUnit = document.getElementById('srCalibUnit')?.value || 'C';
+                const lambda = mode === 'lst_l8_b11' ? 12.0e-6 : 10.895e-6;
+                const rhoC = 0.014388; // h*c/k (m*K)
+                for (let i = 0; i < n; i++) {
+                    const dn = gA.values[i];
+                    if (!Number.isFinite(dn) || dn <= 0) { out[i] = NaN; continue; }
+                    let btK;
+                    if (mode === 'lst_l2_st' || k1 <= 0 || k2 <= 0) {
+                        btK = ml * dn + al;
+                    } else {
+                        const rad = Math.max(1e-6, ml * dn + al);
+                        btK = k2 / Math.log(k1 / rad + 1);
+                    }
+                    const lstK = btK / (1 + (lambda * btK / rhoC) * Math.log(emis));
+                    out[i] = outUnit === 'C' ? (lstK - 273.15) : lstK;
+                }
+                label = `LST_${outUnit}`;
+                palette = 'diverging';
+                unit = outUnit === 'C' ? '°C' : 'K';
+            }
+            let mn = Infinity, mx = -Infinity, sum = 0, cnt = 0;
+            for (let i = 0; i < n; i++) if (Number.isFinite(out[i])) { if (out[i] < mn) mn = out[i]; if (out[i] > mx) mx = out[i]; sum += out[i]; cnt++; }
+            emitRaster(`${label}_${sourceLayer.name}`, out, palette);
+            if (cnt > 0) toast(`${label}: Mín=${mn.toFixed(2)}${unit} · Media=${(sum / cnt).toFixed(2)}${unit} · Máx=${mx.toFixed(2)}${unit}`, 'success');
+
+        } else if (tool === 'sar_tools') {
+            const op = document.getElementById('srSarOp')?.value || 'db';
+            const flt = document.getElementById('srSarFilter')?.value || 'lee';
+            const win = Math.max(3, parseInt(document.getElementById('srSarWin')?.value || '3', 10) || 3);
+            const enl = Math.max(0.5, parseFloat(document.getElementById('srSarEnl')?.value) || 4);
+            const dbMin = parseFloat(document.getElementById('srSarDbMin')?.value) ?? -25;
+            const dbMax = parseFloat(document.getElementById('srSarDbMax')?.value) ?? 0;
+
+            const applySpeckle = (src) => {
+                const dst = new Float32Array(n);
+                const r = Math.floor(win / 2);
+                const cu2 = 1 / enl;
+                for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                    const cVal = src[y * w + x];
+                    if (!Number.isFinite(cVal)) { dst[y * w + x] = NaN; continue; }
+                    const vals = [];
+                    let sum = 0, sumSq = 0;
+                    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+                        const ny = Math.max(0, Math.min(h - 1, y + dy));
+                        const nx = Math.max(0, Math.min(w - 1, x + dx));
+                        const v = src[ny * w + nx];
+                        if (Number.isFinite(v)) { vals.push(v); sum += v; sumSq += v * v; }
+                    }
+                    if (!vals.length) { dst[y * w + x] = NaN; continue; }
+                    if (flt === 'median') {
+                        vals.sort((a, b) => a - b);
+                        dst[y * w + x] = vals[Math.floor(vals.length / 2)];
+                    } else {
+                        const mean = sum / vals.length;
+                        const variance = Math.max(0, sumSq / vals.length - mean * mean);
+                        if (flt === 'lee') {
+                            const varX = (variance - mean * mean * cu2) / (1 + cu2);
+                            const k = variance > 1e-12 ? Math.max(0, Math.min(1, varX / variance)) : 0;
+                            dst[y * w + x] = mean + k * (cVal - mean);
+                        } else {
+                            // Frost exponential damping filter
+                            const ci2 = variance / Math.max(1e-12, mean * mean);
+                            const alpha = enl * ci2;
+                            let wSum = 0, vSum = 0;
+                            for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+                                const ny = Math.max(0, Math.min(h - 1, y + dy));
+                                const nx = Math.max(0, Math.min(w - 1, x + dx));
+                                const v = src[ny * w + nx];
+                                if (!Number.isFinite(v)) continue;
+                                const wt = Math.exp(-alpha * Math.hypot(dx, dy));
+                                wSum += wt; vSum += wt * v;
+                            }
+                            dst[y * w + x] = wSum > 0 ? vSum / wSum : mean;
+                        }
+                    }
+                }
+                return dst;
+            };
+
+            if (op === 'db' || op === 'speckle' || op === 'speckle_db') {
+                let arr = (op === 'speckle' || op === 'speckle_db') ? applySpeckle(gA.values) : new Float32Array(gA.values);
+                if (op === 'db' || op === 'speckle_db') {
+                    for (let i = 0; i < n; i++) {
+                        if (!Number.isFinite(arr[i]) || arr[i] <= 0) { arr[i] = NaN; continue; }
+                        const db = 10 * Math.log10(Math.max(1e-7, arr[i]));
+                        arr[i] = Math.max(dbMin, Math.min(dbMax, db));
+                    }
+                }
+                emitRaster(`SAR_${op}_${sourceLayer.name}`, arr, 'viridis');
+            } else {
+                const vhLayer = state.layers.find(l => String(l.id) === String(document.getElementById('srSarVhLayer')?.value)) || sourceLayer;
+                const gVH = await _extractRasterGrid(vhLayer, Math.max(w, h));
+                const getVh = (y, x) => gVH.values[Math.min(gVH.height - 1, Math.floor((y / h) * gVH.height)) * gVH.width + Math.min(gVH.width - 1, Math.floor((x / w) * gVH.width))];
+                if (op === 'sar_rgb') {
+                    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+                    const ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
+                    const rArr = new Float32Array(n), gArr = new Float32Array(n), bArr = new Float32Array(n);
+                    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                        const i = y * w + x;
+                        const vv = Math.max(1e-6, gA.values[i] || 0), vh = Math.max(1e-6, getVh(y, x) || 0);
+                        rArr[i] = vv; gArr[i] = vh; bArr[i] = vv / vh;
+                    }
+                    const normArr = (a) => {
+                        const s = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y);
+                        const mn = s[Math.floor(s.length * 0.02)] ?? 0, mx = s[Math.floor(s.length * 0.98)] ?? 1;
+                        return { mn, sp: Math.max(1e-6, mx - mn) };
+                    };
+                    const rS = normArr(rArr), gS = normArr(gArr), bS = normArr(bArr);
+                    for (let i = 0; i < n; i++) {
+                        img.data[i * 4] = Math.min(255, Math.max(0, Math.round(((rArr[i] - rS.mn) / rS.sp) * 255)));
+                        img.data[i * 4 + 1] = Math.min(255, Math.max(0, Math.round(((gArr[i] - gS.mn) / gS.sp) * 255)));
+                        img.data[i * 4 + 2] = Math.min(255, Math.max(0, Math.round(((bArr[i] - bS.mn) / bS.sp) * 255)));
+                        img.data[i * 4 + 3] = 255;
+                    }
+                    ctx.putImageData(img, 0, 0);
+                    addProcessedRasterLayer({ name: `SAR_RGB_${sourceLayer.name}`, canvas, bounds: b, bands: 3, gridData: { width: w, height: h, values: rArr, bands: [rArr, gArr, bArr] } });
+                } else {
+                    const out = new Float32Array(n);
+                    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                        const i = y * w + x;
+                        const vv = gA.values[i], vh = getVh(y, x);
+                        if (!Number.isFinite(vv) || !Number.isFinite(vh)) { out[i] = NaN; continue; }
+                        out[i] = op === 'rvi' ? ((4 * vh) / Math.max(1e-6, vv + vh)) : (vv / Math.max(1e-6, vh));
+                    }
+                    emitRaster(`SAR_${op === 'rvi' ? 'RVI' : 'VV_VH'}_${sourceLayer.name}`, out, 'diverging');
+                }
+            }
+
+        } else if (tool === 'extract_band') {
+            const checked = Array.from(document.querySelectorAll('.sr-ext-band-chk:checked')).map(c => parseInt(c.value, 10));
+            if (checked.length === 0) throw new Error('Selecciona al menos una banda para extraer.');
+            const prefix = (document.getElementById('srExtPrefix')?.value || '').trim();
+            const palette = document.getElementById('srExtPalette')?.value || 'gray';
+            for (const bIdx of checked) {
+                const arr = gA.bands[bIdx] || gA.values;
+                const outName = `${prefix || (sourceLayer.name.replace(/\.[^.]+$/, '') + '_') }B${bIdx + 1}`;
+                if (palette === 'gray') {
+                    let mn = Infinity, mx = -Infinity;
+                    for (let i = 0; i < n; i++) if (Number.isFinite(arr[i])) { if (arr[i] < mn) mn = arr[i]; if (arr[i] > mx) mx = arr[i]; }
+                    const sp = Math.max(1e-9, mx - mn);
+                    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+                    const ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
+                    for (let i = 0; i < n; i++) {
+                        if (!Number.isFinite(arr[i])) { img.data[i * 4 + 3] = 0; continue; }
+                        const g8 = Math.max(0, Math.min(255, Math.round(((arr[i] - mn) / sp) * 255)));
+                        img.data[i * 4] = g8; img.data[i * 4 + 1] = g8; img.data[i * 4 + 2] = g8; img.data[i * 4 + 3] = 255;
+                    }
+                    ctx.putImageData(img, 0, 0);
+                    addProcessedRasterLayer({ name: outName, canvas, bounds: b, bands: 1, gridData: { width: w, height: h, values: arr, bands: [arr] } });
+                } else {
+                    emitRaster(outName, arr, 'viridis');
+                }
+            }
+            toast(`Se extrajeron ${checked.length} banda(s) de "${sourceLayer.name}"`, 'success');
+
         } else if (tool === 'composite_bands') {
             const gB = await _extractRasterGrid(getLayerB(), 128);
             const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
@@ -61510,6 +62197,316 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             emitRaster(`VectorToRaster_${vec.name}`, out, 'categorical', size, size, vb);
         }
         closeRasterToolModal();
+    }
+
+    // ─── Perfil Espectral Interactivo (Spectral Profile) ───
+    const _spectralProfileState = {
+        active: false,
+        points: [],
+        markers: [],
+        colors: ['#16a34a', '#2563eb', '#dc2626', '#d97706', '#9333ea', '#0891b2'],
+        gridCache: new Map(),
+        clickHandler: null
+    };
+
+    function _getSpectralWavelengths(preset, count, layerNames = []) {
+        const l8 = ['B1 (0.44µm)', 'B2 (0.48µm)', 'B3 (0.56µm)', 'B4 (0.65µm)', 'B5 (0.86µm)', 'B6 (1.61µm)', 'B7 (2.20µm)', 'B8 (0.59µm)', 'B9 (1.37µm)', 'B10 (10.9µm)', 'B11 (12.0µm)'];
+        const s2 = ['B01 (0.44µm)', 'B02 (0.49µm)', 'B03 (0.56µm)', 'B04 (0.66µm)', 'B05 (0.70µm)', 'B06 (0.74µm)', 'B07 (0.78µm)', 'B08 (0.84µm)', 'B8A (0.86µm)', 'B09 (0.94µm)', 'B11 (1.61µm)', 'B12 (2.19µm)'];
+        if (layerNames.length === count && count > 0) {
+            return layerNames.map((n, i) => {
+                const m = n.match(/\b(B\d{1,2}A?)\b/i);
+                return m ? m[1].toUpperCase() : `B${i + 1}`;
+            });
+        }
+        const ref = preset === 'sentinel2' ? s2 : (preset === 'landsat8' ? l8 : null);
+        return Array.from({ length: count }, (_, i) => (ref && ref[i]) ? ref[i] : `B${i + 1}`);
+    }
+
+    function _classifySpectralHint(vals, labels) {
+        if (!vals || vals.length < 3) return 'Firma simple';
+        const findIdx = (rx, fb) => {
+            const k = labels.findIndex(l => rx.test(l));
+            return k >= 0 ? k : Math.min(fb, vals.length - 1);
+        };
+        const r = vals[findIdx(/B0?4|0\.65|0\.66/i, 0)] || 0;
+        const g = vals[findIdx(/B0?3|0\.56/i, 1)] || 0;
+        const nir = vals[findIdx(/B0?5|B0?8|0\.84|0\.86/i, vals.length - 1)] || 0;
+        const ndvi = (nir - r) / Math.max(1e-6, Math.abs(nir) + Math.abs(r));
+        const ndwi = (g - nir) / Math.max(1e-6, Math.abs(g) + Math.abs(nir));
+        if (ndwi > 0.15) return 'Agua / Humedad';
+        if (ndvi > 0.30) return 'Vegetación densa';
+        if (ndvi > 0.12) return 'Vegetación dispersa';
+        return 'Suelo / Urbano';
+    }
+
+    function openSpectralProfilePanel() {
+        let panel = document.getElementById('spectralProfilePanel');
+        const rasterLayers = state.layers.filter(l => l.type === 'raster');
+        const lyrOpts = rasterLayers.map(l => `<option value="${l.id}">${l.name} (${l.bands || 1}b)</option>`).join('') || '<option value="">Sin capas raster</option>';
+
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'spectralProfilePanel';
+            panel.className = 'fixed bottom-4 right-4 z-[9995] w-[420px] max-w-[95vw] bg-white rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden font-sans flex flex-col';
+            document.body.appendChild(panel);
+        }
+        panel.innerHTML = `
+          <div class="px-4 py-3 bg-indigo-50/70 border-b border-indigo-100 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-indigo-600 text-lg">show_chart</span>
+              <div>
+                <h4 class="text-xs font-black uppercase tracking-tight text-zinc-900">Perfil Espectral Interactivo</h4>
+                <p class="text-[9px] font-bold text-indigo-600 uppercase tracking-widest">Firma espectral por banda</p>
+              </div>
+            </div>
+            <button onclick="closeSpectralProfilePanel()" class="w-7 h-7 rounded-full hover:bg-indigo-100 flex items-center justify-center text-zinc-500">
+              <span class="material-symbols-outlined text-base">close</span>
+            </button>
+          </div>
+          <div class="p-3.5 space-y-2.5 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[9px] font-bold uppercase text-zinc-500">Fuente de Bandas</label>
+                <select id="spSourceMode" onchange="document.getElementById('spSingleLayerWrap').classList.toggle('hidden', this.value!=='single')" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-[11px] font-semibold">
+                  <option value="single">Capa Multibanda</option>
+                  <option value="all_loaded">Todas las capas cargadas</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[9px] font-bold uppercase text-zinc-500">Sensor / Longitud de onda</label>
+                <select id="spSensorPreset" onchange="renderSpectralProfileChart()" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-[11px] font-semibold">
+                  <option value="auto">Automático</option>
+                  <option value="landsat8">Landsat 8/9 OLI</option>
+                  <option value="sentinel2">Sentinel-2 MSI</option>
+                  <option value="generic">Genérico (B1..Bn)</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div id="spSingleLayerWrap" class="col-span-2">
+                <label class="text-[9px] font-bold uppercase text-zinc-500">Capa Raster</label>
+                <select id="spLayerSelect" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-[11px] font-semibold">${lyrOpts}</select>
+              </div>
+              <div>
+                <label class="text-[9px] font-bold uppercase text-zinc-500">Ventana</label>
+                <select id="spWindowSize" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-[11px] font-semibold">
+                  <option value="1">1×1 px</option>
+                  <option value="3">3×3 media</option>
+                  <option value="5">5×5 media</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="spToggleSampleBtn" onclick="toggleSpectralSampling()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all">
+                <span class="material-symbols-outlined text-sm">ads_click</span>
+                <span>Activar Clic en Mapa</span>
+              </button>
+              <button onclick="clearSpectralProfilePoints()" class="py-2 px-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[11px] font-bold">Limpiar</button>
+              <button onclick="exportSpectralProfileCSV()" class="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold">CSV</button>
+            </div>
+            <div id="spChartContainer" class="bg-zinc-50 border border-zinc-200 rounded-xl p-2 min-h-[175px] flex items-center justify-center text-[11px] text-zinc-400">
+              Activa "Clic en Mapa" y haz clic sobre una imagen satelital para graficar su firma espectral.
+            </div>
+            <div id="spPointsLegend" class="space-y-1 max-h-24 overflow-y-auto"></div>
+          </div>
+        `;
+        // Auto-switch to all_loaded if only single-band layers are loaded
+        const hasMulti = rasterLayers.some(l => (l.bands || 1) >= 3);
+        if (!hasMulti && rasterLayers.length > 1) {
+            const sm = document.getElementById('spSourceMode');
+            if (sm) { sm.value = 'all_loaded'; document.getElementById('spSingleLayerWrap')?.classList.add('hidden'); }
+        }
+        panel.style.display = 'flex';
+        renderSpectralProfileChart();
+    }
+
+    function closeSpectralProfilePanel() {
+        if (_spectralProfileState.active) toggleSpectralSampling(false);
+        const panel = document.getElementById('spectralProfilePanel');
+        if (panel) panel.style.display = 'none';
+    }
+
+    function toggleSpectralSampling(forceState) {
+        const next = typeof forceState === 'boolean' ? forceState : !_spectralProfileState.active;
+        _spectralProfileState.active = next;
+        const mapRef = (typeof state !== 'undefined' && state.map) ? state.map : window.map;
+        const btn = document.getElementById('spToggleSampleBtn');
+        if (next) {
+            if (btn) {
+                btn.className = 'flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all';
+                btn.innerHTML = '<span class="material-symbols-outlined text-sm">radio_button_checked</span><span>Muestreo Activo (Clic en Mapa)</span>';
+            }
+            if (mapRef) {
+                if (_spectralProfileState.clickHandler) mapRef.off('click', _spectralProfileState.clickHandler);
+                _spectralProfileState.clickHandler = (ev) => sampleSpectralPointAtLatLng(ev.latlng.lat, ev.latlng.lng);
+                mapRef.on('click', _spectralProfileState.clickHandler);
+                if (mapRef.getContainer) mapRef.getContainer().style.cursor = 'crosshair';
+            }
+        } else {
+            if (btn) {
+                btn.className = 'flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all';
+                btn.innerHTML = '<span class="material-symbols-outlined text-sm">ads_click</span><span>Activar Clic en Mapa</span>';
+            }
+            if (mapRef) {
+                if (_spectralProfileState.clickHandler) mapRef.off('click', _spectralProfileState.clickHandler);
+                _spectralProfileState.clickHandler = null;
+                if (mapRef.getContainer) mapRef.getContainer().style.cursor = '';
+            }
+        }
+    }
+
+    async function sampleSpectralPointAtLatLng(lat, lng) {
+        const srcMode = document.getElementById('spSourceMode')?.value || 'single';
+        const winSize = parseInt(document.getElementById('spWindowSize')?.value || '1', 10) || 1;
+        const r = Math.floor(winSize / 2);
+        const rasterLayers = state.layers.filter(l => l.type === 'raster');
+        if (rasterLayers.length === 0) {
+            toast('Carga al menos una capa raster para extraer su perfil espectral', 'warning');
+            return;
+        }
+
+        const sampleGridAt = (grid, bandArr) => {
+            const b = grid.bounds;
+            const s = b[0][0], wLon = b[0][1], nLat = b[1][0], eLon = b[1][1];
+            const fx = (lng - wLon) / Math.max(1e-9, eLon - wLon);
+            const fy = (nLat - lat) / Math.max(1e-9, nLat - s);
+            if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return NaN;
+            const cx = Math.min(grid.width - 1, Math.max(0, Math.floor(fx * grid.width)));
+            const cy = Math.min(grid.height - 1, Math.max(0, Math.floor(fy * grid.height)));
+            let sum = 0, cnt = 0;
+            for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+                const ny = Math.min(grid.height - 1, Math.max(0, cy + dy));
+                const nx = Math.min(grid.width - 1, Math.max(0, cx + dx));
+                const v = bandArr[ny * grid.width + nx];
+                if (Number.isFinite(v)) { sum += v; cnt++; }
+            }
+            return cnt > 0 ? sum / cnt : NaN;
+        };
+
+        const vals = [];
+        const bandLayerNames = [];
+        if (srcMode === 'all_loaded') {
+            const ordered = [...rasterLayers].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+            for (const lyr of ordered) {
+                let g = _spectralProfileState.gridCache.get(lyr.id);
+                if (!g) { g = await _extractRasterGrid(lyr, 256); _spectralProfileState.gridCache.set(lyr.id, g); }
+                const v = sampleGridAt(g, g.bands[0] || g.values);
+                vals.push(Number.isFinite(v) ? v : 0);
+                bandLayerNames.push(lyr.name);
+            }
+        } else {
+            const lyrId = document.getElementById('spLayerSelect')?.value;
+            const lyr = rasterLayers.find(l => String(l.id) === String(lyrId)) || rasterLayers[0];
+            let g = _spectralProfileState.gridCache.get(lyr.id);
+            if (!g) { g = await _extractRasterGrid(lyr, 256); _spectralProfileState.gridCache.set(lyr.id, g); }
+            for (let bi = 0; bi < g.bands.length; bi++) {
+                const v = sampleGridAt(g, g.bands[bi]);
+                vals.push(Number.isFinite(v) ? v : 0);
+            }
+        }
+
+        const idx = _spectralProfileState.points.length;
+        const color = _spectralProfileState.colors[idx % _spectralProfileState.colors.length];
+        const preset = document.getElementById('spSensorPreset')?.value || 'auto';
+        const labels = _getSpectralWavelengths(preset, vals.length, bandLayerNames);
+        const hint = _classifySpectralHint(vals, labels);
+
+        const ptObj = { id: idx + 1, lat, lng, values: vals, labels, color, hint };
+        _spectralProfileState.points.push(ptObj);
+
+        const mapRef = (typeof state !== 'undefined' && state.map) ? state.map : window.map;
+        if (mapRef && typeof L !== 'undefined') {
+            const mk = L.circleMarker([lat, lng], { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.95 })
+                .bindTooltip(`P${ptObj.id}: ${hint}`)
+                .addTo(mapRef);
+            _spectralProfileState.markers.push(mk);
+        }
+        renderSpectralProfileChart();
+        return ptObj;
+    }
+
+    function renderSpectralProfileChart() {
+        const container = document.getElementById('spChartContainer');
+        const legend = document.getElementById('spPointsLegend');
+        if (!container) return;
+        const pts = _spectralProfileState.points;
+        if (pts.length === 0) {
+            container.innerHTML = '<span class="text-[11px] text-zinc-400 text-center px-2">Activa "Clic en Mapa" y haz clic sobre una imagen satelital para graficar su firma espectral.</span>';
+            if (legend) legend.innerHTML = '';
+            return;
+        }
+        const preset = document.getElementById('spSensorPreset')?.value || 'auto';
+        const nBands = Math.max(...pts.map(p => p.values.length), 1);
+        const labels = pts[0].labels.length === nBands && preset === 'auto' ? pts[0].labels : _getSpectralWavelengths(preset, nBands);
+        let yMin = Infinity, yMax = -Infinity;
+        pts.forEach(p => p.values.forEach(v => { if (Number.isFinite(v)) { if (v < yMin) yMin = v; if (v > yMax) yMax = v; } }));
+        if (!Number.isFinite(yMin)) { yMin = 0; yMax = 1; }
+        const ySpan = Math.max(1e-6, yMax - yMin);
+
+        const W = 380, H = 165, padL = 42, padR = 12, padT = 12, padB = 30;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const xPos = (i) => padL + (nBands <= 1 ? plotW / 2 : (i / (nBands - 1)) * plotW);
+        const yPos = (v) => padT + plotH - ((v - yMin) / ySpan) * plotH;
+
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">`;
+        // Gridlines & Y labels
+        for (let g = 0; g <= 4; g++) {
+            const yy = padT + (g / 4) * plotH;
+            const val = yMax - (g / 4) * ySpan;
+            svg += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#e4e4e7" stroke-width="1"/>`;
+            svg += `<text x="${padL - 4}" y="${yy + 3}" text-anchor="end" font-size="8" fill="#71717a">${val >= 100 ? Math.round(val) : val.toFixed(2)}</text>`;
+        }
+        // X labels
+        labels.forEach((lbl, i) => {
+            const xx = xPos(i);
+            const shortLbl = lbl.split(' ')[0];
+            svg += `<text x="${xx}" y="${H - 8}" text-anchor="middle" font-size="8" font-weight="700" fill="#52525b">${shortLbl}</text>`;
+        });
+        // Polylines for each sampled point
+        pts.forEach(p => {
+            const coords = p.values.map((v, i) => `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}`).join(' ');
+            svg += `<polyline fill="none" stroke="${p.color}" stroke-width="2" points="${coords}"/>`;
+            p.values.forEach((v, i) => {
+                svg += `<circle cx="${xPos(i).toFixed(1)}" cy="${yPos(v).toFixed(1)}" r="3" fill="${p.color}"/>`;
+            });
+        });
+        svg += '</svg>';
+        container.innerHTML = svg;
+
+        if (legend) {
+            legend.innerHTML = pts.map(p => `
+              <div class="flex items-center justify-between text-[10px] bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1">
+                <span class="flex items-center gap-1.5 font-bold text-zinc-800">
+                  <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${p.color}"></span>
+                  P${p.id} (${p.lat.toFixed(4)}, ${p.lng.toFixed(4)})
+                </span>
+                <span class="font-bold text-indigo-600">${p.hint}</span>
+              </div>`).join('');
+        }
+    }
+
+    function clearSpectralProfilePoints() {
+        const mapRef = (typeof state !== 'undefined' && state.map) ? state.map : window.map;
+        _spectralProfileState.markers.forEach(m => { try { mapRef?.removeLayer(m); } catch (_) {} });
+        _spectralProfileState.markers = [];
+        _spectralProfileState.points = [];
+        _spectralProfileState.gridCache.clear();
+        renderSpectralProfileChart();
+    }
+
+    function exportSpectralProfileCSV() {
+        const pts = _spectralProfileState.points;
+        if (!pts.length) { toast('No hay puntos muestreados para exportar', 'warning'); return; }
+        const labels = pts[0].labels;
+        const header = ['Punto', 'Latitud', 'Longitud', 'Cobertura_Sugerida', ...labels].join(',');
+        const rows = pts.map(p => [`P${p.id}`, p.lat.toFixed(6), p.lng.toFixed(6), `"${p.hint}"`, ...p.values.map(v => Number(v).toFixed(4))].join(','));
+        const csv = [header, ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `perfil_espectral_${Date.now()}.csv`;
+        a.click();
+        toast('Perfil espectral exportado a CSV', 'success');
     }
 
     // Main Executor for Raster Suite Tools
