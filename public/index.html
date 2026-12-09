@@ -27323,10 +27323,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       entries.forEach((e, idx) => {
         const fn = e.fileName || '';
         const fpath = e.path || fn;
-        // Separar máscaras de calidad de Sentinel-2 (MSK_DETFOO, MSK_QUALIT, QI_DATA)
+        // Separar máscaras de calidad (Sentinel-2 QI_DATA / MSK_* y Landsat QA_*)
         if (/^(MSK_DETFOO|MSK_QUALIT|PVI|TCI)/i.test(fn) || /\/QI_DATA\//i.test(fpath)) {
           if (!resGroups['Máscaras (QI)']) resGroups['Máscaras (QI)'] = [];
           resGroups['Máscaras (QI)'].push(idx);
+          return;
+        }
+        if (/_QA_(PIXEL|RADSAT|AEROSOL|LINEAGE)/i.test(fn)) {
+          if (!resGroups['Máscaras (QA)']) resGroups['Máscaras (QA)'] = [];
+          resGroups['Máscaras (QA)'].push(idx);
           return;
         }
         // Tag explícito: 10m, 20m, 60m, 30m, 15m en cualquier parte del nombre
@@ -27341,7 +27346,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             else if (/(B0?1|B0?9|B10|coastal|aerosol|cirrus|vapor|water)/i.test(fn)) res = '60m';
             else if (/(B0?2|B0?3|B0?4|B08|blue|green|red|nir)/i.test(fn)) res = '10m';
         } else if (res === 'Otras' && (zipIsLandsat || /_B\d{1,2}[_.]/i.test(fn))) {
-            // Landsat 8/9: pancromática B8=15m, resto multiespectral=30m
+            // Landsat: pancromática B8=15m (L1TP), resto multiespectral/térmica L2=30m
             if (/_B0?8[_.]/i.test(fn)) res = '15m';
             else if (/_B\d{1,2}[_.]/i.test(fn)) res = '30m';
         }
@@ -27353,27 +27358,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _pendingTiffZip.isS1 = zipIsS1;
 
       const resKeys = Object.keys(resGroups).sort((a,b) => {
-         if (a === 'Máscaras (QI)') return 1;
-         if (b === 'Máscaras (QI)') return -1;
+         if (a.startsWith('Máscaras')) return 1;
+         if (b.startsWith('Máscaras')) return -1;
          const numA = parseInt(a) || 999;
          const numB = parseInt(b) || 999;
          return numA - numB;
       });
 
-      const resSelectorHtml = `
+      const realResKeys = resKeys.filter(k => !k.startsWith('Máscaras'));
+      const resSelectorHtml = realResKeys.length > 1 ? `
         <div class="flex items-center justify-between gap-2 p-3 bg-emerald-50/70 rounded-2xl border border-emerald-200 mb-3">
           <div class="flex flex-col">
             <span class="text-[10px] font-black uppercase tracking-tight text-emerald-900">Resolución de Importación</span>
-            <span class="text-[8px] text-emerald-700">Elige la resolución espacial deseada</span>
+            <span class="text-[8px] text-emerald-700">Resoluciones detectadas en este archivo</span>
           </div>
           <select id="zipTargetResolutionSelect" onchange="onZipTargetResolutionChange(this.value)" class="bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 text-[10px] font-black text-emerald-950 outline-none">
-            <option value="native">Nativa (Selección manual)</option>
-            <option value="10m" ${resKeys.some(k => k.startsWith('10m')) ? 'selected' : ''}>10m (Alta · RGB / NIR / SAR)</option>
-            <option value="20m" ${resKeys.includes('20m') && !resKeys.some(k => k.startsWith('10m')) ? 'selected' : ''}>20m (Media · RedEdge / SWIR)</option>
-            <option value="60m">60m (Rápida · Atmosférica)</option>
+            <option value="native">Selección manual</option>
+            ${realResKeys.map((k, i) => `<option value="${k}" ${i === 0 ? 'selected' : ''}>${k} (${resGroups[k].length} bandas)</option>`).join('')}
           </select>
         </div>
-      `;
+      ` : '';
 
       // Build resolution list with checkboxes — por defecto SOLO la resolución más
       // fina viene marcada (10m antes que 20m/60m/30m; 'Otras' y 'Máscaras (QI)' al final).
