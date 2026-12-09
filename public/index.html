@@ -28189,6 +28189,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           }
         });
         updateZipSelCount();
+        syncZipModeWithSelectedResolutions();
+      }
+    }
+
+    function syncZipModeWithSelectedResolutions() {
+      if (!_pendingTiffZip) return;
+      const checkedVals = Array.from(document.querySelectorAll('.zip-res-chk')).filter(c => c.checked).map(c => c.value);
+      const { panGroupKey, isS1 } = _pendingTiffZip;
+      const currentMode = document.querySelector('input[name="zipTiffMode"]:checked')?.value;
+      if (panGroupKey && checkedVals.length === 1 && checkedVals[0] === panGroupKey) {
+        // Usuario eligió SOLO la banda pancromática: cambiar a importación individual (escala de grises)
+        const indRadio = document.querySelector('input[name="zipTiffMode"][value="individual"]');
+        if (indRadio && !indRadio.checked) { indRadio.checked = true; onZipTiffModeChange(); }
+      } else if (currentMode === 'pansharpen' && (!panGroupKey || !checkedVals.includes(panGroupKey) || checkedVals.length < 2)) {
+        const fallbackRadio = document.querySelector(`input[name="zipTiffMode"][value="${isS1 ? 'rgb' : 'fast_rgb'}"]`);
+        if (fallbackRadio) { fallbackRadio.checked = true; onZipTiffModeChange(); }
       }
     }
 
@@ -28205,6 +28221,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           parent.classList.add('bg-white', 'border-zinc-100');
         }
         updateZipSelCount();
+        syncZipModeWithSelectedResolutions();
       }
     }
 
