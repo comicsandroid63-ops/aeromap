@@ -62223,13 +62223,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function _classifySpectralHint(vals, labels) {
         if (!vals || vals.length < 3) return 'Firma simple';
-        const findIdx = (rx, fb) => {
-            const k = labels.findIndex(l => rx.test(l));
-            return k >= 0 ? k : Math.min(fb, vals.length - 1);
-        };
-        const r = vals[findIdx(/B0?4|0\.65|0\.66/i, 0)] || 0;
-        const g = vals[findIdx(/B0?3|0\.56/i, 1)] || 0;
-        const nir = vals[findIdx(/B0?5|B0?8|0\.84|0\.86/i, vals.length - 1)] || 0;
+        const hasWavelengths = labels.some(l => /µm/i.test(l));
+        let r, g, nir;
+        if (vals.length <= 4 && !hasWavelengths) {
+            // Standard 4-band RGB+NIR stack: [R, G, B, NIR]
+            r = vals[0] || 0;
+            g = vals[1] || 0;
+            nir = vals[vals.length - 1] || 0;
+        } else {
+            const findIdx = (rx, fb) => {
+                const k = labels.findIndex(l => rx.test(l));
+                return k >= 0 ? k : Math.min(fb, vals.length - 1);
+            };
+            r = vals[findIdx(/0\.65|0\.66|\bB0?4\b/i, 0)] || 0;
+            g = vals[findIdx(/0\.56|\bB0?3\b/i, 1)] || 0;
+            nir = vals[findIdx(/0\.84|0\.86|\bB0?5\b|\bB0?8\b/i, vals.length - 1)] || 0;
+        }
         const ndvi = (nir - r) / Math.max(1e-6, Math.abs(nir) + Math.abs(r));
         const ndwi = (g - nir) / Math.max(1e-6, Math.abs(g) + Math.abs(nir));
         if (ndwi > 0.15) return 'Agua / Humedad';
