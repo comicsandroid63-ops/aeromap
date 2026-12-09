@@ -6771,7 +6771,14 @@
           <span class="material-symbols-outlined text-emerald-600 text-lg">aerial</span>
           <span class="text-[10px] font-black uppercase tracking-widest text-emerald-800">Sentinel-2</span>
           <div class="flex-1"></div>
-          <span class="text-[8px] text-zinc-500">Nubes ≤</span>
+          <span class="text-[8px] text-zinc-500">Resolución</span>
+          <select id="s2Resolution" class="text-[9px] p-1 border border-zinc-200 rounded bg-white font-bold text-emerald-800">
+            <option value="10m_visual" selected>10m · Color Real (RGB)</option>
+            <option value="10m_nir">10m · Falso Color (NIR-R-G)</option>
+            <option value="20m_swir">20m · Agricultura / SWIR</option>
+            <option value="60m_coastal">60m · Atmosférica / Costera</option>
+          </select>
+          <span class="text-[8px] text-zinc-500 ml-1">Nubes ≤</span>
           <select id="s2Cloud" class="text-[9px] p-1 border border-zinc-200 rounded bg-white">
             <option value="10">10%</option><option value="20" selected>20%</option><option value="50">50%</option><option value="100">100%</option>
           </select>
@@ -26646,10 +26653,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       prog.textContent = 'Conectando con servidor GDAL...';
 
       try {
+        const resMode = document.getElementById('s2Resolution')?.value || '10m_visual';
         const itemResp = await fetch(`https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/${encodeURIComponent(sceneId)}`);
         const item = await itemResp.json();
-        const tciUrl = item.assets.visual?.href;
-        if (!tciUrl) throw new Error('RGB no disponible para esta escena');
+        const assetPickMap = {
+          '10m_visual': [item.assets.visual?.href, '10m RGB'],
+          '10m_nir': [item.assets.nir?.href || item.assets.visual?.href, '10m NIR'],
+          '20m_swir': [item.assets.swir16?.href || item.assets.rededge1?.href || item.assets.visual?.href, '20m SWIR'],
+          '60m_coastal': [item.assets.coastal?.href || item.assets.water?.href || item.assets.visual?.href, '60m Costera']
+        };
+        const [tciUrl, resTag] = assetPickMap[resMode] || assetPickMap['10m_visual'];
+        if (!tciUrl) throw new Error('Banda/Resolución no disponible para esta escena');
 
         // Register the COG URL with the server and get bounds
         const metaResp = await fetch(`/api/tiff/open-cog`, {
@@ -26665,7 +26679,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         // Create a tile layer served by GDAL directly from the COG
         const layer = {
           id: ++idCounter,
-          name: `Sentinel-2 ${sceneId.split('_').slice(0,3).join('_')}`,
+          name: `Sentinel-2 ${resTag} · ${sceneId.split('_').slice(0,3).join('_')}`,
           type: 'raster',
           visible: true, opacity: 1,
           blendMode: 'normal',
@@ -27304,38 +27318,66 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       // Group by resolution (etiqueta explícita manda; si no hay, heurística por misión)
       const resGroups = {};
       const zipIsS2 = /S2[A-C]/i.test(zipFile.name);
+      const zipIsS1 = /S1[A-C]|_GRDH?_|_SLC_/i.test(zipFile.name);
       const zipIsLandsat = /L[ETC]0[789]|LC0[89]|LE0?7|LT0?5/i.test(zipFile.name);
       entries.forEach((e, idx) => {
+        const fn = e.fileName || '';
+        const fpath = e.path || fn;
+        // Separar máscaras de calidad de Sentinel-2 (MSK_DETFOO, MSK_QUALIT, QI_DATA)
+        if (/^(MSK_DETFOO|MSK_QUALIT|PVI|TCI)/i.test(fn) || /\/QI_DATA\//i.test(fpath)) {
+          if (!resGroups['Máscaras (QI)']) resGroups['Máscaras (QI)'] = [];
+          resGroups['Máscaras (QI)'].push(idx);
+          return;
+        }
         // Tag explícito: 10m, 20m, 60m, 30m, 15m en cualquier parte del nombre
-        const m = e.fileName.match(/(?:^|[^0-9])(15|10|20|30|60)\s*m\b/i);
+        const m = fn.match(/(?:^|[^0-9])(15|10|20|30|60)\s*m\b/i);
         let res = m ? m[1].toLowerCase() + 'm' : 'Otras';
 
-        if (res === 'Otras' && (zipIsS2 || /S2[A-C]_/i.test(e.fileName))) {
-            // Sentinel-2 Element84: B02,B03,B04,B08=10m · B05,B06,B07,B8A,B11,B12,SCL=20m · B01,B09,B10=60m
-            if (/(B0?5|B0?6|B0?7|B8A|B11|B12|scl|rededge|swir)/i.test(e.fileName)) res = '20m';
-            else if (/(B0?1|B0?9|B10|coastal|aerosol|cirrus|vapor|water)/i.test(e.fileName)) res = '60m';
-            else if (/(B0?2|B0?3|B0?4|B08|blue|green|red|nir)/i.test(e.fileName)) res = '10m';
-        } else if (res === 'Otras' && (zipIsLandsat || /_B\d{1,2}[_.]/i.test(e.fileName))) {
+        if (res === 'Otras' && (zipIsS1 || /s1[a-c]?-?iw-?grd/i.test(fn))) {
+            res = '10m (SAR)';
+        } else if (res === 'Otras' && (zipIsS2 || /S2[A-C]_/i.test(fn))) {
+            // Sentinel-2: B02,B03,B04,B08=10m · B05,B06,B07,B8A,B11,B12,SCL=20m · B01,B09,B10=60m
+            if (/(B0?5|B0?6|B0?7|B8A|B11|B12|scl|rededge|swir)/i.test(fn)) res = '20m';
+            else if (/(B0?1|B0?9|B10|coastal|aerosol|cirrus|vapor|water)/i.test(fn)) res = '60m';
+            else if (/(B0?2|B0?3|B0?4|B08|blue|green|red|nir)/i.test(fn)) res = '10m';
+        } else if (res === 'Otras' && (zipIsLandsat || /_B\d{1,2}[_.]/i.test(fn))) {
             // Landsat 8/9: pancromática B8=15m, resto multiespectral=30m
-            if (/_B0?8[_.]/i.test(e.fileName)) res = '15m';
-            else if (/_B\d{1,2}[_.]/i.test(e.fileName)) res = '30m';
+            if (/_B0?8[_.]/i.test(fn)) res = '15m';
+            else if (/_B\d{1,2}[_.]/i.test(fn)) res = '30m';
         }
 
         if (!resGroups[res]) resGroups[res] = [];
         resGroups[res].push(idx);
       });
       _pendingTiffZip.resGroups = resGroups;
+      _pendingTiffZip.isS1 = zipIsS1;
 
       const resKeys = Object.keys(resGroups).sort((a,b) => {
+         if (a === 'Máscaras (QI)') return 1;
+         if (b === 'Máscaras (QI)') return -1;
          const numA = parseInt(a) || 999;
          const numB = parseInt(b) || 999;
          return numA - numB;
       });
 
+      const resSelectorHtml = `
+        <div class="flex items-center justify-between gap-2 p-3 bg-emerald-50/70 rounded-2xl border border-emerald-200 mb-3">
+          <div class="flex flex-col">
+            <span class="text-[10px] font-black uppercase tracking-tight text-emerald-900">Resolución de Importación</span>
+            <span class="text-[8px] text-emerald-700">Elige la resolución espacial deseada</span>
+          </div>
+          <select id="zipTargetResolutionSelect" onchange="onZipTargetResolutionChange(this.value)" class="bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 text-[10px] font-black text-emerald-950 outline-none">
+            <option value="native">Nativa (Selección manual)</option>
+            <option value="10m" ${resKeys.some(k => k.startsWith('10m')) ? 'selected' : ''}>10m (Alta · RGB / NIR / SAR)</option>
+            <option value="20m" ${resKeys.includes('20m') && !resKeys.some(k => k.startsWith('10m')) ? 'selected' : ''}>20m (Media · RedEdge / SWIR)</option>
+            <option value="60m">60m (Rápida · Atmosférica)</option>
+          </select>
+        </div>
+      `;
+
       // Build resolution list with checkboxes — por defecto SOLO la resolución más
-      // fina viene marcada (10m antes que 20m/60m/30m; 'Otras' al final), para no
-      // importar de más sin querer. El contador muestra cuántas bandas entrarán.
-      $list.innerHTML = resKeys.map((res, idx) => `
+      // fina viene marcada (10m antes que 20m/60m/30m; 'Otras' y 'Máscaras (QI)' al final).
+      $list.innerHTML = resSelectorHtml + resKeys.map((res, idx) => `
         <div class="flex items-center gap-4 p-4 bg-zinc-50 rounded-2xl border border-zinc-100 hover:border-black/20 hover:bg-white transition-all cursor-pointer group" onclick="toggleZipResCheck('${res}')">
           <div class="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-500 group-hover:bg-purple-500 group-hover:text-white transition-colors">
             <span class="material-symbols-outlined">layers</span>
@@ -27364,18 +27406,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       // Add mode toggle at bottom of list
       $list.innerHTML += `
         <div class="border-t border-zinc-200 pt-4 mt-4 space-y-3">
+          ${zipIsS1 ? '' : `
           <div class="flex items-center gap-3 p-3 rounded-xl border-2 border-emerald-500 bg-emerald-500/5 cursor-pointer" id="zipModeFastRGB">
             <input type="radio" name="zipTiffMode" value="fast_rgb" checked onchange="onZipTiffModeChange()">
             <div class="flex flex-col flex-1">
               <span class="text-[10px] font-black uppercase tracking-tight text-emerald-700">Crear RGB Color Real (Recomendado)</span>
               <span class="text-[8px] text-zinc-400">Combina SOLO las 3 bandas de color real (Rojo, Verde, Azul). ¡Rápido y liviano!</span>
             </div>
-          </div>
-          <div class="flex items-center gap-3 p-3 rounded-xl border border-zinc-200 cursor-pointer hover:bg-zinc-50" id="zipModeRgb">
-            <input type="radio" name="zipTiffMode" value="rgb" onchange="onZipTiffModeChange()">
+          </div>`}
+          <div class="flex items-center gap-3 p-3 rounded-xl ${zipIsS1 ? 'border-2 border-purple-500 bg-purple-500/5' : 'border border-zinc-200 hover:bg-zinc-50'} cursor-pointer" id="zipModeRgb">
+            <input type="radio" name="zipTiffMode" value="rgb" ${zipIsS1 ? 'checked' : ''} onchange="onZipTiffModeChange()">
             <div class="flex flex-col flex-1">
-              <span class="text-[10px] font-black uppercase tracking-tight">Crear Capa Multibanda Completa</span>
-              <span class="text-[8px] text-zinc-400">Combina TODAS las bandas (multiespectral completo, hasta 8+ bandas)</span>
+              <span class="text-[10px] font-black uppercase tracking-tight">${zipIsS1 ? 'Crear Capa Dual-Pol SAR (VV + VH)' : 'Crear Capa Multibanda Completa'}</span>
+              <span class="text-[8px] text-zinc-400">${zipIsS1 ? 'Combina las polarizaciones SAR seleccionadas' : 'Combina TODAS las bandas (multiespectral completo, hasta 8+ bandas)'}</span>
             </div>
           </div>
           <div class="flex items-center gap-3 p-3 rounded-xl border border-zinc-200 cursor-pointer hover:bg-zinc-50" id="zipModeIndividual">
@@ -27405,6 +27448,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const rgbContainer = document.getElementById('zipRgbSelectors');
       if (rgbContainer) rgbContainer.style.display = 'none';
     }
+    function onZipTargetResolutionChange(val) {
+      if (_pendingTiffZip) _pendingTiffZip.targetResolution = val;
+      if (!val || val === 'native') return;
+      const chks = Array.from(document.querySelectorAll('.zip-res-chk'));
+      const exactMatch = chks.find(c => c.value === val || c.value.startsWith(val));
+      if (exactMatch) {
+        chks.forEach(c => {
+          c.checked = (c === exactMatch);
+          const parent = c.closest('.group');
+          if (parent) {
+            parent.classList.toggle('bg-zinc-50', c.checked);
+            parent.classList.toggle('border-zinc-200', c.checked);
+            parent.classList.toggle('bg-white', !c.checked);
+            parent.classList.toggle('border-zinc-100', !c.checked);
+          }
+        });
+        updateZipSelCount();
+      }
+    }
+
     function toggleZipResCheck(res) {
       const chk = document.getElementById(`zip-res-chk-${res}`);
       if (chk) {
@@ -27450,6 +27513,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     async function confirmTiffZipImport() {
       if (!_pendingTiffZip) return;
       const { entries, zipFile, opts, resGroups } = _pendingTiffZip;
+      const targetRes = document.getElementById('zipTargetResolutionSelect')?.value || _pendingTiffZip.targetResolution || 'native';
       const mode = document.querySelector('input[name="zipTiffMode"]:checked')?.value || 'fast_rgb';
 
       closeImportModal();
