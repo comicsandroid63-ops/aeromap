@@ -5363,6 +5363,9 @@
           <span id="fvCurrentGeomBadge" class="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[8px] font-black uppercase">Vector</span>
         </div>
         <select id="fvTargetGeomType" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
+          <option value="line_to_arrow">Línea → Flecha (Punta al final)</option>
+          <option value="line_to_double_arrow">Línea → Doble Flecha (Inicio y fin)</option>
+          <option value="arrow_to_line">Flecha → Línea normal</option>
           <option value="line_to_poly">Línea → Polígono (Cerrar)</option>
           <option value="line_to_buffer">Línea → Polígono (Buffer 50 m)</option>
           <option value="poly_to_line">Polígono → Línea (Contorno)</option>
@@ -30836,10 +30839,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const gSelect = document.getElementById('fvTargetGeomType');
       const f0Type = layer.geoJson?.features?.[0]?.geometry?.type || '';
       if (geomBadge) {
-        geomBadge.textContent = f0Type.includes('Point') ? 'Puntos' : (f0Type.includes('Line') ? 'Líneas' : 'Polígonos');
+        geomBadge.textContent = f0Type.includes('Point') ? 'Puntos' : (f0Type.includes('Line') ? (layer.lineArrow ? 'Flecha' : 'Líneas') : 'Polígonos');
       }
       if (gSelect) {
-        if (f0Type.includes('Line')) gSelect.value = 'line_to_poly';
+        if (f0Type.includes('Line')) gSelect.value = layer.lineArrow ? 'arrow_to_line' : 'line_to_arrow';
         else if (f0Type.includes('Polygon')) gSelect.value = 'poly_to_line';
         else if (f0Type.includes('Point')) gSelect.value = 'points_to_line';
       }
@@ -31551,12 +31554,76 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.loadDemoChartPointsLayer = loadDemoChartPointsLayer;
     window.applyPointChartStyle = applyPointChartStyle;
 
+    function buildArrowGroupForLayer(layer) {
+      if (!layer?.lineArrow || !layer?.geoJson?.features?.length) return null;
+      const grp = L.featureGroup();
+      const col = layer.strokeColor || layer.color || '#0f172a';
+      const sz = Math.max(14, Math.min(28, 12 + (layer.strokeWidth || 2) * 2));
+      const addHead = (pFrom, pTo) => {
+        const angDeg = Math.atan2(pTo[0] - pFrom[0], -(pTo[1] - pFrom[1])) * 180 / Math.PI;
+        const icon = L.divIcon({
+          className: 'line-arrow-head',
+          html: `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" style="transform:rotate(${angDeg.toFixed(1)}deg);overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));"><polygon points="12,2 22,20 12,15 2,20" fill="${col}" stroke="#ffffff" stroke-width="1.5"/></svg>`,
+          iconSize: [sz, sz],
+          iconAnchor: [sz / 2, sz / 2]
+        });
+        L.marker([pTo[1], pTo[0]], { icon, interactive: false, zIndexOffset: 600 }).addTo(grp);
+      };
+      layer.geoJson.features.forEach(f => {
+        const gt = f.geometry?.type;
+        const lines = gt === 'LineString' ? [f.geometry.coordinates] : (gt === 'MultiLineString' ? f.geometry.coordinates : []);
+        lines.forEach(coords => {
+          if (coords.length < 2) return;
+          addHead(coords[coords.length - 2], coords[coords.length - 1]);
+          if (layer.lineArrow === 'both') addHead(coords[1], coords[0]);
+        });
+      });
+      return grp;
+    }
+
+    function syncLineArrowsOnMap(layer) {
+      if (!layer) return;
+      if (layer._arrowGroup && state?.map) {
+        try { state.map.removeLayer(layer._arrowGroup); } catch (_) {}
+        layer._arrowGroup = null;
+      }
+      if (layer.lineArrow && layer.visible !== false && state?.map) {
+        const grp = buildArrowGroupForLayer(layer);
+        if (grp) { layer._arrowGroup = grp; grp.addTo(state.map); }
+      }
+    }
+    window.syncLineArrowsOnMap = syncLineArrowsOnMap;
+    window.buildArrowGroupForLayer = buildArrowGroupForLayer;
+
     async function convertFloatingVectorGeometry() {
       const layer = getActiveFloatingLayer();
       if (!layer || !layer.geoJson?.features?.length) return;
       const mode = document.getElementById('fvTargetGeomType')?.value;
       const asNew = !!document.getElementById('fvGeomAsNewLayer')?.checked;
       const feats = layer.geoJson.features;
+
+      if (mode === 'line_to_arrow' || mode === 'line_to_double_arrow' || mode === 'arrow_to_line') {
+        const hasLines = feats.some(f => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
+        if (!hasLines) {
+          if (typeof toast === 'function') toast('Esta opción requiere una capa de líneas (LineString).', 'warning');
+          return;
+        }
+        const arrowVal = mode === 'arrow_to_line' ? null : (mode === 'line_to_double_arrow' ? 'both' : 'end');
+        if (asNew && typeof addVectorLayer === 'function') {
+          const cloned = JSON.parse(JSON.stringify(layer.geoJson));
+          const nl = await addVectorLayer(cloned, `${layer.name}_${mode}`, { color: layer.color });
+          if (nl) { nl.lineArrow = arrowVal; syncLineArrowsOnMap(nl); openFloatingVectorStylePanel(nl.id); }
+          return;
+        }
+        layer.lineArrow = arrowVal;
+        syncLineArrowsOnMap(layer);
+        if (typeof layoutSyncMapLayers === 'function' && document.getElementById('layoutEditorModal')?.style.display === 'flex') layoutSyncMapLayers();
+        openFloatingVectorStylePanel(layer.id);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof toast === 'function') toast(arrowVal ? 'Línea convertida a Flecha' : 'Flecha restaurada a Línea', 'success');
+        return;
+      }
+
       let outFeats = [];
 
       try {
@@ -31632,6 +31699,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
 
       layer.geoJson = newFc;
+      layer.lineArrow = null;
+      syncLineArrowsOnMap(layer);
       const newType = outFeats[0].geometry?.type || '';
       layer.isPoints = (newType === 'Point' || newType === 'MultiPoint');
       if (!layer.isPoints) {
@@ -31663,6 +31732,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           }
         });
       }
+      if (layer.lineArrow && typeof syncLineArrowsOnMap === 'function') syncLineArrowsOnMap(layer);
 
       // 2. Synchronize controls in Active Layers card
       const sInput = document.getElementById(`vector-stroke-input-${layer.id}`);
@@ -41457,6 +41527,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         } else if (!layer.visible && state.map.hasLayer(layer.mapLayer)) {
             state.map.removeLayer(layer.mapLayer);
         }
+        if (typeof syncLineArrowsOnMap === 'function') syncLineArrowsOnMap(layer);
         
         syncLayerOrder();
     }
@@ -46764,6 +46835,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         }
                     });
                     window.layoutLayersGroup.addLayer(vLayer);
+                    if (l.lineArrow && typeof buildArrowGroupForLayer === 'function') {
+                        const ag = buildArrowGroupForLayer(l);
+                        if (ag) window.layoutLayersGroup.addLayer(ag);
+                    }
                 } else if (l.type === 'raster') {
                     if (l._geotiffTileLayer?.geo || l.mapLayer?.geo) {
                         const targetGeo = l._geotiffTileLayer?.geo || l.mapLayer?.geo;
