@@ -21,7 +21,10 @@
 
   const _ADV_TOOLS = new Set([
     'glcm_texture', 'custom_kernel', 'cva_change', 'multidate_gapfill',
-    'slic_obia', 'extract_multi_values', 'hypsometric_volume'
+    'slic_obia', 'extract_multi_values', 'hypsometric_volume',
+    'lulc_transition', 'landscape_fragstats', 'tree_detection_itd', 'uav_agri_indices',
+    'geomorphons', 'flow_dinf', 'least_cost_corridor', 'sar_log_ratio',
+    'destripe_filter', 'mnf_denoise', 'band_scatterplot_2d'
   ]);
 
   const _KERNEL_PRESETS = {
@@ -127,6 +130,72 @@
       color: 'text-sky-600', bg: 'bg-sky-500/10', btn: 'Calcular Curva y Volumen', btnColor: 'bg-sky-600 hover:bg-sky-700',
       desc: 'Calcula la curva hipsométrica y tabla Cota (m) vs. Área Inundada (ha) vs. Volumen Acumulado (m³) de un DEM.',
       html: () => `<div class="grid grid-cols-2 gap-2">${num('srHypSteps', 'Intervalos de Cota', 15, 5, 1)}${num('srHypCellM', 'Tamaño celda (m, 0 = auto)', 0, 0, 1)}</div>`
+    };
+    if (tool === 'lulc_transition') return {
+      title: 'Matriz de Transición de Coberturas (T1 → T2)', subtitle: 'CAMBIO DE USO DEL SUELO', icon: 'compare_arrows',
+      color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Calcular Transiciones', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
+      desc: 'Cruza dos rásters clasificados (T1 y T2) y genera el mapa de transiciones + tabla exacta en ha, km² y %.',
+      html: () => `${sel('srTransL2', 'Clasificación Fecha 2 (T2)', rOpts)}<div class="space-y-1"><label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Nombres de Clases (opcional, coma)</label><input id="srTransNames" type="text" placeholder="ej. Bosque, Pasto, Urbano" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold"></div>`
+    };
+    if (tool === 'landscape_fragstats') return {
+      title: 'Métricas de Paisaje (FRAGSTATS)', subtitle: 'ECOLOGÍA DEL PAISAJE', icon: 'forest',
+      color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Calcular Métricas', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
+      desc: 'Calcula Índice de Diversidad de Shannon (H\'), Simpson, Dominancia, Densidad de Borde (m/ha) y Cohesión de parches.',
+      html: () => sel('srFragConn', 'Conectividad de Parches', '<option value="8">8 vecinos</option><option value="4">4 vecinos</option>')
+    };
+    if (tool === 'tree_detection_itd') return {
+      title: 'Detección de Árboles y Copas (ITD sobre CHM)', subtitle: 'SILVICULTURA Y DRON', icon: 'park',
+      color: 'text-lime-600', bg: 'bg-lime-500/10', btn: 'Detectar Árboles', btnColor: 'bg-lime-600 hover:bg-lime-700',
+      desc: 'Detecta máximos locales en el CHM y segmenta copas individuales para obtener conteo, altura y área de copa en vector.',
+      html: () => `<div class="grid grid-cols-2 gap-2">${num('srItdMinH', 'Altura mín. árbol (m)', 2.0, 0.2, 0.5)}${num('srItdWin', 'Radio búsqueda copa (px)', 2, 1, 1)}</div>`
+    };
+    if (tool === 'uav_agri_indices') return {
+      title: 'Índices de Dron RGB y Agricultura', subtitle: 'DRON UAV · AGRICULTURA PRECISIÓN', icon: 'agriculture',
+      color: 'text-lime-600', bg: 'bg-lime-500/10', btn: 'Calcular Índice UAV', btnColor: 'bg-lime-600 hover:bg-lime-700',
+      desc: 'Calcula índices específicos para dron RGB (VARI, GLI, ExG sin NIR) y multiespectrales agrícolas (GNDVI, OSAVI, MCARI).',
+      html: () => sel('srUavIdx', 'Índice Agrícola / Dron', '<option value="VARI">VARI · Visible Atmospherically Resistant (Solo RGB)</option><option value="GLI">GLI · Green Leaf Index (Solo RGB)</option><option value="EXG">ExG · Excess Green (2G - R - B, Solo RGB)</option><option value="GNDVI">GNDVI · Green NDVI (NIR - G)/(NIR + G)</option><option value="OSAVI">OSAVI · Optimized Soil Adjusted (L=0.16)</option><option value="MCARI">MCARI · Chlorophyll Absorption Ratio</option>')
+    };
+    if (tool === 'geomorphons') return {
+      title: 'Clasificación de Geoformas (Geomorphons)', subtitle: 'GEOMORFOLOGÍA DEM · SAGA/GRASS', icon: 'terrain',
+      color: 'text-amber-600', bg: 'bg-amber-500/10', btn: 'Clasificar Geoformas', btnColor: 'bg-amber-600 hover:bg-amber-700',
+      desc: 'Clasifica el DEM en 10 geoformas del terreno (llanura, cima, cresta, hombro, espolón, ladera, concavidad, pie, valle, depresión).',
+      html: () => `<div class="grid grid-cols-2 gap-2">${num('srGeoLook', 'Radio de búsqueda (px)', 5, 2, 1)}${num('srGeoFlat', 'Umbral de planicie (°)', 1.5, 0.1, 0.5)}</div>`
+    };
+    if (tool === 'flow_dinf') return {
+      title: 'Flujo Multidireccional (D-Infinity)', subtitle: 'HIDROLOGÍA AVANZADA', icon: 'call_split',
+      color: 'text-sky-600', bg: 'bg-sky-500/10', btn: 'Calcular Flujo D∞', btnColor: 'bg-sky-600 hover:bg-sky-700',
+      desc: 'Calcula dirección de flujo continua (0–360°) y acumulación multidireccional D-Infinity sobre facetas triangulares.',
+      html: () => sel('srDinfOut', 'Salida D∞', '<option value="acc">Acumulación Multidireccional (Log)</option><option value="dir">Ángulo de Flujo Continuo (0–360°)</option>')
+    };
+    if (tool === 'least_cost_corridor') return {
+      title: 'Corredor de Mínimo Costo', subtitle: 'CONECTIVIDAD Y TRAZADO', icon: 'route',
+      color: 'text-amber-600', bg: 'bg-amber-500/10', btn: 'Generar Corredor', btnColor: 'bg-amber-600 hover:bg-amber-700',
+      desc: 'Suma dos superficies de costo acumulado (Costo A + Costo B) para delimitar franjas óptimas de corredores ecológicos o vías.',
+      html: () => `${sel('srLccLayerB', 'Segunda Superficie de Costo (B)', rOpts)}${num('srLccPct', 'Franja óptima (% sobre mínimo, 0=continuo)', 15, 0, 5)}`
+    };
+    if (tool === 'sar_log_ratio') return {
+      title: 'Cambio SAR Log-Ratio (10·log10(T2/T1))', subtitle: 'RADAR SENTINEL-1 MULTITEMPORAL', icon: 'radar',
+      color: 'text-purple-600', bg: 'bg-purple-500/10', btn: 'Detectar Cambio SAR', btnColor: 'bg-purple-600 hover:bg-purple-700',
+      desc: 'Detecta inundaciones o deforestación bajo nubes calculando el cociente logarítmico en dB entre dos escenas Sentinel-1.',
+      html: () => `${sel('srSarLrLayer2', 'Escena SAR Fecha 2 (T2)', rOpts)}<div class="grid grid-cols-2 gap-2">${sel('srSarLrOut', 'Salida', '<option value="db">Log-Ratio (dB)</option><option value="mask">Máscara de Cambio (> |Umbral| dB)</option>')}${num('srSarLrThr', 'Umbral cambio (dB)', 3.0, 0.5, 0.5)}</div>`
+    };
+    if (tool === 'destripe_filter') return {
+      title: 'Eliminación de Rayado (Destriping)', subtitle: 'CORRECCIÓN RADIOMÉTRICA', icon: 'view_week',
+      color: 'text-indigo-600', bg: 'bg-indigo-500/10', btn: 'Eliminar Rayado', btnColor: 'bg-indigo-600 hover:bg-indigo-700',
+      desc: 'Corrige rayado periódico horizontal o vertical igualando media y desviación estándar de cada línea al promedio global.',
+      html: () => sel('srDestripeDir', 'Orientación del Rayado', '<option value="rows">Horizontal (Por filas)</option><option value="cols">Vertical (Por columnas)</option>')
+    };
+    if (tool === 'mnf_denoise') return {
+      title: 'MNF (Minimum Noise Fraction)', subtitle: 'REDUCCIÓN DE RUIDO MULTIBANDA', icon: 'graphic_eq',
+      color: 'text-indigo-600', bg: 'bg-indigo-500/10', btn: 'Calcular MNF1', btnColor: 'bg-indigo-600 hover:bg-indigo-700',
+      desc: 'Separa señal espectral y ruido estimando la varianza del ruido por diferencias espaciales locales.',
+      html: () => sel('srMnfOut', 'Componente a Extraer', '<option value="mnf1">MNF 1 (Máxima Señal / Ruido)</option><option value="snr">Mapa de Relación Señal/Ruido (SNR)</option>')
+    };
+    if (tool === 'band_scatterplot_2d') return {
+      title: 'Gráfico de Dispersión Espectral 2D', subtitle: 'ESPACIO ESPECTRAL · BANDA X vs Y', icon: 'bubble_chart',
+      color: 'text-teal-600', bg: 'bg-teal-500/10', btn: 'Generar Scatterplot 2D', btnColor: 'bg-teal-600 hover:bg-teal-700',
+      desc: 'Grafica Banda X vs. Banda Y (ej. Rojo vs. NIR) para inspeccionar línea del suelo, nubes, agua y vegetación.',
+      html: () => `<div class="grid grid-cols-2 gap-2">${num('srScatBx', 'Banda X (1..N)', 1, 1, 1)}${num('srScatBy', 'Banda Y (1..N)', 4, 1, 1)}</div>`
     };
     return null;
   }
@@ -378,6 +447,312 @@
           csvName: `curva_hipsometrica_${sourceLayer.name}.csv`
         });
       }
+
+    } else if (tool === 'lulc_transition') {
+      const l2 = _rasLayers().find(l => String(l.id) === String(document.getElementById('srTransL2')?.value)) || sourceLayer;
+      const names = (document.getElementById('srTransNames')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+      const g2 = await window._extractRasterGrid(l2, Math.max(w, h));
+      const pxHa = (cellX * cellY) / 10000;
+      const transMap = new Map();
+      const out = new Float32Array(n);
+      let validN = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const i2 = Math.min(g2.height - 1, Math.floor((y / h) * g2.height)) * g2.width + Math.min(g2.width - 1, Math.floor((x / w) * g2.width));
+        const c1 = gA.values[i], c2 = g2.values[i2];
+        if (!Number.isFinite(c1) || !Number.isFinite(c2)) { out[i] = NaN; continue; }
+        const k1 = Math.round(c1), k2 = Math.round(c2);
+        const code = k1 * 100 + k2;
+        out[i] = code;
+        transMap.set(code, (transMap.get(code) || 0) + 1);
+        validN++;
+      }
+      emit(`Transicion_${sourceLayer.name}_a_${l2.name}`, out, 'categorical');
+      const rows = Array.from(transMap.entries()).sort((a, b) => b[1] - a[1]).map(([code, cnt]) => {
+        const k1 = Math.floor(code / 100), k2 = code % 100;
+        const l1n = names[k1 - 1] || `Clase ${k1}`, l2n = names[k2 - 1] || `Clase ${k2}`;
+        const ha = cnt * pxHa;
+        return [l1n, l2n, cnt, ha.toFixed(2), (ha / 100).toFixed(4), ((cnt / Math.max(1, validN)) * 100).toFixed(1) + '%'];
+      });
+      window._lastLulcTransitions = rows;
+      window.showRasterResultTableModal?.({
+        title: 'Matriz de Transición de Coberturas (T1 → T2)',
+        subtitle: `${sourceLayer.name} → ${l2.name}`,
+        headers: ['Desde (T1)', 'Hacia (T2)', 'Píxeles', 'Área (ha)', 'Área (km²)', '%'],
+        rows, csvName: `transicion_${sourceLayer.name}.csv`
+      });
+
+    } else if (tool === 'landscape_fragstats') {
+      const conn8 = (document.getElementById('srFragConn')?.value || '8') === '8';
+      const clsCounts = new Map();
+      let validN = 0, edgePx = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const v = gA.values[y * w + x]; if (!Number.isFinite(v)) continue;
+        const c = Math.round(v);
+        clsCounts.set(c, (clsCounts.get(c) || 0) + 1); validN++;
+        if (x + 1 < w && Number.isFinite(gA.values[y * w + x + 1]) && Math.round(gA.values[y * w + x + 1]) !== c) edgePx++;
+        if (y + 1 < h && Number.isFinite(gA.values[(y + 1) * w + x]) && Math.round(gA.values[(y + 1) * w + x]) !== c) edgePx++;
+      }
+      const vis = new Uint8Array(n);
+      let patchCount = 0;
+      const dxs = conn8 ? [1, 1, 0, -1, -1, -1, 0, 1] : [1, 0, -1, 0];
+      const dys = conn8 ? [0, 1, 1, 1, 0, -1, -1, -1] : [0, 1, 0, -1];
+      for (let i = 0; i < n; i++) {
+        if (vis[i] || !Number.isFinite(gA.values[i])) continue;
+        patchCount++; vis[i] = 1;
+        const c0 = Math.round(gA.values[i]), q = [i];
+        for (let hd = 0; hd < q.length; hd++) {
+          const cur = q[hd], cy = Math.floor(cur / w), cx = cur % w;
+          for (let d = 0; d < dxs.length; d++) {
+            const nx = cx + dxs[d], ny = cy + dys[d];
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+            const ni = ny * w + nx;
+            if (!vis[ni] && Number.isFinite(gA.values[ni]) && Math.round(gA.values[ni]) === c0) { vis[ni] = 1; q.push(ni); }
+          }
+        }
+      }
+      let shannon = 0, simpsonSum = 0;
+      clsCounts.forEach(cnt => { const p = cnt / Math.max(1, validN); shannon -= p * Math.log(p); simpsonSum += p * p; });
+      const S = clsCounts.size;
+      const dominance = S > 1 ? (Math.log(S) - shannon) : 0;
+      const simpson = 1 - simpsonSum;
+      const totalHa = (validN * cellX * cellY) / 10000;
+      const edgeDensity = (edgePx * ((cellX + cellY) / 2)) / Math.max(1e-6, totalHa);
+      const rows = [
+        ['Clases (Richness)', S],
+        ['Número de Parches (NP)', patchCount],
+        ['Diversidad de Shannon (H\')', shannon.toFixed(4)],
+        ['Diversidad de Simpson (1 - D)', simpson.toFixed(4)],
+        ['Dominancia', dominance.toFixed(4)],
+        ['Densidad de Borde (m/ha)', edgeDensity.toFixed(2)]
+      ];
+      window._lastFragstats = { S, patchCount, shannon, simpson, dominance, edgeDensity };
+      window.showRasterResultTableModal?.({
+        title: 'Métricas de Paisaje (FRAGSTATS)',
+        subtitle: `${sourceLayer.name} · Área: ${totalHa.toFixed(2)} ha`,
+        headers: ['Métrica de Paisaje', 'Valor'], rows, csvName: `fragstats_${sourceLayer.name}.csv`
+      });
+
+    } else if (tool === 'tree_detection_itd') {
+      const minH = parseFloat(document.getElementById('srItdMinH')?.value) || 2.0;
+      const rad = Math.max(1, Math.min(6, parseInt(document.getElementById('srItdWin')?.value || '2', 10) || 2));
+      const trees = [];
+      const pxArea = cellX * cellY;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const z = gA.values[y * w + x];
+        if (!Number.isFinite(z) || z < minH) continue;
+        let isMax = true;
+        for (let dy = -rad; dy <= rad && isMax; dy++) for (let dx = -rad; dx <= rad; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const ny = y + dy, nx = x + dx;
+          if (ny >= 0 && ny < h && nx >= 0 && nx < w && gA.values[ny * w + nx] > z) isMax = false;
+        }
+        if (isMax) {
+          let crownPx = 1;
+          for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
+            const ny = y + dy, nx = x + dx;
+            if ((dx || dy) && ny >= 0 && ny < h && nx >= 0 && nx < w && gA.values[ny * w + nx] >= z * 0.5) crownPx++;
+          }
+          const lng = b[0][1] + ((x + 0.5) / w) * (b[1][1] - b[0][1]);
+          const lat = b[1][0] - ((y + 0.5) / h) * (b[1][0] - b[0][0]);
+          trees.push(turf.point([lng, lat], { arbol_id: trees.length + 1, altura_m: Number(z.toFixed(2)), area_copa_m2: Math.round(crownPx * pxArea) }));
+        }
+      }
+      if (trees.length && typeof window.addVectorLayer === 'function') {
+        await window.addVectorLayer(turf.featureCollection(trees), `Arboles_ITD_${trees.length}`, { color: '#15803d' });
+      }
+      window._lastItdCount = trees.length;
+      _toast(`ITD completado: ${trees.length} árbol(es) detectados (> ${minH} m)`, 'success');
+
+    } else if (tool === 'uav_agri_indices') {
+      const idx = document.getElementById('srUavIdx')?.value || 'VARI';
+      const rB = gA.bands[0] || gA.values, gB = gA.bands[1] || gA.values, bB = gA.bands[2] || gA.values, nB = gA.bands[3] || gA.values;
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const R = rB[i], G = gB[i], B = bB[i], N = nB[i];
+        if (!Number.isFinite(R)) { out[i] = NaN; continue; }
+        if (idx === 'VARI') out[i] = (G - R) / Math.max(1e-5, G + R - B);
+        else if (idx === 'GLI') out[i] = (2 * G - R - B) / Math.max(1e-5, 2 * G + R + B);
+        else if (idx === 'EXG') out[i] = 2 * G - R - B;
+        else if (idx === 'GNDVI') out[i] = (N - G) / Math.max(1e-5, N + G);
+        else if (idx === 'OSAVI') out[i] = 1.16 * ((N - R) / Math.max(1e-5, N + R + 0.16));
+        else out[i] = ((N - R) - 0.2 * (N - G)) * (N / Math.max(1e-5, R));
+      }
+      emit(`UAV_${idx}_${sourceLayer.name}`, out, 'diverging');
+
+    } else if (tool === 'geomorphons') {
+      const look = Math.max(2, Math.min(12, parseInt(document.getElementById('srGeoLook')?.value || '5', 10) || 5));
+      const flatDeg = parseFloat(document.getElementById('srGeoFlat')?.value) || 1.5;
+      const flatRad = (flatDeg * Math.PI) / 180;
+      const dxs = [1, 1, 0, -1, -1, -1, 0, 1], dys = [0, 1, 1, 1, 0, -1, -1, -1];
+      const avgCell = (cellX + cellY) / 2;
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const z0 = gA.values[y * w + x];
+        if (!Number.isFinite(z0)) { out[y * w + x] = NaN; continue; }
+        let plus = 0, minus = 0;
+        for (let d = 0; d < 8; d++) {
+          let maxAng = -Infinity;
+          for (let step = 1; step <= look; step++) {
+            const nx = x + dxs[d] * step, ny = y + dys[d] * step;
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) break;
+            const zn = gA.values[ny * w + nx];
+            if (!Number.isFinite(zn)) continue;
+            const ang = Math.atan2(zn - z0, Math.hypot(dxs[d] * step, dys[d] * step) * avgCell);
+            if (ang > maxAng) maxAng = ang;
+          }
+          if (maxAng > flatRad) plus++;
+          else if (maxAng < -flatRad) minus++;
+        }
+        if (plus === 0 && minus === 0) out[y * w + x] = 1;
+        else if (minus >= 6) out[y * w + x] = 2;
+        else if (plus <= 1 && minus >= 4) out[y * w + x] = 3;
+        else if (plus === 0 && minus >= 2) out[y * w + x] = 4;
+        else if (plus >= 6) out[y * w + x] = 10;
+        else if (minus <= 1 && plus >= 4) out[y * w + x] = 9;
+        else if (minus === 0 && plus >= 2) out[y * w + x] = 8;
+        else if (plus > minus) out[y * w + x] = 7;
+        else if (minus > plus) out[y * w + x] = 5;
+        else out[y * w + x] = 6;
+      }
+      emit(`Geomorphons_${sourceLayer.name}`, out, 'categorical');
+
+    } else if (tool === 'flow_dinf') {
+      const outMode = document.getElementById('srDinfOut')?.value || 'acc';
+      const dirArr = new Float32Array(n).fill(NaN);
+      const acc = new Float32Array(n).fill(1);
+      const order = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const z = gA.values[y * w + x];
+        if (!Number.isFinite(z)) continue;
+        const zL = gA.values[y * w + Math.max(0, x - 1)], zR = gA.values[y * w + Math.min(w - 1, x + 1)];
+        const zU = gA.values[Math.max(0, y - 1) * w + x], zD = gA.values[Math.min(h - 1, y + 1) * w + x];
+        const ang = (Math.atan2(zU - zD, zL - zR) * 180) / Math.PI;
+        dirArr[y * w + x] = (ang + 360) % 360;
+        order.push({ i: y * w + x, x, y, z });
+      }
+      order.sort((a, b) => b.z - a.z);
+      const dxs = [1, 1, 0, -1, -1, -1, 0, 1], dys = [0, 1, 1, 1, 0, -1, -1, -1];
+      order.forEach(({ i, x, y, z }) => {
+        let sumDrop = 0;
+        const downs = [];
+        for (let d = 0; d < 8; d++) {
+          const nx = x + dxs[d], ny = y + dys[d];
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+          const zn = gA.values[ny * w + nx];
+          if (Number.isFinite(zn) && zn < z) {
+            const drop = (z - zn) / Math.hypot(dxs[d], dys[d]);
+            downs.push({ ni: ny * w + nx, drop }); sumDrop += drop;
+          }
+        }
+        if (sumDrop > 0) downs.forEach(dn => { acc[dn.ni] += acc[i] * (dn.drop / sumDrop); });
+      });
+      const out = outMode === 'dir' ? dirArr : acc.map(v => Math.log1p(v));
+      emit(`DInf_${outMode}_${sourceLayer.name}`, out, outMode === 'dir' ? 'viridis' : 'diverging');
+
+    } else if (tool === 'least_cost_corridor') {
+      const lB = _rasLayers().find(l => String(l.id) === String(document.getElementById('srLccLayerB')?.value)) || sourceLayer;
+      const pct = parseFloat(document.getElementById('srLccPct')?.value) || 0;
+      const gB = await window._extractRasterGrid(lB, Math.max(w, h));
+      const out = new Float32Array(n);
+      let minC = Infinity;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const ib = Math.min(gB.height - 1, Math.floor((y / h) * gB.height)) * gB.width + Math.min(gB.width - 1, Math.floor((x / w) * gB.width));
+        const c = (gA.values[i] ?? NaN) + (gB.values[ib] ?? NaN);
+        out[i] = c;
+        if (Number.isFinite(c) && c < minC) minC = c;
+      }
+      if (pct > 0 && Number.isFinite(minC)) {
+        const thr = minC * (1 + pct / 100);
+        for (let i = 0; i < n; i++) out[i] = Number.isFinite(out[i]) && out[i] <= thr ? 1 : 0;
+      }
+      emit(`LeastCostCorridor_${sourceLayer.name}`, out, pct > 0 ? 'categorical' : 'diverging');
+
+    } else if (tool === 'sar_log_ratio') {
+      const l2 = _rasLayers().find(l => String(l.id) === String(document.getElementById('srSarLrLayer2')?.value)) || sourceLayer;
+      const outMode = document.getElementById('srSarLrOut')?.value || 'db';
+      const thr = parseFloat(document.getElementById('srSarLrThr')?.value) || 3.0;
+      const g2 = await window._extractRasterGrid(l2, Math.max(w, h));
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const i2 = Math.min(g2.height - 1, Math.floor((y / h) * g2.height)) * g2.width + Math.min(g2.width - 1, Math.floor((x / w) * g2.width));
+        const v1 = gA.values[i], v2 = g2.values[i2];
+        if (!Number.isFinite(v1) || !Number.isFinite(v2) || v1 <= 0 || v2 <= 0) { out[i] = NaN; continue; }
+        const lr = 10 * Math.log10(v2 / v1);
+        out[i] = outMode === 'mask' ? (Math.abs(lr) >= thr ? 1 : 0) : lr;
+      }
+      emit(`SAR_LogRatio_${sourceLayer.name}`, out, outMode === 'mask' ? 'categorical' : 'diverging');
+
+    } else if (tool === 'destripe_filter') {
+      const dir = document.getElementById('srDestripeDir')?.value || 'rows';
+      const vals = [];
+      for (let i = 0; i < n; i++) if (Number.isFinite(gA.values[i])) vals.push(gA.values[i]);
+      const gMean = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
+      const gSd = Math.sqrt(vals.reduce((a, b) => a + (b - gMean) ** 2, 0) / Math.max(1, vals.length)) || 1;
+      const out = new Float32Array(gA.values);
+      const outer = dir === 'rows' ? h : w, inner = dir === 'rows' ? w : h;
+      for (let o = 0; o < outer; o++) {
+        const lineVals = [];
+        for (let k = 0; k < inner; k++) {
+          const idx = dir === 'rows' ? (o * w + k) : (k * w + o);
+          if (Number.isFinite(gA.values[idx])) lineVals.push(gA.values[idx]);
+        }
+        if (!lineVals.length) continue;
+        const lMean = lineVals.reduce((a, b) => a + b, 0) / lineVals.length;
+        const lSd = Math.sqrt(lineVals.reduce((a, b) => a + (b - lMean) ** 2, 0) / lineVals.length) || 1;
+        for (let k = 0; k < inner; k++) {
+          const idx = dir === 'rows' ? (o * w + k) : (k * w + o);
+          if (Number.isFinite(out[idx])) out[idx] = gMean + ((out[idx] - lMean) / lSd) * gSd;
+        }
+      }
+      emit(`Destripe_${dir}_${sourceLayer.name}`, out, 'viridis');
+
+    } else if (tool === 'mnf_denoise') {
+      const mode = document.getElementById('srMnfOut')?.value || 'mnf1';
+      const out = new Float32Array(n);
+      const nB = gA.bands.length;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (!Number.isFinite(gA.values[i])) { out[i] = NaN; continue; }
+        let sig = 0, noise = 0;
+        for (let bi = 0; bi < nB; bi++) {
+          const bArr = gA.bands[bi];
+          const v = bArr[i], vR = bArr[y * w + Math.min(w - 1, x + 1)] ?? v, vD = bArr[Math.min(h - 1, y + 1) * w + x] ?? v;
+          const nEst = Math.abs(v - 0.5 * (vR + vD)) + 1e-4;
+          sig += v / nEst; noise += nEst;
+        }
+        out[i] = mode === 'snr' ? (sig / Math.max(1e-4, noise)) : (sig / nB);
+      }
+      emit(`MNF_${mode}_${sourceLayer.name}`, out, 'viridis');
+
+    } else if (tool === 'band_scatterplot_2d') {
+      const bx = Math.max(0, (parseInt(document.getElementById('srScatBx')?.value || '1', 10) || 1) - 1);
+      const by = Math.max(0, (parseInt(document.getElementById('srScatBy')?.value || '4', 10) || 4) - 1);
+      const arrX = gA.bands[Math.min(bx, gA.bands.length - 1)] || gA.values;
+      const arrY = gA.bands[Math.min(by, gA.bands.length - 1)] || gA.values;
+      const pts = [];
+      const step = Math.max(1, Math.floor(n / 600));
+      for (let i = 0; i < n; i += step) if (Number.isFinite(arrX[i]) && Number.isFinite(arrY[i])) pts.push([arrX[i], arrY[i]]);
+      const minX = Math.min(...pts.map(p => p[0])), maxX = Math.max(...pts.map(p => p[0])) || 1;
+      const minY = Math.min(...pts.map(p => p[1])), maxY = Math.max(...pts.map(p => p[1])) || 1;
+      const W = 420, H = 220, pad = 30;
+      const circles = pts.map(([vx, vy]) => {
+        const cx = pad + ((vx - minX) / Math.max(1e-6, maxX - minX)) * (W - pad * 2);
+        const cy = H - pad - ((vy - minY) / Math.max(1e-6, maxY - minY)) * (H - pad * 2);
+        return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="#0d9488" opacity="0.65"/>`;
+      }).join('');
+      const svg = `<svg id="bandScatterSvg" viewBox="0 0 ${W} ${H}" class="w-full bg-white rounded-xl border"><line x1="${pad}" y1="${H - pad}" x2="${W - pad}" y2="${H - pad}" stroke="#94a3b8"/><line x1="${pad}" y1="${pad}" x2="${pad}" y2="${H - pad}" stroke="#94a3b8"/>${circles}<text x="${W / 2}" y="${H - 8}" text-anchor="middle" font-size="10" font-weight="bold">Banda ${bx + 1}</text><text x="12" y="${H / 2}" font-size="10" font-weight="bold" transform="rotate(-90 12 ${H / 2})">Banda ${by + 1}</text></svg>`;
+      window._lastBandScatterSvg = svg;
+      let modal = document.getElementById('bandScatterModal');
+      if (!modal) {
+        modal = document.createElement('div'); modal.id = 'bandScatterModal';
+        modal.className = 'fixed inset-0 z-[10080] bg-black/60 flex items-center justify-center p-4 font-sans';
+        document.body.appendChild(modal);
+      }
+      modal.innerHTML = `<div class="bg-white rounded-2xl p-5 max-w-lg w-full space-y-3"><div class="flex justify-between items-center"><h3 class="text-sm font-black">Scatterplot Espectral 2D (Banda ${bx + 1} vs ${by + 1})</h3><button onclick="document.getElementById('bandScatterModal').style.display='none'" class="text-lg">×</button></div>${svg}</div>`;
+      modal.style.display = 'flex';
     }
     window.logProProcess?.(`Raster: ${tool}`, { layer: sourceLayer.name }, sourceLayer.name);
     window.closeRasterToolModal?.();

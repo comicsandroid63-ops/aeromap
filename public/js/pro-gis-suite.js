@@ -1325,7 +1325,18 @@
     { name: 'Relleno de Nubes Multi-Fecha por Regresión', cat: 'Raster', fn: () => window.openRasterToolModal?.('multidate_gapfill') },
     { name: 'Segmentación por Superpíxeles (SLIC / OBIA)', cat: 'Raster', fn: () => window.openRasterToolModal?.('slic_obia') },
     { name: 'Extraer Valores Multi-Ráster a Puntos', cat: 'Raster', fn: () => window.openRasterToolModal?.('extract_multi_values') },
-    { name: 'Curva Hipsométrica y Cota–Área–Volumen', cat: 'Raster', fn: () => window.openRasterToolModal?.('hypsometric_volume') }
+    { name: 'Curva Hipsométrica y Cota–Área–Volumen', cat: 'Raster', fn: () => window.openRasterToolModal?.('hypsometric_volume') },
+    { name: 'Matriz de Transición de Coberturas (T1→T2)', cat: 'Raster', fn: () => window.openRasterToolModal?.('lulc_transition') },
+    { name: 'Métricas de Paisaje (FRAGSTATS: Shannon H\')', cat: 'Raster', fn: () => window.openRasterToolModal?.('landscape_fragstats') },
+    { name: 'Detección de Árboles Individuales (ITD sobre CHM)', cat: 'Raster', fn: () => window.openRasterToolModal?.('tree_detection_itd') },
+    { name: 'Índices de Dron RGB y Agricultura (VARI, ExG, OSAVI)', cat: 'Raster', fn: () => window.openRasterToolModal?.('uav_agri_indices') },
+    { name: 'Clasificación de Geoformas (Geomorphons)', cat: 'Raster', fn: () => window.openRasterToolModal?.('geomorphons') },
+    { name: 'Flujo Multidireccional (D-Infinity)', cat: 'Raster', fn: () => window.openRasterToolModal?.('flow_dinf') },
+    { name: 'Corredor de Mínimo Costo (Least-Cost Corridor)', cat: 'Raster', fn: () => window.openRasterToolModal?.('least_cost_corridor') },
+    { name: 'Detección de Cambios SAR Log-Ratio (dB)', cat: 'Raster', fn: () => window.openRasterToolModal?.('sar_log_ratio') },
+    { name: 'Eliminación de Rayado Periódico (Destriping)', cat: 'Raster', fn: () => window.openRasterToolModal?.('destripe_filter') },
+    { name: 'MNF (Minimum Noise Fraction)', cat: 'Raster', fn: () => window.openRasterToolModal?.('mnf_denoise') },
+    { name: 'Gráfico de Dispersión Espectral 2D (Scatterplot)', cat: 'Raster', fn: () => window.openRasterToolModal?.('band_scatterplot_2d') }
   ];
 
   window.openCommandPalette = function () {
