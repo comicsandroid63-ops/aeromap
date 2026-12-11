@@ -30811,8 +30811,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         patSizeRow.style.display = ['solid', 'transparent', 'none'].includes(currentPatType) ? 'none' : 'flex';
       }
 
-      // 9. Point size (if points)
-      const isPointLayer = layer.isPoints || (layer.geoJson?.features && layer.geoJson.features.some(f => f.geometry?.type?.includes('Point')));
+      // 9. Point size & charts (ONLY if actual Point / MultiPoint geometries)
+      const isPointLayer = !!(layer.geoJson?.features && layer.geoJson.features.some(f => f.geometry?.type === 'Point' || f.geometry?.type === 'MultiPoint'));
+      layer.isPoints = isPointLayer;
       const pointRow = document.getElementById('fvPointRadiusRow');
       if (pointRow) {
         pointRow.style.display = isPointLayer ? 'flex' : 'none';
@@ -31632,8 +31633,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       layer.geoJson = newFc;
       const newType = outFeats[0].geometry?.type || '';
-      layer.isPoints = newType.includes('Point');
-      if (!layer.isPoints) layer.pointChart = null;
+      layer.isPoints = (newType === 'Point' || newType === 'MultiPoint');
+      if (!layer.isPoints) {
+        layer.pointChart = null;
+        const leg = document.getElementById('pointChartFloatingLegend');
+        if (leg) leg.style.display = 'none';
+      }
       if (typeof refreshLayerOnMap === 'function') refreshLayerOnMap(layer);
       else if (typeof applyPointChartStyle === 'function') applyPointChartStyle(layer);
       if (typeof updateLayersSidebar === 'function') updateLayersSidebar();
