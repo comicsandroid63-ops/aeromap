@@ -31221,6 +31221,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         fields
       };
       applyPointChartStyle(layer);
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
       if (typeof debouncedSave === 'function') debouncedSave(layer);
     }
     window.applyChartPalettePreset = applyChartPalettePreset;
@@ -45870,7 +45871,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 iconClass = 'w-8 h-1 my-1 rounded-full';
             }
 
-                        if (l.symbologyType === 'categorized' && l.symbologyMap && Object.keys(l.symbologyMap).length > 0) {
+            if (l.pointChart && l.pointChart.type && l.pointChart.type !== 'none' && Array.isArray(l.pointChart.fields) && l.pointChart.fields.length > 0) {
+                const grp = document.createElement('div');
+                grp.className = 'w-full flex flex-col gap-1.5 my-1';
+                grp.innerHTML = '<span contenteditable="true" spellcheck="false" class="text-[9px] font-black uppercase text-zinc-600 tracking-wider border-b border-zinc-200/70 pb-0.5 outline-none">' + l.name + '</span>';
+                const catsContainer = document.createElement('div');
+                catsContainer.className = 'flex flex-wrap gap-x-4 gap-y-1.5';
+                l.pointChart.fields.forEach(fld => {
+                    const catEl = document.createElement('div');
+                    catEl.className = 'flex items-center gap-1.5';
+                    catEl.innerHTML = '<span style="width:10px;height:10px;background:' + (fld.color || '#3b82f6') + ';border:1px solid ' + (l.pointChart.borderColor || 'rgba(0,0,0,0.25)') + ';display:inline-block;border-radius:2px;flex-shrink:0;"></span><span contenteditable="true" spellcheck="false" class="text-[8.5px] font-bold text-zinc-800 uppercase tracking-tight outline-none">' + fld.name + '</span>';
+                    catsContainer.appendChild(catEl);
+                });
+                grp.appendChild(catsContainer);
+                legendList.appendChild(grp);
+            } else if (l.symbologyType === 'categorized' && l.symbologyMap && Object.keys(l.symbologyMap).length > 0) {
                 const grp = document.createElement('div');
                 grp.className = 'w-full flex flex-col gap-1.5 my-1';
                 grp.innerHTML = '<span class="text-[9px] font-black uppercase text-zinc-500 tracking-wider border-b border-zinc-200/50 pb-0.5">' + l.name + '</span>';
