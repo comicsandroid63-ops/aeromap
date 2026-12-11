@@ -11823,6 +11823,11 @@
               <option value="categorized">Categorizado (Valores Únicos)</option>
               <option value="graduated">Graduado (Clases y Rampas)</option>
               <option value="proportional">Símbolo Proporcional (Por Campo)</option>
+              <option value="rules">Basado en Reglas (QGIS Rules)</option>
+              <option value="bivariate">Colores Bivariados 3×3 (ArcGIS Pro)</option>
+              <option value="dot_density">Densidad de Puntos (ArcGIS Pro)</option>
+              <option value="heatmap">Mapa de Calor / Kernel (QGIS / ArcGIS)</option>
+              <option value="inverted">Polígonos Invertidos / Máscara (QGIS)</option>
           </select>
       </div>
 
@@ -12003,6 +12008,96 @@
           </div>
           <button onclick="applyProportionalSymbology()" class="w-full py-2 bg-black text-white text-[10px] font-bold uppercase rounded-xl hover:opacity-90">Aplicar Símbolos Proporcionales</button>
       </div>
+
+      <!-- QGIS Rule-Based -->
+      <div id="symRulesUI" style="display: none" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+              <span class="text-[9px] font-black uppercase text-zinc-600">Reglas Condicionales (QGIS)</span>
+              <button type="button" onclick="addSymRule()" class="px-2.5 py-1 bg-black text-white rounded-lg text-[9px] font-bold uppercase">+ Regla</button>
+          </div>
+          <div id="symRulesList" class="max-h-40 overflow-y-auto space-y-1.5 custom-scrollbar"></div>
+      </div>
+
+      <!-- ArcGIS Pro Bivariate 3x3 -->
+      <div id="symBivariateUI" style="display: none" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Variable X</label><select id="symBivarX" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"></select></div>
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Variable Y</label><select id="symBivarY" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"></select></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 items-center">
+              <div class="col-span-2">
+                  <label class="text-[8px] font-bold uppercase text-zinc-500">Paleta Bivariada 3×3</label>
+                  <select id="symBivarPalette" onchange="applyBivariateSymbology()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold">
+                      <option value="blue_pink">Azul – Rosa (Clásica ArcGIS)</option>
+                      <option value="green_purple">Verde – Púrpura</option>
+                      <option value="cyan_orange">Cian – Naranja</option>
+                  </select>
+              </div>
+              <div id="symBivarMatrixPreview" class="grid grid-cols-3 gap-0.5 p-1 bg-white border border-zinc-200 rounded-lg"></div>
+          </div>
+          <button type="button" onclick="applyBivariateSymbology()" class="w-full py-2 bg-black text-white text-[10px] font-bold uppercase rounded-xl">Aplicar Bivariado 3×3</button>
+      </div>
+
+      <!-- ArcGIS Pro Dot Density -->
+      <div id="symDotDensityUI" style="display: none" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Campo Numérico</label><select id="symDotField" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"></select></div>
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">1 Punto = N Unid.</label><input type="number" id="symDotUnit" value="1000" min="1" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Tamaño Punto (px)</label><input type="number" id="symDotSize" value="3" min="1.5" max="10" step="0.5" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"></div>
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Color Puntos</label><input type="color" id="symDotColor" value="#2563eb" class="w-full h-8 rounded-lg border border-zinc-200 cursor-pointer p-0.5 bg-white"></div>
+          </div>
+          <button type="button" onclick="applyDotDensitySymbology()" class="w-full py-2 bg-black text-white text-[10px] font-bold uppercase rounded-xl">Generar Densidad de Puntos</button>
+      </div>
+
+      <!-- QGIS / ArcGIS Kernel Heatmap -->
+      <div id="symHeatmapUI" style="display: none" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Peso (opcional)</label><select id="symHeatField" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"></select></div>
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Rampa Térmica</label><select id="symHeatRamp" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-xs font-bold"><option value="inferno">Inferno</option><option value="viridis">Viridis</option><option value="fire">Fuego</option><option value="bluered">Azul – Rojo</option></select></div>
+          </div>
+          <div>
+              <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Radio Kernel</span><span id="symHeatRadiusVal">28 px</span></div>
+              <input type="range" id="symHeatRadius" min="10" max="60" step="2" value="28" oninput="applyHeatmapSymbology()" class="w-full accent-black">
+          </div>
+          <button type="button" onclick="applyHeatmapSymbology()" class="w-full py-2 bg-black text-white text-[10px] font-bold uppercase rounded-xl">Aplicar Mapa de Calor</button>
+      </div>
+
+      <!-- QGIS Inverted Polygons -->
+      <div id="symInvertedUI" style="display: none" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Color Máscara Exterior</label><input type="color" id="symInvColor" value="#0f172a" oninput="applyInvertedSymbology()" class="w-full h-8 rounded-lg border border-zinc-200 cursor-pointer p-0.5 bg-white"></div>
+              <div>
+                  <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Opacidad</span><span id="symInvOpVal">65%</span></div>
+                  <input type="range" id="symInvOpacity" min="15" max="95" step="5" value="65" oninput="applyInvertedSymbology()" class="w-full accent-black">
+              </div>
+          </div>
+          <button type="button" onclick="applyInvertedSymbology()" class="w-full py-2 bg-black text-white text-[10px] font-bold uppercase rounded-xl">Aplicar Polígonos Invertidos</button>
+      </div>
+
+      <!-- Renderizado Avanzado (QGIS Layer Rendering & ArcGIS Vary by Attribute) -->
+      <details id="symAdvRenderingBox" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-200">
+          <summary class="text-[10px] font-black uppercase tracking-wider text-zinc-700 cursor-pointer select-none flex items-center justify-between">
+              <span>Renderizado Avanzado (QGIS / ArcGIS Pro)</span>
+              <span class="text-[9px] font-semibold text-zinc-400">Fusión · Zoom · Efectos</span>
+          </summary>
+          <div class="pt-3 space-y-2.5">
+              <div class="grid grid-cols-2 gap-2">
+                  <div><label class="text-[8px] font-bold uppercase text-zinc-500">Modo Fusión (Blend)</label><select id="symAdvBlend" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="difference">Difference</option></select></div>
+                  <div><label class="text-[8px] font-bold uppercase text-zinc-500">Efecto (Draw Effect)</label><select id="symAdvDrawEffect" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"><option value="none">Ninguno</option><option value="shadow">Sombra Paralela</option><option value="glow">Resplandor (Glow)</option></select></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                  <div><label class="text-[8px] font-bold uppercase text-zinc-500">Zoom Mínimo Vis.</label><input type="number" id="symAdvMinZoom" value="0" min="0" max="22" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"></div>
+                  <div><label class="text-[8px] font-bold uppercase text-zinc-500">Zoom Máximo Vis.</label><input type="number" id="symAdvMaxZoom" value="22" min="0" max="22" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                  <div><label class="text-[8px] font-bold uppercase text-zinc-500">Opacidad por Campo</label><select id="symAdvVaryOpacity" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"></select></div>
+                  <div><label class="text-[8px] font-bold uppercase text-zinc-500">Rotación (°) por Campo</label><select id="symAdvVaryRotation" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"></select></div>
+              </div>
+              <div><label class="text-[8px] font-bold uppercase text-zinc-500">Organización Puntos (QGIS)</label><select id="symAdvPointArrange" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"><option value="none">Estándar</option><option value="displacement">Desplazamiento en Anillo</option><option value="cluster">Agrupación (Cluster)</option></select></div>
+          </div>
+      </details>
 
       <!-- Raster Styling (NEW) -->
       <div id="symRasterUI" style="display: none" class="space-y-4">
@@ -29993,6 +30088,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     fillColor = interpolateColor(layer.graduatedColorStart, layer.graduatedColorEnd, norm);
                 }
             }
+        } else if (layer.symbologyType === 'bivariate' && layer.bivariateConfig) {
+            const bc = layer.bivariateConfig;
+            const vx = parseFloat(p[bc.fX]), vy = parseFloat(p[bc.fY]);
+            if (!isNaN(vx) && !isNaN(vy)) {
+                const ix = vx <= bc.breaksX[0] ? 0 : (vx <= bc.breaksX[1] ? 1 : 2);
+                const iy = vy <= bc.breaksY[0] ? 0 : (vy <= bc.breaksY[1] ? 1 : 2);
+                fillColor = bc.matrix[iy][ix];
+            }
         } else if (layer.symbologyType === 'proportional' && layer.proportionalConfig) {
             const pc = layer.proportionalConfig;
             fillColor = pc.color || fillColor;
@@ -30028,6 +30131,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         const fOp = p['fill-opacity'] !== undefined ? p['fill-opacity'] : (p.fillOpacity !== undefined ? p.fillOpacity : 1);
         const sOp = p['opacity'] !== undefined ? p.opacity : 1;
+        if (layer.varyOpacityField && p[layer.varyOpacityField] !== undefined) {
+            const nums = (layer.geoJson?.features || []).map(ft => parseFloat(ft.properties?.[layer.varyOpacityField])).filter(Number.isFinite);
+            if (nums.length) {
+                const mn = Math.min(...nums), mx = Math.max(...nums), v = parseFloat(p[layer.varyOpacityField]);
+                if (Number.isFinite(v)) fillOpacity = 0.15 + 0.8 * Math.max(0, Math.min(1, (v - mn) / Math.max(1e-9, mx - mn)));
+            }
+        }
 
         if (!featureVisible) return { fillOpacity: 0, opacity: 0, weight: 0, stroke: false };
 
@@ -41044,12 +41154,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const sp = document.getElementById('symSinglePointSize'); if (sp) { sp.value = layer.pointSize || 6; const spv = document.getElementById('symSinglePtVal'); if (spv) spv.textContent = (layer.pointSize || 6) + 'px'; }
 
             document.getElementById('symRasterUI').style.display = 'none';
+            const $adv = document.getElementById('symAdvRenderingBox'); if ($adv) $adv.style.display = 'block';
+            if (typeof window.populateAdvSymbologyDropdowns === 'function') window.populateAdvSymbologyDropdowns(layer, layerFields);
         } else {
             $typeControl.style.display = 'none';
             document.getElementById('symSingleUI').style.display = 'none';
             document.getElementById('symCategorizedUI').style.display = 'none';
             document.getElementById('symGraduatedUI').style.display = 'none';
             const $spu = document.getElementById('symProportionalUI'); if ($spu) $spu.style.display = 'none';
+            ['symRulesUI','symBivariateUI','symDotDensityUI','symHeatmapUI','symInvertedUI'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+            const $adv = document.getElementById('symAdvRenderingBox'); if ($adv) $adv.style.display = 'none';
             
             const $rasterUI = document.getElementById('symRasterUI');
             $rasterUI.style.display = 'block';
@@ -41245,6 +41359,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         document.getElementById('symGraduatedUI').style.display = layer.symbologyType === 'graduated' ? 'block' : 'none';
         const $spu = document.getElementById('symProportionalUI');
         if ($spu) $spu.style.display = layer.symbologyType === 'proportional' ? 'block' : 'none';
+        const _mMap = { rules: 'symRulesUI', bivariate: 'symBivariateUI', dot_density: 'symDotDensityUI', heatmap: 'symHeatmapUI', inverted: 'symInvertedUI' };
+        Object.entries(_mMap).forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.style.display = layer.symbologyType === k ? 'block' : 'none'; });
         
         if (layer.symbologyType === 'categorized') {
             if (!layer.symbologyField) {
@@ -46235,6 +46351,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     catsContainer.appendChild(catEl);
                 });
                 grp.appendChild(catsContainer);
+                legendList.appendChild(grp);
+            } else if (l.symbologyType === 'bivariate' && l.bivariateConfig) {
+                const bc = l.bivariateConfig;
+                const grp = document.createElement('div');
+                grp.className = 'w-full flex flex-col gap-1 my-1';
+                grp.innerHTML = `<span class="text-[9px] font-black uppercase text-zinc-500 border-b border-zinc-200/50 pb-0.5">${l.name} (${bc.fX} × ${bc.fY})</span>`
+                    + `<div class="grid grid-cols-3 gap-0.5 w-12">${[2,1,0].map(iy => [0,1,2].map(ix => `<span style="background:${bc.matrix[iy][ix]};height:10px;display:block;"></span>`).join('')).join('')}</div>`;
                 legendList.appendChild(grp);
             } else if (l.symbologyType === 'graduated' && Array.isArray(l.graduatedClasses) && l.graduatedClasses.length > 0) {
                 const grp = document.createElement('div');
@@ -83216,6 +83339,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
   <script src="/js/pro-gis-suite.js"></script>
   <script src="/js/pro-gis-enterprise.js"></script>
   <script src="/js/pro-gis-raster-adv.js"></script>
+  <script src="/js/pro-gis-symbology.js"></script>
 </body>
 
 
