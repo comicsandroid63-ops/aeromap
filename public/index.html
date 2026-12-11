@@ -5401,7 +5401,7 @@
           </span>
           <span id="fvCurrentGeomBadge" class="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[8px] font-black uppercase">Vector</span>
         </div>
-        <select id="fvTargetGeomType" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
+        <select id="fvTargetGeomType" onchange="if(this.value.includes('arrow')) convertFloatingVectorGeometry()" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
           <option value="line_to_arrow">Línea → Flecha (Punta al final)</option>
           <option value="line_to_double_arrow">Línea → Doble Flecha (Inicio y fin)</option>
           <option value="arrow_to_line">Flecha → Línea normal</option>
@@ -31641,7 +31641,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             : `<polygon points="12,2 21,20 3,20" fill="${col}" stroke="#ffffff" stroke-width="1.5"/>`));
 
       const addHead = (pFrom, pTo) => {
-        const angDeg = Math.atan2(pTo[0] - pFrom[0], -(pTo[1] - pFrom[1])) * 180 / Math.PI;
+        // 0 deg = North (+lat), 90 deg = East (+lng)
+        const angDeg = Math.atan2(pTo[0] - pFrom[0], pTo[1] - pFrom[1]) * 180 / Math.PI;
         const icon = L.divIcon({
           className: 'line-arrow-head',
           html: `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" style="transform:rotate(${angDeg.toFixed(1)}deg);overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));">${shapeSvg}</svg>`,
@@ -31650,13 +31651,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
         L.marker([pTo[1], pTo[0]], { icon, interactive: false, zIndexOffset: 600 }).addTo(grp);
       };
-      layer.geoJson.features.forEach(f => {
+      const feats = Array.isArray(layer.geoJson) ? (layer.geoJson[0]?.features || []) : (layer.geoJson?.features || (layer.geoJson?.type === 'Feature' ? [layer.geoJson] : []));
+      feats.forEach(f => {
         const gt = f.geometry?.type;
         const lines = gt === 'LineString' ? [f.geometry.coordinates] : (gt === 'MultiLineString' ? f.geometry.coordinates : []);
         lines.forEach(coords => {
-          if (coords.length < 2) return;
-          if (layer.lineArrow === 'end' || layer.lineArrow === 'both') addHead(coords[coords.length - 2], coords[coords.length - 1]);
-          if (layer.lineArrow === 'start' || layer.lineArrow === 'both') addHead(coords[1], coords[0]);
+          if (!coords || coords.length < 2) return;
+          if (layer.lineArrow === 'end' || layer.lineArrow === 'both') {
+            const pTo = coords[coords.length - 1];
+            let pFrom = coords[coords.length - 2];
+            for (let j = coords.length - 2; j >= 0; j--) {
+              if (coords[j][0] !== pTo[0] || coords[j][1] !== pTo[1]) { pFrom = coords[j]; break; }
+            }
+            addHead(pFrom, pTo);
+          }
+          if (layer.lineArrow === 'start' || layer.lineArrow === 'both') {
+            const pTo = coords[0];
+            let pFrom = coords[1];
+            for (let j = 1; j < coords.length; j++) {
+              if (coords[j][0] !== pTo[0] || coords[j][1] !== pTo[1]) { pFrom = coords[j]; break; }
+            }
+            addHead(pFrom, pTo);
+          }
         });
       });
       return grp;
@@ -31678,10 +31694,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     async function convertFloatingVectorGeometry() {
       const layer = getActiveFloatingLayer();
-      if (!layer || !layer.geoJson?.features?.length) return;
+      if (!layer || !layer.geoJson) return;
       const mode = document.getElementById('fvTargetGeomType')?.value;
       const asNew = !!document.getElementById('fvGeomAsNewLayer')?.checked;
-      const feats = layer.geoJson.features;
+      const feats = Array.isArray(layer.geoJson) ? (layer.geoJson[0]?.features || []) : (layer.geoJson?.features || (layer.geoJson?.type === 'Feature' ? [layer.geoJson] : []));
+      if (!feats.length) return;
 
       if (mode === 'line_to_arrow' || mode === 'line_to_double_arrow' || mode === 'arrow_to_line') {
         const hasLines = feats.some(f => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
@@ -31698,7 +31715,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         layer.lineArrow = arrowVal;
         syncLineArrowsOnMap(layer);
-        if (typeof layoutSyncMapLayers === 'function' && document.getElementById('layoutEditorModal')?.style.display === 'flex') layoutSyncMapLayers();
+        if (typeof layoutSyncMapLayers === 'function' && window.layoutLeafletMap) layoutSyncMapLayers();
         openFloatingVectorStylePanel(layer.id);
         if (typeof debouncedSave === 'function') debouncedSave(layer);
         if (typeof toast === 'function') toast(arrowVal ? 'Línea convertida a Flecha' : 'Flecha restaurada a Línea', 'success');
