@@ -25,7 +25,10 @@
     'lulc_transition', 'landscape_fragstats', 'tree_detection_itd', 'uav_agri_indices',
     'geomorphons', 'flow_dinf', 'least_cost_corridor', 'sar_log_ratio',
     'destripe_filter', 'mnf_denoise', 'band_scatterplot_2d',
-    'shalstab_fs', 'habitat_niche', 'sam_spectral', 'sky_view_factor', 'multi_viewshed'
+    'shalstab_fs', 'habitat_niche', 'sam_spectral', 'sky_view_factor', 'multi_viewshed',
+    'combine_rasters', 'local_position', 'lookup_raster', 'path_distance',
+    'longest_flow_path', 'zonal_geometry', 'reclass_by_table', 'extract_outside_mask',
+    'line_of_sight_3d', 'surface_volume', 'raster_geom_transform', 'build_vat_sample'
   ]);
 
   const _KERNEL_PRESETS = {
@@ -233,6 +236,78 @@
       color: 'text-cyan-600', bg: 'bg-cyan-500/10', btn: 'Calcular Cobertura', btnColor: 'bg-cyan-600 hover:bg-cyan-700',
       desc: 'Evalúa simultáneamente N torres/cámaras con altura de mástil configurable y calcula cuántas cubren cada píxel del DEM.',
       html: () => `${sel('srMvPoints', 'Capa de Torres / Observadores', vOpts)}<div class="grid grid-cols-3 gap-2">${num('srMvHeight', 'Altura mástil (m)', 15, 0, 1)}${num('srMvRange', 'Alcance máx (m, 0=todo)', 0, 0, 100)}${sel('srMvOut', 'Salida', '<option value="count">N° Torres Visibles</option><option value="bin">Cobertura (≥1 torre)</option>')}</div>`
+    };
+    if (tool === 'combine_rasters') return {
+      title: 'Combine (Combinar Rásters Categóricos)', subtitle: 'ARCGIS SPATIAL ANALYST · LOCAL', icon: 'join_inner',
+      color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Combinar Rásters + Tabla', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
+      desc: 'Cruza 2 o más rásters categóricos asignando un ID único a cada combinación y genera la tabla VALUE / COUNT / R1 / R2…',
+      html: () => `<div class="space-y-1"><span class="text-[10px] font-bold uppercase text-zinc-500">Rásters Categóricos a Combinar (mín. 2)</span><div class="max-h-28 overflow-y-auto border rounded-xl p-2 bg-zinc-50 space-y-1">${_rasLayers().map(l => `<label class="flex items-center gap-2 text-xs"><input type="checkbox" class="sr-comb-chk accent-emerald-600" value="${l.id}" checked><span>${l.name}</span></label>`).join('')}</div></div>`
+    };
+    if (tool === 'local_position') return {
+      title: 'Highest / Lowest Position & Popularity', subtitle: 'ARCGIS SPATIAL ANALYST · LOCAL', icon: 'stacked_bar_chart',
+      color: 'text-indigo-600', bg: 'bg-indigo-500/10', btn: 'Calcular Posición Local', btnColor: 'bg-indigo-600 hover:bg-indigo-700',
+      desc: 'Devuelve por píxel qué capa de la pila tiene el valor máximo (Highest), mínimo (Lowest) o el valor más frecuente (Popularity).',
+      html: () => `${sel('srPosMode', 'Operación Local', '<option value="highest">Highest Position (Índice 1..N del máximo)</option><option value="lowest">Lowest Position (Índice 1..N del mínimo)</option><option value="popularity">Popularity (Valor más frecuente)</option>')}<div class="space-y-1"><span class="text-[10px] font-bold uppercase text-zinc-500">Pila de Rásters (mín. 2)</span><div class="max-h-24 overflow-y-auto border rounded-xl p-2 bg-zinc-50 space-y-1">${_rasLayers().map(l => `<label class="flex items-center gap-2 text-xs"><input type="checkbox" class="sr-pos-chk accent-indigo-600" value="${l.id}" checked><span>${l.name}</span></label>`).join('')}</div></div>`
+    };
+    if (tool === 'lookup_raster') return {
+      title: 'Lookup (Buscar / Reasignar por Campo)', subtitle: 'ARCGIS SPATIAL ANALYST · RECLASS', icon: 'manage_search',
+      color: 'text-rose-600', bg: 'bg-rose-500/10', btn: 'Aplicar Lookup', btnColor: 'bg-rose-600 hover:bg-rose-700',
+      desc: 'Crea un ráster nuevo reemplazando cada valor/clase del ráster original por el valor numérico de su tabla de mapeo.',
+      html: () => `<div class="space-y-1"><label class="block text-[10px] font-bold uppercase text-zinc-500">Tabla de Mapeo (valor_original=nuevo_valor por línea)</label><textarea id="srLookupMap" rows="4" class="w-full px-3 py-2 text-xs font-mono border rounded-xl bg-white">1=10\n2=25\n3=50\n4=100</textarea></div>`
+    };
+    if (tool === 'path_distance') return {
+      title: 'Path Distance (Distancia 3D con Fricción)', subtitle: 'ARCGIS SPATIAL ANALYST · DISTANCE', icon: 'route',
+      color: 'text-violet-600', bg: 'bg-violet-500/10', btn: 'Calcular Path Distance', btnColor: 'bg-violet-600 hover:bg-violet-700',
+      desc: 'Calcula el costo acumulado considerando distancia superficial 3D sobre el DEM, raster de fricción y penalización por pendiente.',
+      html: () => `${sel('srPdSources', 'Capa de Origen (Puntos / Polígonos)', vOpts)}${sel('srPdCost', 'Ráster de Fricción / Costo (opcional)', '<option value="">(Costo uniforme = 1)</option>' + rOpts)}<div class="grid grid-cols-2 gap-2">${sel('srPdVert', 'Factor Vertical (Pendiente)', '<option value="linear">Lineal (1 + |pendiente|)</option><option value="secant">Secante (distancia real 3D)</option><option value="quad">Cuadrático (1 + pend²)</option>')}${num('srPdWeight', 'Peso de Pendiente', 2.0, 0.1, 0.5)}</div>`
+    };
+    if (tool === 'longest_flow_path') return {
+      title: 'Longest Flow Path (LFP) & D8 ArcGIS', subtitle: 'ARCGIS SPATIAL ANALYST · HYDROLOGY', icon: 'water',
+      color: 'text-sky-600', bg: 'bg-sky-500/10', btn: 'Calcular LFP / D8 ArcGIS', btnColor: 'bg-sky-600 hover:bg-sky-700',
+      desc: 'Calcula la ruta hidráulica más larga del DEM (para Tiempo de Concentración Tc) y/o genera FlowDirection D8 estándar ArcGIS (1,2,4,8,16,32,64,128).',
+      html: () => `${sel('srLfpOut', 'Salida', '<option value="both">Vector LFP + Ráster FlowDirection D8 ArcGIS</option><option value="lfp">Solo Vector Longest Flow Path (LFP)</option><option value="d8">Solo Ráster FlowDirection D8 (1..128)</option>')}`
+    };
+    if (tool === 'zonal_geometry') return {
+      title: 'Zonal Geometry as Table', subtitle: 'ARCGIS SPATIAL ANALYST · ZONAL', icon: 'square_foot',
+      color: 'text-teal-600', bg: 'bg-teal-500/10', btn: 'Calcular Geometría Zonal', btnColor: 'bg-teal-600 hover:bg-teal-700',
+      desc: 'Calcula Área (m² / ha), Perímetro (m), Espesor (m), Centroide (Lon/Lat) y Orientación del eje mayor por cada zona del ráster.',
+      html: () => `<div class="p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-800">Usa el ráster activo como mapa de zonas enteras y exporta la tabla geométrica completa a CSV.</div>`
+    };
+    if (tool === 'reclass_by_table') return {
+      title: 'Reclass by Table (CSV / Rangos)', subtitle: 'ARCGIS SPATIAL ANALYST · RECLASS', icon: 'table_view',
+      color: 'text-rose-600', bg: 'bg-rose-500/10', btn: 'Reclasificar por Tabla', btnColor: 'bg-rose-600 hover:bg-rose-700',
+      desc: 'Reclasifica valores continuos o discretos desde una tabla CSV (min,max,nuevo_valor por línea).',
+      html: () => `<div class="space-y-2"><label class="block text-[10px] font-bold uppercase text-zinc-500">Tabla CSV (min,max,nuevo_valor)</label><textarea id="srReclassCsv" rows="4" class="w-full px-3 py-2 text-xs font-mono border rounded-xl bg-white">0,500,1\n500,1000,2\n1000,2000,3\n2000,9999,4</textarea>${sel('srReclassUnmatched', 'Valores fuera de rango', '<option value="keep">Conservar valor original</option><option value="nodata">Asignar NoData</option>')}</div>`
+    };
+    if (tool === 'extract_outside_mask') return {
+      title: 'Extract by Mask (INSIDE / OUTSIDE)', subtitle: 'ARCGIS SPATIAL ANALYST · EXTRACTION', icon: 'content_cut',
+      color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Extraer por Máscara', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
+      desc: 'Recorta conservando el interior (INSIDE) o excluyendo el interior del polígono (OUTSIDE, ideal para enmascarar lagos o zonas urbanas).',
+      html: () => `${sel('srExMaskVec', 'Capa Poligonal de Máscara', vOpts)}${sel('srExMaskMode', 'Modo de Extracción', '<option value="outside">OUTSIDE (Excluir interior del polígono)</option><option value="inside">INSIDE (Conservar solo el interior)</option>')}`
+    };
+    if (tool === 'line_of_sight_3d') return {
+      title: 'Line of Sight (Línea de Vista 3D)', subtitle: 'ARCGIS 3D ANALYST · VISIBILITY', icon: 'visibility',
+      color: 'text-amber-600', bg: 'bg-amber-500/10', btn: 'Trazar Línea de Vista 3D', btnColor: 'bg-amber-600 hover:bg-amber-700',
+      desc: 'Evalúa visibilidad punto-a-punto sobre el DEM generando segmentos visibles (verde) y obstruidos (rojo) + cota del obstáculo.',
+      html: () => `${sel('srLosVec', 'Capa Línea/Puntos (opcional, o usa centro)', '<option value="">(Usar extremos W→E del DEM)</option>' + vOpts)}<div class="grid grid-cols-2 gap-2">${num('srLosObsH', 'Altura Observador A (m)', 2, 0, 0.5)}${num('srLosTgtH', 'Altura Objetivo B (m)', 2, 0, 0.5)}</div>`
+    };
+    if (tool === 'surface_volume') return {
+      title: 'Surface Volume (Volumen vs Cota Z)', subtitle: 'ARCGIS 3D ANALYST · SURFACE', icon: 'layers',
+      color: 'text-amber-600', bg: 'bg-amber-500/10', btn: 'Calcular Volumen 3D', btnColor: 'bg-amber-600 hover:bg-amber-700',
+      desc: 'Calcula Área 2D, Área 3D y Volumen (m³) por encima o por debajo de un plano horizontal de referencia Z.',
+      html: () => `<div class="grid grid-cols-2 gap-2">${num('srSvZ', 'Cota de Referencia Z (m)', 500, -1000, 10)}${sel('srSvDir', 'Dirección', '<option value="above">ABOVE (Por encima de Z)</option><option value="below">BELOW (Por debajo de Z)</option>')}</div>`
+    };
+    if (tool === 'raster_geom_transform') return {
+      title: 'Transformaciones Geométricas (Flip/Rotate/Shift)', subtitle: 'ARCGIS DATA MANAGEMENT · RASTER', icon: 'transform',
+      color: 'text-blue-600', bg: 'bg-blue-500/10', btn: 'Transformar Ráster', btnColor: 'bg-blue-600 hover:bg-blue-700',
+      desc: 'Aplica Flip N-S, Mirror E-W, Rotación por ángulo (°) o Desplazamiento Shift (ΔX, ΔY en metros) sin GCPs.',
+      html: () => `${sel('srGeomOp', 'Transformación', '<option value="flip_v">Flip (Voltear Norte ↔ Sur)</option><option value="mirror_h">Mirror (Espejo Este ↔ Oeste)</option><option value="rotate">Rotate (Rotar ángulo °)</option><option value="shift">Shift (Desplazar ΔX, ΔY m)</option>')}<div class="grid grid-cols-3 gap-2">${num('srGeomAngle', 'Ángulo (°)', 90, -180, 15)}${num('srGeomDx', 'Shift ΔX (m)', 100, -100000, 10)}${num('srGeomDy', 'Shift ΔY (m)', 100, -100000, 10)}</div>`
+    };
+    if (tool === 'build_vat_sample') return {
+      title: 'Build VAT & Sample (Tabla de Atributos / Muestreo)', subtitle: 'ARCGIS DATA MANAGEMENT · RASTER', icon: 'dataset',
+      color: 'text-teal-600', bg: 'bg-teal-500/10', btn: 'Ejecutar VAT / Sample', btnColor: 'bg-teal-600 hover:bg-teal-700',
+      desc: 'Construye la Tabla de Atributos Ráster (VALUE, COUNT, ÁREA ha, %) o muestrea múltiples rásters en puntos a tabla CSV.',
+      html: () => `${sel('srVatMode', 'Modo', '<option value="vat">Build Raster Attribute Table (VAT)</option><option value="sample">Sample (Muestrear rásters a CSV)</option>')}${sel('srVatPoints', 'Capa de Puntos (para Sample)', '<option value="">(Muestreo en grilla regular 4x4)</option>' + vOpts)}`
     };
     return null;
   }
@@ -962,6 +1037,403 @@
       }
       if (outMode === 'bin') for (let i = 0; i < n; i++) out[i] = out[i] >= 1 ? 1 : 0;
       emit(`MultiViewshed_${outMode}_${sourceLayer.name}`, out, outMode === 'bin' ? 'categorical' : 'viridis');
+
+    } else if (tool === 'combine_rasters') {
+      const ids = Array.from(document.querySelectorAll('.sr-comb-chk:checked')).map(c => c.value);
+      const lyrs = ids.map(id => _rasLayers().find(l => String(l.id) === String(id))).filter(Boolean);
+      if (lyrs.length < 2) throw new Error('Selecciona al menos 2 rásters para combinar.');
+      const grids = await Promise.all(lyrs.map(rl => window._extractRasterGrid(rl, Math.max(w, h))));
+      const comboMap = new Map();
+      const out = new Float32Array(n);
+      let nextId = 1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const vals = [];
+        let ok = true;
+        for (const g of grids) {
+          const v = g.values[Math.min(g.height - 1, Math.floor((y / h) * g.height)) * g.width + Math.min(g.width - 1, Math.floor((x / w) * g.width))];
+          if (!Number.isFinite(v)) { ok = false; break; }
+          vals.push(Math.round(v));
+        }
+        if (!ok) { out[y * w + x] = NaN; continue; }
+        const key = vals.join('|');
+        let rec = comboMap.get(key);
+        if (!rec) { rec = { id: nextId++, count: 0, vals }; comboMap.set(key, rec); }
+        rec.count++;
+        out[y * w + x] = rec.id;
+      }
+      const pxHa = (cellX * cellY) / 10000;
+      const rows = Array.from(comboMap.values()).sort((a, b) => b.count - a.count).slice(0, 200)
+        .map(r => [r.id, r.count, (r.count * pxHa).toFixed(3), ...r.vals]);
+      window._lastCombineTable = rows;
+      emit(`Combine_${lyrs.length}Layers`, out, 'categorical');
+      window.showRasterResultTableModal?.({
+        title: 'Combine — Tabla de Combinaciones Únicas',
+        subtitle: lyrs.map(l => l.name).join(' + '),
+        headers: ['VALUE', 'COUNT', 'ÁREA (ha)', ...lyrs.map((l, i) => `R${i + 1}:${l.name.slice(0, 12)}`)],
+        rows, csvName: `combine_table.csv`
+      });
+
+    } else if (tool === 'local_position') {
+      const mode = document.getElementById('srPosMode')?.value || 'highest';
+      const ids = Array.from(document.querySelectorAll('.sr-pos-chk:checked')).map(c => c.value);
+      const lyrs = ids.map(id => _rasLayers().find(l => String(l.id) === String(id))).filter(Boolean);
+      if (lyrs.length < 2) throw new Error('Selecciona al menos 2 rásters.');
+      const grids = await Promise.all(lyrs.map(rl => window._extractRasterGrid(rl, Math.max(w, h))));
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const vals = grids.map(g => g.values[Math.min(g.height - 1, Math.floor((y / h) * g.height)) * g.width + Math.min(g.width - 1, Math.floor((x / w) * g.width))]);
+        if (vals.every(v => !Number.isFinite(v))) { out[y * w + x] = NaN; continue; }
+        if (mode === 'popularity') {
+          const freq = new Map();
+          let bestV = NaN, bestC = -1;
+          for (const v of vals) {
+            if (!Number.isFinite(v)) continue;
+            const rv = Math.round(v * 100) / 100, c = (freq.get(rv) || 0) + 1;
+            freq.set(rv, c);
+            if (c > bestC) { bestC = c; bestV = rv; }
+          }
+          out[y * w + x] = bestV;
+        } else {
+          let bestIdx = 0, bestVal = mode === 'highest' ? -Infinity : Infinity;
+          for (let k = 0; k < vals.length; k++) {
+            const v = vals[k]; if (!Number.isFinite(v)) continue;
+            if ((mode === 'highest' && v > bestVal) || (mode === 'lowest' && v < bestVal)) { bestVal = v; bestIdx = k + 1; }
+          }
+          out[y * w + x] = bestIdx || NaN;
+        }
+      }
+      emit(`LocalPos_${mode}_${lyrs.length}L`, out, mode === 'popularity' ? 'viridis' : 'categorical');
+
+    } else if (tool === 'lookup_raster') {
+      const txt = document.getElementById('srLookupMap')?.value || '';
+      const map = new Map();
+      txt.split(/\r?\n/).forEach(line => {
+        const m = line.split(/[=,:;]/).map(s => parseFloat(s.trim()));
+        if (m.length >= 2 && Number.isFinite(m[0]) && Number.isFinite(m[1])) map.set(Math.round(m[0]), m[1]);
+      });
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const v = gA.values[i];
+        if (!Number.isFinite(v)) { out[i] = NaN; continue; }
+        const rv = Math.round(v);
+        out[i] = map.has(rv) ? map.get(rv) : v;
+      }
+      emit(`Lookup_${sourceLayer.name}`, out, 'viridis');
+
+    } else if (tool === 'path_distance') {
+      const srcVec = _vecLayers().find(l => String(l.id) === String(document.getElementById('srPdSources')?.value));
+      if (!srcVec?.geoJson?.features?.length) throw new Error('Selecciona una capa de origen.');
+      const costId = document.getElementById('srPdCost')?.value;
+      const costLyr = costId ? _rasLayers().find(l => String(l.id) === String(costId)) : null;
+      const gC = costLyr ? await window._extractRasterGrid(costLyr, Math.max(w, h)) : null;
+      const vertMode = document.getElementById('srPdVert')?.value || 'linear';
+      const weight = parseFloat(document.getElementById('srPdWeight')?.value) || 2.0;
+
+      const dist = new Float32Array(n).fill(Infinity);
+      const vis = new Uint8Array(n);
+      const pq = [];
+      srcVec.geoJson.features.forEach(f => {
+        const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates;
+        const ox = Math.min(w - 1, Math.max(0, Math.floor(((c[0] - b[0][1]) / Math.max(1e-9, b[1][1] - b[0][1])) * w)));
+        const oy = Math.min(h - 1, Math.max(0, Math.floor(((b[1][0] - c[1]) / Math.max(1e-9, b[1][0] - b[0][0])) * h)));
+        const idx = oy * w + ox;
+        dist[idx] = 0; pq.push([0, idx]);
+      });
+      const dxs = [1, 1, 0, -1, -1, -1, 0, 1], dys = [0, 1, 1, 1, 0, -1, -1, -1];
+      while (pq.length) {
+        let minI = 0;
+        for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[minI][0]) minI = i;
+        const [d, u] = pq[minI];
+        pq[minI] = pq[pq.length - 1]; pq.pop();
+        if (vis[u]) continue;
+        vis[u] = 1;
+        const ux = u % w, uy = Math.floor(u / w), zu = gA.values[u] || 0;
+        const cu = gC ? (gC.values[u] || 1) : 1;
+        for (let k = 0; k < 8; k++) {
+          const vx = ux + dxs[k], vy = uy + dys[k];
+          if (vx < 0 || vx >= w || vy < 0 || vy >= h) continue;
+          const v = vy * w + vx; if (vis[v]) continue;
+          const zv = gA.values[v] || 0, cv = gC ? (gC.values[v] || 1) : 1;
+          const horiz = Math.hypot(dxs[k] * cellX, dys[k] * cellY);
+          const dz = zv - zu, surf3D = Math.hypot(horiz, dz), slp = Math.abs(dz) / Math.max(1e-3, horiz);
+          const vf = vertMode === 'secant' ? 1 : (vertMode === 'quad' ? (1 + weight * slp * slp) : (1 + weight * slp));
+          const nd = d + surf3D * ((cu + cv) / 2) * vf;
+          if (nd < dist[v]) { dist[v] = nd; pq.push([nd, v]); }
+        }
+      }
+      for (let i = 0; i < n; i++) if (!Number.isFinite(dist[i])) dist[i] = NaN;
+      emit(`PathDistance_${sourceLayer.name}`, dist, 'viridis');
+
+    } else if (tool === 'longest_flow_path') {
+      const outMode = document.getElementById('srLfpOut')?.value || 'both';
+      const dxs = [1, 1, 0, -1, -1, -1, 0, 1], dys = [0, 1, 1, 1, 0, -1, -1, -1];
+      const arcCodes = [1, 2, 4, 8, 16, 32, 64, 128];
+      const d8Grid = new Float32Array(n), nextIdx = new Int32Array(n).fill(-1);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, z0 = gA.values[i];
+        if (!Number.isFinite(z0)) { d8Grid[i] = NaN; continue; }
+        let bestK = -1, bestDrop = 0;
+        for (let k = 0; k < 8; k++) {
+          const nx = x + dxs[k], ny = y + dys[k];
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+          const zn = gA.values[ny * w + nx]; if (!Number.isFinite(zn)) continue;
+          const drop = (z0 - zn) / Math.hypot(dxs[k] * cellX, dys[k] * cellY);
+          if (drop > bestDrop) { bestDrop = drop; bestK = k; }
+        }
+        if (bestK >= 0) { d8Grid[i] = arcCodes[bestK]; nextIdx[i] = (y + dys[bestK]) * w + (x + dxs[bestK]); }
+        else d8Grid[i] = 0;
+      }
+      if (outMode === 'd8' || outMode === 'both') emit(`FlowDir_ArcGIS_${sourceLayer.name}`, d8Grid, 'categorical');
+      if (outMode === 'lfp' || outMode === 'both') {
+        const memoLen = new Float32Array(n).fill(-1);
+        const calcLen = (idx) => {
+          if (memoLen[idx] >= 0) return memoLen[idx];
+          memoLen[idx] = 0;
+          const nx = nextIdx[idx];
+          if (nx >= 0) {
+            const x0 = idx % w, y0 = Math.floor(idx / w), x1 = nx % w, y1 = Math.floor(nx / w);
+            memoLen[idx] = Math.hypot((x1 - x0) * cellX, (y1 - y0) * cellY) + calcLen(nx);
+          }
+          return memoLen[idx];
+        };
+        let bestStart = 0, bestL = 0;
+        for (let i = 0; i < n; i++) { const L = calcLen(i); if (L > bestL) { bestL = L; bestStart = i; } }
+        const coords = [];
+        let cur = bestStart, guard = 0;
+        while (cur >= 0 && guard++ < n) {
+          const cx = cur % w, cy = Math.floor(cur / w);
+          coords.push([b[0][1] + ((cx + 0.5) / w) * (b[1][1] - b[0][1]), b[1][0] - ((cy + 0.5) / h) * (b[1][0] - b[0][0])]);
+          cur = nextIdx[cur];
+        }
+        if (coords.length >= 2 && typeof window.addVectorLayer === 'function') {
+          const dropM = (gA.values[bestStart] || 0) - (gA.values[cur >= 0 ? cur : bestStart] || 0);
+          await window.addVectorLayer(turf.featureCollection([turf.lineString(coords, { length_m: Math.round(bestL), drop_m: +dropM.toFixed(2) })]), `LFP_${sourceLayer.name}`, { color: '#0284c7' });
+        }
+        window._lastLfpLengthM = Math.round(bestL);
+        _toast(`Longest Flow Path: ${Math.round(bestL)} m`, 'success');
+      }
+
+    } else if (tool === 'zonal_geometry') {
+      const zones = new Map();
+      const pxArea = cellX * cellY;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const v = gA.values[y * w + x]; if (!Number.isFinite(v)) continue;
+        const z = Math.round(v);
+        let st = zones.get(z);
+        if (!st) { st = { id: z, count: 0, sx: 0, sy: 0, sxx: 0, syy: 0, sxy: 0, perim: 0 }; zones.set(z, st); }
+        st.count++; st.sx += x; st.sy += y;
+        if (x === 0 || Math.round(gA.values[y * w + x - 1]) !== z) st.perim += cellY;
+        if (x === w - 1 || Math.round(gA.values[y * w + x + 1]) !== z) st.perim += cellY;
+        if (y === 0 || Math.round(gA.values[(y - 1) * w + x]) !== z) st.perim += cellX;
+        if (y === h - 1 || Math.round(gA.values[(y + 1) * w + x]) !== z) st.perim += cellX;
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const v = gA.values[y * w + x]; if (!Number.isFinite(v)) continue;
+        const st = zones.get(Math.round(v)), mx = st.sx / st.count, my = st.sy / st.count;
+        st.sxx += (x - mx) ** 2; st.syy += (y - my) ** 2; st.sxy += (x - mx) * (y - my);
+      }
+      const rows = Array.from(zones.values()).sort((a, b) => a.id - b.id).map(st => {
+        const areaM2 = st.count * pxArea, mx = st.sx / st.count, my = st.sy / st.count;
+        const lng = b[0][1] + ((mx + 0.5) / w) * (b[1][1] - b[0][1]);
+        const lat = b[1][0] - ((my + 0.5) / h) * (b[1][0] - b[0][0]);
+        const thickM = (2 * areaM2) / Math.max(1, st.perim);
+        const orientDeg = (0.5 * Math.atan2(2 * st.sxy, st.sxx - st.syy) * 180) / Math.PI;
+        return [st.id, st.count, areaM2.toFixed(1), (areaM2 / 10000).toFixed(3), st.perim.toFixed(1), thickM.toFixed(1), lng.toFixed(5), lat.toFixed(5), orientDeg.toFixed(1)];
+      });
+      window._lastZonalGeometry = rows;
+      window.showRasterResultTableModal?.({
+        title: 'Zonal Geometry as Table',
+        subtitle: sourceLayer.name,
+        headers: ['ZONA', 'PÍXELES', 'ÁREA (m²)', 'ÁREA (ha)', 'PERÍMETRO (m)', 'ESPESOR (m)', 'CENTROIDE X', 'CENTROIDE Y', 'EJE (°)'],
+        rows, csvName: `zonal_geometry_${sourceLayer.name}.csv`
+      });
+
+    } else if (tool === 'reclass_by_table') {
+      const txt = document.getElementById('srReclassCsv')?.value || '';
+      const unmatched = document.getElementById('srReclassUnmatched')?.value || 'keep';
+      const rules = [];
+      txt.split(/\r?\n/).forEach(line => {
+        const p = line.split(/[,;\t]/).map(s => parseFloat(s.trim()));
+        if (p.length >= 3 && p.every(Number.isFinite)) rules.push({ min: p[0], max: p[1], val: p[2] });
+      });
+      if (!rules.length) throw new Error('Ingresa al menos una regla válida (min,max,nuevo_valor).');
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const v = gA.values[i];
+        if (!Number.isFinite(v)) { out[i] = NaN; continue; }
+        const hit = rules.find(r => v >= r.min && v <= r.max);
+        out[i] = hit ? hit.val : (unmatched === 'nodata' ? NaN : v);
+      }
+      emit(`ReclassTable_${sourceLayer.name}`, out, 'categorical');
+
+    } else if (tool === 'extract_outside_mask') {
+      const maskVec = _vecLayers().find(l => String(l.id) === String(document.getElementById('srExMaskVec')?.value));
+      if (!maskVec?.geoJson?.features?.length) throw new Error('Selecciona una capa poligonal de máscara.');
+      const mode = document.getElementById('srExMaskMode')?.value || 'outside';
+      const polys = maskVec.geoJson.features.filter(f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'));
+      if (!polys.length) throw new Error('La capa seleccionada no contiene polígonos.');
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, v = gA.values[i];
+        if (!Number.isFinite(v)) { out[i] = NaN; continue; }
+        const lng = b[0][1] + ((x + 0.5) / w) * (b[1][1] - b[0][1]);
+        const lat = b[1][0] - ((y + 0.5) / h) * (b[1][0] - b[0][0]);
+        const pt = turf.point([lng, lat]);
+        const inside = polys.some(p => turf.booleanPointInPolygon(pt, p));
+        out[i] = (mode === 'outside') ? (inside ? NaN : v) : (inside ? v : NaN);
+      }
+      emit(`ExtractMask_${mode}_${sourceLayer.name}`, out, 'viridis');
+
+    } else if (tool === 'line_of_sight_3d') {
+      const vec = _vecLayers().find(l => String(l.id) === String(document.getElementById('srLosVec')?.value));
+      const obsH = parseFloat(document.getElementById('srLosObsH')?.value) || 2;
+      const tgtH = parseFloat(document.getElementById('srLosTgtH')?.value) || 2;
+      let pA = [b[0][1] + 0.1 * (b[1][1] - b[0][1]), (b[0][0] + b[1][0]) / 2];
+      let pB = [b[0][1] + 0.9 * (b[1][1] - b[0][1]), (b[0][0] + b[1][0]) / 2];
+      if (vec?.geoJson?.features?.length) {
+        const f0 = vec.geoJson.features[0];
+        if (f0.geometry?.type === 'LineString' && f0.geometry.coordinates.length >= 2) {
+          pA = f0.geometry.coordinates[0]; pB = f0.geometry.coordinates[f0.geometry.coordinates.length - 1];
+        } else if (vec.geoJson.features.length >= 2) {
+          pA = turf.centroid(vec.geoJson.features[0]).geometry.coordinates;
+          pB = turf.centroid(vec.geoJson.features[1]).geometry.coordinates;
+        }
+      }
+      const sampleZ = (lng, lat) => {
+        const gx = Math.min(w - 1, Math.max(0, Math.floor(((lng - b[0][1]) / Math.max(1e-9, b[1][1] - b[0][1])) * w)));
+        const gy = Math.min(h - 1, Math.max(0, Math.floor(((b[1][0] - lat) / Math.max(1e-9, b[1][0] - b[0][0])) * h)));
+        return gA.values[gy * w + gx] || 0;
+      };
+      const zA = sampleZ(pA[0], pA[1]) + obsH, zB = sampleZ(pB[0], pB[1]) + tgtH;
+      const steps = 60, visPts = [], obsPts = [];
+      let blocked = false, blockElev = null;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps, lng = pA[0] + (pB[0] - pA[0]) * t, lat = pA[1] + (pB[1] - pA[1]) * t;
+        const gz = sampleZ(lng, lat), losZ = zA + (zB - zA) * t;
+        if (!blocked && s > 0 && gz > losZ + 0.1) { blocked = true; blockElev = +gz.toFixed(2); }
+        (blocked ? obsPts : visPts).push([lng, lat]);
+      }
+      const feats = [];
+      if (visPts.length >= 2) feats.push(turf.lineString(visPts, { visible: true, estado: 'Visible' }));
+      if (obsPts.length >= 2) feats.push(turf.lineString(obsPts, { visible: false, estado: 'Obstruido', cota_obstaculo_m: blockElev }));
+      if (feats.length && typeof window.addVectorLayer === 'function') {
+        await window.addVectorLayer(turf.featureCollection(feats), `LOS_3D_${sourceLayer.name}`, { color: blocked ? '#ef4444' : '#10b981' });
+      }
+      window._lastLosResult = { blocked, blockElev, visiblePts: visPts.length, obstructedPts: obsPts.length };
+      _toast(blocked ? `Línea de Vista obstruida en cota ${blockElev} m` : 'Línea de Vista 100% despejada', blocked ? 'warning' : 'success');
+
+    } else if (tool === 'surface_volume') {
+      const zRef = parseFloat(document.getElementById('srSvZ')?.value) || 0;
+      const dir = document.getElementById('srSvDir')?.value || 'above';
+      const pxArea = cellX * cellY;
+      let area2D = 0, area3D = 0, volM3 = 0, pxCount = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const z = gA.values[y * w + x]; if (!Number.isFinite(z)) continue;
+        const diff = dir === 'above' ? (z - zRef) : (zRef - z);
+        if (diff > 0) {
+          pxCount++; area2D += pxArea; volM3 += diff * pxArea;
+          const zx = x + 1 < w && Number.isFinite(gA.values[y * w + x + 1]) ? gA.values[y * w + x + 1] : z;
+          const zy = y + 1 < h && Number.isFinite(gA.values[(y + 1) * w + x]) ? gA.values[(y + 1) * w + x] : z;
+          const dzdx = (zx - z) / cellX, dzdy = (zy - z) / cellY;
+          area3D += pxArea * Math.sqrt(1 + dzdx * dzdx + dzdy * dzdy);
+        }
+      }
+      const rows = [[dir.toUpperCase(), zRef, pxCount, area2D.toFixed(1), (area2D / 10000).toFixed(3), area3D.toFixed(1), volM3.toFixed(1)]];
+      window._lastSurfaceVolume = { dir, zRef, pxCount, area2D, area3D, volM3 };
+      window.showRasterResultTableModal?.({
+        title: 'Surface Volume (Volumen respecto a Cota Z)',
+        subtitle: `${sourceLayer.name} · Plano Z = ${zRef} m`,
+        headers: ['DIRECCIÓN', 'Z REF (m)', 'PÍXELES', 'ÁREA 2D (m²)', 'ÁREA (ha)', 'ÁREA 3D (m²)', 'VOLUMEN (m³)'],
+        rows, csvName: `surface_volume_${sourceLayer.name}.csv`
+      });
+
+    } else if (tool === 'raster_geom_transform') {
+      const op = document.getElementById('srGeomOp')?.value || 'flip_v';
+      const angDeg = parseFloat(document.getElementById('srGeomAngle')?.value) || 90;
+      const dxM = parseFloat(document.getElementById('srGeomDx')?.value) || 0;
+      const dyM = parseFloat(document.getElementById('srGeomDy')?.value) || 0;
+      const out = new Float32Array(n).fill(NaN);
+      let newBounds = b;
+      if (op === 'flip_v') {
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = gA.values[(h - 1 - y) * w + x];
+      } else if (op === 'mirror_h') {
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = gA.values[y * w + (w - 1 - x)];
+      } else if (op === 'rotate') {
+        const rad = (-angDeg * Math.PI) / 180, cosA = Math.cos(rad), sinA = Math.sin(rad);
+        const cx = (w - 1) / 2, cy = (h - 1) / 2;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const sx = Math.round(cx + (x - cx) * cosA - (y - cy) * sinA);
+          const sy = Math.round(cy + (x - cx) * sinA + (y - cy) * cosA);
+          if (sx >= 0 && sx < w && sy >= 0 && sy < h) out[y * w + x] = gA.values[sy * w + sx];
+        }
+      } else {
+        out.set(gA.values);
+        const dLng = dxM / (111320 * Math.max(0.1, Math.cos(midLat * Math.PI / 180)));
+        const dLat = dyM / 111320;
+        newBounds = [[b[0][0] + dLat, b[0][1] + dLng], [b[1][0] + dLat, b[1][1] + dLng]];
+      }
+      if (op === 'shift') {
+        const prevB = sourceLayer.bounds;
+        sourceLayer.bounds = newBounds;
+        emit(`Transform_${op}_${sourceLayer.name}`, out, 'viridis');
+        sourceLayer.bounds = prevB;
+      } else {
+        emit(`Transform_${op}_${sourceLayer.name}`, out, 'viridis');
+      }
+
+    } else if (tool === 'build_vat_sample') {
+      const mode = document.getElementById('srVatMode')?.value || 'vat';
+      if (mode === 'vat') {
+        const cnts = new Map();
+        let tot = 0;
+        for (let i = 0; i < n; i++) {
+          const v = gA.values[i]; if (!Number.isFinite(v)) continue;
+          const rv = Math.round(v); cnts.set(rv, (cnts.get(rv) || 0) + 1); tot++;
+        }
+        const pxHa = (cellX * cellY) / 10000;
+        const rows = Array.from(cnts.entries()).sort((a, b) => a[0] - b[0]).slice(0, 250)
+          .map(([val, cnt]) => [val, cnt, (cnt * pxHa).toFixed(3), ((cnt / Math.max(1, tot)) * 100).toFixed(2) + '%']);
+        sourceLayer._vat = rows;
+        window._lastVatTable = rows;
+        window.showRasterResultTableModal?.({
+          title: 'Raster Attribute Table (VAT)',
+          subtitle: sourceLayer.name,
+          headers: ['VALUE', 'COUNT', 'ÁREA (ha)', '%'],
+          rows, csvName: `VAT_${sourceLayer.name}.csv`
+        });
+      } else {
+        const ptVec = _vecLayers().find(l => String(l.id) === String(document.getElementById('srVatPoints')?.value));
+        const rLyrs = _rasLayers();
+        const grids = await Promise.all(rLyrs.map(rl => window._extractRasterGrid(rl, Math.max(w, h))));
+        const pts = [];
+        if (ptVec?.geoJson?.features?.length) {
+          ptVec.geoJson.features.forEach((f, idx) => {
+            const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates;
+            pts.push({ id: idx + 1, lng: c[0], lat: c[1] });
+          });
+        } else {
+          for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+            const fx = (gx + 0.5) / 4, fy = (gy + 0.5) / 4;
+            pts.push({ id: pts.length + 1, lng: b[0][1] + fx * (b[1][1] - b[0][1]), lat: b[1][0] - fy * (b[1][0] - b[0][0]) });
+          }
+        }
+        const rows = pts.map(p => {
+          const vals = grids.map(g => {
+            const gb = g.bounds, fx = (p.lng - gb[0][1]) / Math.max(1e-9, gb[1][1] - gb[0][1]), fy = (gb[1][0] - p.lat) / Math.max(1e-9, gb[1][0] - gb[0][0]);
+            if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return 'NoData';
+            const v = g.values[Math.min(g.height - 1, Math.floor(fy * g.height)) * g.width + Math.min(g.width - 1, Math.floor(fx * g.width))];
+            return Number.isFinite(v) ? Number(v.toFixed(4)) : 'NoData';
+          });
+          return [p.id, p.lng.toFixed(5), p.lat.toFixed(5), ...vals];
+        });
+        window._lastSampleTable = rows;
+        window.showRasterResultTableModal?.({
+          title: 'Sample — Muestreo Multi-Ráster a Tabla CSV',
+          subtitle: `${pts.length} puntos × ${rLyrs.length} rásters`,
+          headers: ['ID', 'LON', 'LAT', ...rLyrs.map(l => l.name.slice(0, 14))],
+          rows, csvName: `sample_rasters.csv`
+        });
+      }
     }
     window.logProProcess?.(`Raster: ${tool}`, { layer: sourceLayer.name }, sourceLayer.name);
     window.closeRasterToolModal?.();

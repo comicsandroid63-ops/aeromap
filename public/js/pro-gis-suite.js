@@ -1341,7 +1341,19 @@
     { name: 'Modelamiento de Idoneidad de Hábitat (Bioclim)', cat: 'Raster', fn: () => window.openRasterToolModal?.('habitat_niche') },
     { name: 'Spectral Angle Mapper (SAM Hiperespectral)', cat: 'Raster', fn: () => window.openRasterToolModal?.('sam_spectral') },
     { name: 'Sky View Factor (SVF Visión del Cielo)', cat: 'Raster', fn: () => window.openRasterToolModal?.('sky_view_factor') },
-    { name: 'Cobertura Multi-Observador (Antenas / Torres)', cat: 'Raster', fn: () => window.openRasterToolModal?.('multi_viewshed') }
+    { name: 'Cobertura Multi-Observador (Antenas / Torres)', cat: 'Raster', fn: () => window.openRasterToolModal?.('multi_viewshed') },
+    { name: 'Combine (Combinar Rásters Categóricos)', cat: 'Raster', fn: () => window.openRasterToolModal?.('combine_rasters') },
+    { name: 'Highest / Lowest Position & Popularity', cat: 'Raster', fn: () => window.openRasterToolModal?.('local_position') },
+    { name: 'Lookup (Buscar / Reasignar por Campo)', cat: 'Raster', fn: () => window.openRasterToolModal?.('lookup_raster') },
+    { name: 'Path Distance (Distancia 3D con Fricción)', cat: 'Raster', fn: () => window.openRasterToolModal?.('path_distance') },
+    { name: 'Longest Flow Path (LFP) & D8 ArcGIS', cat: 'Raster', fn: () => window.openRasterToolModal?.('longest_flow_path') },
+    { name: 'Zonal Geometry as Table', cat: 'Raster', fn: () => window.openRasterToolModal?.('zonal_geometry') },
+    { name: 'Reclass by Table (CSV / Rangos)', cat: 'Raster', fn: () => window.openRasterToolModal?.('reclass_by_table') },
+    { name: 'Extract by Mask (INSIDE / OUTSIDE)', cat: 'Raster', fn: () => window.openRasterToolModal?.('extract_outside_mask') },
+    { name: 'Line of Sight (Línea de Vista 3D)', cat: 'Raster', fn: () => window.openRasterToolModal?.('line_of_sight_3d') },
+    { name: 'Surface Volume (Volumen respecto a Cota Z)', cat: 'Raster', fn: () => window.openRasterToolModal?.('surface_volume') },
+    { name: 'Transformaciones Geométricas (Flip/Rotate/Shift)', cat: 'Raster', fn: () => window.openRasterToolModal?.('raster_geom_transform') },
+    { name: 'Build VAT & Sample (Tabla de Atributos / CSV)', cat: 'Raster', fn: () => window.openRasterToolModal?.('build_vat_sample') }
   ];
 
   window.openCommandPalette = function () {
