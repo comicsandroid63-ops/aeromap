@@ -30965,8 +30965,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           if (vFmt === 'name_val') return `${it.name.replace(/_ha|_mm/i, '')}: ${fmtVal(it.val)}`;
           return pct;
         };
+        const arrId = 'pcCallArr_' + Math.random().toString(36).slice(2, 7);
         const arrowDef = cType === 'arrow'
-          ? `<defs><marker id="pcCallArr" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 Z" fill="${cCol}"/></marker></defs>`
+          ? `<defs><marker id="${arrId}" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0,0 L5,2.5 L0,5 Z" fill="${cCol}"/></marker></defs>`
           : '';
         const parts = [];
         if (cfg.type === 'pie' || cfg.type === 'donut' || cfg.type === 'ring') {
@@ -31011,7 +31012,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               if (cType === 'line') {
                 lineEl = `<line x1="${nd.x1.toFixed(1)}" y1="${nd.y1.toFixed(1)}" x2="${nd.x2.toFixed(1)}" y2="${nd.y2.toFixed(1)}" stroke="${cCol}" stroke-width="1"/>`;
               } else if (cType === 'arrow') {
-                lineEl = `<line x1="${nd.x2.toFixed(1)}" y1="${nd.y2.toFixed(1)}" x2="${nd.x1.toFixed(1)}" y2="${nd.y1.toFixed(1)}" stroke="${cCol}" stroke-width="1.1" marker-end="url(#pcCallArr)"/>`;
+                lineEl = `<line x1="${nd.x2.toFixed(1)}" y1="${nd.y2.toFixed(1)}" x2="${nd.x1.toFixed(1)}" y2="${nd.y1.toFixed(1)}" stroke="${cCol}" stroke-width="1.1" marker-end="url(#${arrId})"/>`;
               } else if (cType === 'elbow') {
                 lineEl = `<polyline points="${nd.x1.toFixed(1)},${nd.y1.toFixed(1)} ${nd.x2.toFixed(1)},${nd.y2.toFixed(1)} ${x3.toFixed(1)},${nd.y2.toFixed(1)}" fill="none" stroke="${cCol}" stroke-width="1"/>`;
               }
@@ -31029,7 +31030,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               const stagger = (idx % 2) * (vSize + 4);
               const y2 = y1 - cDist - stagger;
               const lineEl = cType === 'arrow'
-                ? `<line x1="${x.toFixed(1)}" y1="${y2.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${cCol}" stroke-width="1" marker-end="url(#pcCallArr)"/>`
+                ? `<line x1="${x.toFixed(1)}" y1="${y2.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${cCol}" stroke-width="1" marker-end="url(#${arrId})"/>`
                 : (cType !== 'none' ? `<line x1="${x.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${cCol}" stroke-width="1"/>` : '');
               parts.push(`${lineEl}<text x="${x.toFixed(1)}" y="${(y2 - 2).toFixed(1)}" text-anchor="middle" font-size="${vSize}" font-weight="800" fill="${tCol}" style="${haloStyle}">${mkTxt(it)}</text>`);
             } else {
@@ -31037,7 +31038,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               const bLen = Math.max(2, ((it.val / mx) * (size - 8)));
               const x1 = 4 + bLen, x2 = x1 + cDist, y = pad + idx * (bh + 2) + bh / 2;
               const lineEl = cType === 'arrow'
-                ? `<line x1="${x2.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${cCol}" stroke-width="1" marker-end="url(#pcCallArr)"/>`
+                ? `<line x1="${x2.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${cCol}" stroke-width="1" marker-end="url(#${arrId})"/>`
                 : (cType !== 'none' ? `<line x1="${x1.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${cCol}" stroke-width="1"/>` : '');
               parts.push(`${lineEl}<text x="${(x2 + 2).toFixed(1)}" y="${(y + vSize * 0.35).toFixed(1)}" text-anchor="start" font-size="${vSize}" font-weight="800" fill="${tCol}" style="${haloStyle}">${mkTxt(it)}</text>`);
             }
@@ -31083,6 +31084,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       leg.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-zinc-200"><span class="font-black uppercase tracking-wider text-zinc-700 text-[9px]">${layer.name}</span><button onclick="document.getElementById('pointChartFloatingLegend').style.display='none'" class="text-zinc-400 hover:text-zinc-700 font-bold">✕</button></div>`
         + cfg.fields.map(f => `<div class="flex items-center gap-1.5 py-0.5"><span style="background:${f.color}" class="w-2.5 h-2.5 rounded-sm inline-block shrink-0"></span><span class="font-semibold text-zinc-700 truncate">${f.name}</span></div>`).join('');
     }
+
+    function createPointChartMarkerForLayer(layer, feature, latlng, scale = 1) {
+      const cfg = layer?.pointChart;
+      const useChart = cfg && cfg.type && cfg.type !== 'none' && Array.isArray(cfg.fields) && cfg.fields.length > 0;
+      if (!useChart) return null;
+      let globalMaxTotal = 1;
+      (layer.geoJson?.features || []).forEach(f => {
+        const sum = cfg.fields.reduce((s, fld) => s + Math.max(0, parseFloat(f.properties?.[fld.name]) || 0), 0);
+        if (sum > globalMaxTotal) globalMaxTotal = sum;
+      });
+      const scaledCfg = scale === 1 ? cfg : {
+        ...cfg,
+        size: Math.max(16, Math.round((cfg.size || 44) * scale)),
+        minSize: Math.max(12, Math.round((cfg.minSize ?? 24) * scale)),
+        maxSize: Math.max(20, Math.round((cfg.maxSize ?? 84) * scale)),
+        calloutDist: Math.max(6, Math.round((cfg.calloutDist ?? 16) * scale))
+      };
+      const built = _buildPointChartSvgHtml(feature, scaledCfg, globalMaxTotal);
+      const sz = built.size;
+      return L.marker(latlng, {
+        icon: L.divIcon({ className: 'point-chart-marker', html: built.html, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }),
+        zIndexOffset: 500
+      });
+    }
+    window.createPointChartMarkerForLayer = createPointChartMarkerForLayer;
 
     function applyPointChartStyle(layer) {
       if (!layer || !layer.geoJson) return;
@@ -44678,6 +44704,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             L.geoJSON(l.geoJson, {
                                 style: (feat) => typeof getVectorFeatureStyle === 'function' ? getVectorFeatureStyle(l, feat) : { color: l.color || '#38bdf8', weight: 1.5 },
                                 pointToLayer: (feat, latlng) => {
+                                    const cm = typeof createPointChartMarkerForLayer === 'function' ? createPointChartMarkerForLayer(l, feat, latlng, 1) : null;
+                                    if (cm) return cm;
                                     const st = typeof getVectorFeatureStyle === 'function' ? getVectorFeatureStyle(l, feat) : {};
                                     return L.circleMarker(latlng, { radius: l.pointRadius || 5, fillColor: st.fillColor || l.color || '#38bdf8', color: st.color || l.strokeColor || '#fff', weight: st.weight || 1, opacity: st.opacity || 1, fillOpacity: st.fillOpacity ?? 0.85 });
                                 }
@@ -46074,6 +46102,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             return getVectorFeatureStyle(l, feat);
                         },
                         pointToLayer: (feat, latlng) => {
+                            const cm = typeof createPointChartMarkerForLayer === 'function' ? createPointChartMarkerForLayer(l, feat, latlng, 1) : null;
+                            if (cm) return cm;
                             const st = getVectorFeatureStyle(l, feat);
                             return L.circleMarker(latlng, {
                                 radius: l.pointRadius || 6,
@@ -46943,6 +46973,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             return { ...st, weight: Math.max(1, (st.weight || 1.5) * 0.75) };
                         },
                         pointToLayer: (feat, latlng) => {
+                            const cm = typeof createPointChartMarkerForLayer === 'function' ? createPointChartMarkerForLayer(l, feat, latlng, 0.65) : null;
+                            if (cm) return cm;
                             const st = typeof getVectorFeatureStyle === 'function' ? getVectorFeatureStyle(l, feat) : {};
                             return L.circleMarker(latlng, {
                                 radius: Math.max(2, (l.pointRadius || 5) * 0.6),
