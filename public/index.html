@@ -5304,6 +5304,51 @@
           oninput="setFloatingPointSize(this.value)"
           class="w-full accent-amber-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
       </div>
+
+      <!-- SECCIÓN 4: GRÁFICAS SOBRE PUNTOS (Torta, Dona, Barras, Proporcional) -->
+      <div id="fvPointChartsSection" style="display: none" class="space-y-2.5 pt-2.5 border-t border-zinc-200/80">
+        <div class="flex items-center justify-between">
+          <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[14px] text-emerald-600">pie_chart</span>
+            Gráficas sobre Puntos (Diagramas)
+          </span>
+          <button type="button" onclick="loadDemoChartPointsLayer()" class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md text-[8px] font-black uppercase">Capa Demo</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <div>
+            <label class="text-[8px] font-bold uppercase text-zinc-400">Tipo de Diagrama</label>
+            <select id="fvPointChartType" onchange="setFloatingPointChart()" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
+              <option value="none">Ninguno (Punto normal)</option>
+              <option value="pie">Torta (Pie Chart)</option>
+              <option value="donut">Dona (Donut Chart)</option>
+              <option value="bar">Barras Verticales</option>
+              <option value="hbar">Barras Horizontales</option>
+              <option value="proportional">Círculo Proporcional</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between">
+              <label class="text-[8px] font-bold uppercase text-zinc-400">Tamaño</label>
+              <span id="fvChartSizeVal" class="text-[9px] font-mono font-bold text-emerald-600">44 px</span>
+            </div>
+            <input type="range" id="fvChartSizeSlider" min="24" max="96" step="2" value="44"
+              oninput="setFloatingPointChart()"
+              class="w-full accent-emerald-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer mt-2">
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-[8px] font-bold uppercase text-zinc-400">Campos Numéricos a Graficar</label>
+          <div id="fvChartFieldsList" class="max-h-28 overflow-y-auto space-y-1 p-2 bg-zinc-50 border border-zinc-200 rounded-xl custom-scrollbar">
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-[10px] font-semibold text-zinc-700 cursor-pointer">
+          <input type="checkbox" id="fvChartShowValues" onchange="setFloatingPointChart()" class="accent-emerald-600 rounded">
+          <span>Mostrar etiqueta / total en diagrama</span>
+        </label>
+      </div>
     </div>
 
     <!-- Footer Actions -->
@@ -30287,6 +30332,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (ptVal) ptVal.textContent = ptSize + ' px';
       }
 
+      // 10. Point Charts (Pie / Donut / Bars / Proportional)
+      const chartsSec = document.getElementById('fvPointChartsSection');
+      if (chartsSec) {
+        chartsSec.style.display = isPointLayer ? 'block' : 'none';
+        if (isPointLayer) populateFloatingPointChartUI(layer);
+      }
+
       panel.style.display = 'flex';
       renderFloatingStylePreview(layer);
     }
@@ -30446,10 +30498,233 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.fillOpacity = 0.35;
       layer.dashArray = null;
       layer.fillPattern = null;
+      layer.pointChart = null;
+      if (layer.isPoints || (layer.geoJson?.features && layer.geoJson.features.some(f => f.geometry?.type?.includes('Point')))) {
+        applyPointChartStyle(layer);
+      }
       openFloatingVectorStylePanel(layer.id);
       applyVectorStyleLive(layer);
       toast('Estilos restablecidos por defecto', 'info');
     }
+
+    const _CHART_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
+
+    function _detectNumericFields(layer) {
+      const feats = layer?.geoJson?.features || [];
+      const keys = new Set();
+      feats.slice(0, 15).forEach(f => {
+        const props = f.properties || {};
+        Object.keys(props).forEach(k => {
+          const v = props[k];
+          if (typeof v === 'number' && Number.isFinite(v)) keys.add(k);
+          else if (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v))) keys.add(k);
+        });
+      });
+      return Array.from(keys).filter(k => !/^(id|fid|objectid|lat|lng|lon|x|y)$/i.test(k));
+    }
+
+    function populateFloatingPointChartUI(layer) {
+      const typeEl = document.getElementById('fvPointChartType');
+      const sizeEl = document.getElementById('fvChartSizeSlider');
+      const sizeVal = document.getElementById('fvChartSizeVal');
+      const showEl = document.getElementById('fvChartShowValues');
+      const listEl = document.getElementById('fvChartFieldsList');
+      if (!listEl) return;
+
+      const cfg = layer.pointChart || { type: 'none', size: 44, showValues: false, fields: [] };
+      if (typeEl) typeEl.value = cfg.type || 'none';
+      if (sizeEl) sizeEl.value = cfg.size || 44;
+      if (sizeVal) sizeVal.textContent = (cfg.size || 44) + ' px';
+      if (showEl) showEl.checked = !!cfg.showValues;
+
+      const numFields = _detectNumericFields(layer);
+      if (!numFields.length) {
+        listEl.innerHTML = '<div class="text-[10px] text-zinc-400 italic">Esta capa no tiene campos numéricos para graficar.</div>';
+        return;
+      }
+      const savedMap = new Map((cfg.fields || []).map(f => [f.name, f.color]));
+      listEl.innerHTML = numFields.map((fn, idx) => {
+        const checked = savedMap.size > 0 ? savedMap.has(fn) : idx < 4;
+        const col = savedMap.get(fn) || _CHART_PALETTE[idx % _CHART_PALETTE.length];
+        return `<label class="flex items-center justify-between gap-2 text-[10px] font-semibold text-zinc-700 bg-white px-2 py-1 rounded-lg border border-zinc-200/70">
+          <span class="flex items-center gap-1.5 truncate"><input type="checkbox" class="fv-chart-field-chk accent-emerald-600" value="${fn}" ${checked ? 'checked' : ''} onchange="setFloatingPointChart()"><span class="truncate">${fn}</span></span>
+          <input type="color" class="fv-chart-field-color w-5 h-5 rounded border-none cursor-pointer p-0 bg-transparent" data-field="${fn}" value="${col}" oninput="setFloatingPointChart()">
+        </label>`;
+      }).join('');
+    }
+
+    function _buildPointChartSvgHtml(feature, cfg, globalMaxTotal) {
+      const props = feature?.properties || {};
+      const size = cfg.size || 44;
+      const items = (cfg.fields || []).map(f => ({
+        name: f.name,
+        color: f.color,
+        val: Math.max(0, parseFloat(props[f.name]) || 0)
+      }));
+      const total = items.reduce((s, it) => s + it.val, 0);
+      if (total <= 0) return `<svg width="${size}" height="${size}"><circle cx="${size/2}" cy="${size/2}" r="5" fill="#94a3b8" stroke="#fff" stroke-width="1.5"/></svg>`;
+
+      let svg = '';
+      if (cfg.type === 'pie' || cfg.type === 'donut') {
+        const cx = size / 2, cy = size / 2, r = (size / 2) - 2;
+        const ir = cfg.type === 'donut' ? r * 0.48 : 0;
+        let ang = -Math.PI / 2;
+        const paths = items.map(it => {
+          if (it.val <= 0) return '';
+          const slice = (it.val / total) * Math.PI * 2;
+          if (slice >= Math.PI * 1.999) {
+            return cfg.type === 'donut'
+              ? `<circle cx="${cx}" cy="${cy}" r="${(r + ir) / 2}" fill="none" stroke="${it.color}" stroke-width="${r - ir}"/>`
+              : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${it.color}" stroke="#fff" stroke-width="1"/>`;
+          }
+          const x1 = cx + r * Math.cos(ang), y1 = cy + r * Math.sin(ang);
+          const x2 = cx + r * Math.cos(ang + slice), y2 = cy + r * Math.sin(ang + slice);
+          const large = slice > Math.PI ? 1 : 0;
+          let d;
+          if (ir > 0) {
+            const ix1 = cx + ir * Math.cos(ang + slice), iy1 = cy + ir * Math.sin(ang + slice);
+            const ix2 = cx + ir * Math.cos(ang), iy2 = cy + ir * Math.sin(ang);
+            d = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${ix1.toFixed(2)} ${iy1.toFixed(2)} A ${ir} ${ir} 0 ${large} 0 ${ix2.toFixed(2)} ${iy2.toFixed(2)} Z`;
+          } else {
+            d = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+          }
+          ang += slice;
+          return `<path d="${d}" fill="${it.color}" stroke="#ffffff" stroke-width="1"/>`;
+        }).join('');
+        svg = `<svg width="${size}" height="${size}" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));overflow:visible;">${paths}</svg>`;
+      } else if (cfg.type === 'bar') {
+        const mx = Math.max(...items.map(i => i.val), 1);
+        const pad = 4, bw = Math.max(4, (size - pad * 2) / items.length - 2);
+        const bars = items.map((it, idx) => {
+          const bh = Math.max(2, ((it.val / mx) * (size - 8)));
+          const x = pad + idx * (bw + 2), y = size - 4 - bh;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${it.color}" stroke="#fff" stroke-width="0.8"/>`;
+        }).join('');
+        svg = `<svg width="${size}" height="${size}" style="background:rgba(255,255,255,0.88);border-radius:6px;border:1px solid #cbd5e1;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.22));">${bars}</svg>`;
+      } else if (cfg.type === 'hbar') {
+        const mx = Math.max(...items.map(i => i.val), 1);
+        const pad = 4, bh = Math.max(4, (size - pad * 2) / items.length - 2);
+        const bars = items.map((it, idx) => {
+          const bw = Math.max(2, ((it.val / mx) * (size - 8)));
+          const y = pad + idx * (bh + 2);
+          return `<rect x="4" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${it.color}" stroke="#fff" stroke-width="0.8"/>`;
+        }).join('');
+        svg = `<svg width="${size}" height="${size}" style="background:rgba(255,255,255,0.88);border-radius:6px;border:1px solid #cbd5e1;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.22));">${bars}</svg>`;
+      } else if (cfg.type === 'proportional') {
+        const ratio = Math.sqrt(total / Math.max(1, globalMaxTotal));
+        const r = Math.max(6, ((size / 2) - 2) * ratio);
+        const col = items[0]?.color || '#3b82f6';
+        svg = `<svg width="${size}" height="${size}" style="overflow:visible;"><circle cx="${size/2}" cy="${size/2}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.78" stroke="#fff" stroke-width="1.5" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.28));"/></svg>`;
+      }
+
+      const labelHtml = cfg.showValues ? `<div style="position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);background:rgba(15,23,42,0.86);color:#fff;font-size:9px;font-weight:700;padding:0 4px;border-radius:4px;white-space:nowrap;">${Math.round(total).toLocaleString()}</div>` : '';
+      return `<div style="position:relative;width:${size}px;height:${size}px;">${svg}${labelHtml}</div>`;
+    }
+
+    function applyPointChartStyle(layer) {
+      if (!layer || !layer.geoJson) return;
+      const wasOnMap = layer.mapLayer && typeof state !== 'undefined' && state.map && state.map.hasLayer(layer.mapLayer);
+      if (layer.mapLayer && state?.map) {
+        try { state.map.removeLayer(layer.mapLayer); } catch (_) {}
+      }
+
+      const cfg = layer.pointChart;
+      const useChart = cfg && cfg.type && cfg.type !== 'none' && Array.isArray(cfg.fields) && cfg.fields.length > 0;
+      let globalMaxTotal = 1;
+      if (useChart) {
+        (layer.geoJson.features || []).forEach(f => {
+          const sum = cfg.fields.reduce((s, fld) => s + Math.max(0, parseFloat(f.properties?.[fld.name]) || 0), 0);
+          if (sum > globalMaxTotal) globalMaxTotal = sum;
+        });
+      }
+
+      layer.mapLayer = L.geoJSON(layer.geoJson, {
+        pointToLayer: (feature, latlng) => {
+          if (!useChart) {
+            return L.circleMarker(latlng, {
+              radius: layer.pointSize || 6,
+              color: layer.strokeColor || '#ffffff',
+              weight: layer.strokeWidth || 1.5,
+              fillColor: layer.color || '#38bdf8',
+              fillOpacity: layer.fillOpacity !== undefined ? layer.fillOpacity : 0.85
+            });
+          }
+          const sz = cfg.size || 44;
+          const html = _buildPointChartSvgHtml(feature, cfg, globalMaxTotal);
+          const marker = L.marker(latlng, {
+            icon: L.divIcon({ className: 'point-chart-marker', html, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }),
+            zIndexOffset: 500
+          });
+          const title = feature.properties?.nombre || feature.properties?.name || feature.properties?.municipio || `Punto`;
+          const rows = cfg.fields.map(fld => `<div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:${fld.color};font-weight:700;">● ${fld.name}</span><span>${Number(feature.properties?.[fld.name] || 0).toLocaleString()}</span></div>`).join('');
+          marker.bindTooltip(`<div style="font-size:11px;min-width:130px;"><div style="font-weight:800;margin-bottom:4px;border-bottom:1px solid #e2e8f0;padding-bottom:2px;">${title}</div>${rows}</div>`, { direction: 'top', opacity: 0.96 });
+          return marker;
+        }
+      });
+
+      if ((wasOnMap || layer.visible) && state?.map) {
+        layer.mapLayer.addTo(state.map);
+        if (typeof syncLayerOrder === 'function') syncLayerOrder();
+      }
+      renderFloatingStylePreview(layer);
+    }
+
+    function setFloatingPointChart() {
+      const layer = getActiveFloatingLayer();
+      if (!layer) return;
+      const type = document.getElementById('fvPointChartType')?.value || 'none';
+      const size = parseInt(document.getElementById('fvChartSizeSlider')?.value || '44', 10) || 44;
+      const showValues = !!document.getElementById('fvChartShowValues')?.checked;
+      const sizeVal = document.getElementById('fvChartSizeVal');
+      if (sizeVal) sizeVal.textContent = size + ' px';
+
+      const colorMap = new Map();
+      document.querySelectorAll('.fv-chart-field-color').forEach(el => colorMap.set(el.dataset.field, el.value));
+      const fields = Array.from(document.querySelectorAll('.fv-chart-field-chk:checked')).map((el, i) => ({
+        name: el.value,
+        color: colorMap.get(el.value) || _CHART_PALETTE[i % _CHART_PALETTE.length]
+      }));
+
+      layer.pointChart = { type, size, showValues, fields };
+      applyPointChartStyle(layer);
+      if (typeof debouncedSave === 'function') debouncedSave(layer);
+    }
+
+    async function loadDemoChartPointsLayer() {
+      const demo = {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', properties: { nombre: 'Bogotá', Bosque_ha: 18500, Cultivos_ha: 12400, Pastos_ha: 24300, Urbano_ha: 38200 }, geometry: { type: 'Point', coordinates: [-74.0721, 4.7110] } },
+          { type: 'Feature', properties: { nombre: 'Medellín', Bosque_ha: 26400, Cultivos_ha: 15800, Pastos_ha: 19200, Urbano_ha: 21500 }, geometry: { type: 'Point', coordinates: [-75.5636, 6.2442] } },
+          { type: 'Feature', properties: { nombre: 'Cali', Bosque_ha: 19200, Cultivos_ha: 31500, Pastos_ha: 22100, Urbano_ha: 16400 }, geometry: { type: 'Point', coordinates: [-76.5225, 3.4516] } },
+          { type: 'Feature', properties: { nombre: 'Barranquilla', Bosque_ha: 5400, Cultivos_ha: 9800, Pastos_ha: 18700, Urbano_ha: 15900 }, geometry: { type: 'Point', coordinates: [-74.7813, 10.9685] } },
+          { type: 'Feature', properties: { nombre: 'Bucaramanga', Bosque_ha: 22100, Cultivos_ha: 18400, Pastos_ha: 16500, Urbano_ha: 9800 }, geometry: { type: 'Point', coordinates: [-73.1198, 7.1254] } },
+          { type: 'Feature', properties: { nombre: 'Valledupar', Bosque_ha: 28900, Cultivos_ha: 21200, Pastos_ha: 41600, Urbano_ha: 7400 }, geometry: { type: 'Point', coordinates: [-73.2532, 10.4631] } },
+          { type: 'Feature', properties: { nombre: 'Villavicencio', Bosque_ha: 34200, Cultivos_ha: 24600, Pastos_ha: 48500, Urbano_ha: 8900 }, geometry: { type: 'Point', coordinates: [-73.6266, 4.1420] } },
+          { type: 'Feature', properties: { nombre: 'Leticia', Bosque_ha: 86500, Cultivos_ha: 4200, Pastos_ha: 3100, Urbano_ha: 1800 }, geometry: { type: 'Point', coordinates: [-69.9406, -4.2153] } }
+        ]
+      };
+      if (typeof addVectorLayer === 'function') {
+        const lyr = await addVectorLayer(demo, 'Coberturas_Ciudades_Demo', { color: '#10b981' });
+        if (lyr) {
+          lyr.isPoints = true;
+          lyr.pointChart = {
+            type: 'pie', size: 46, showValues: true,
+            fields: [
+              { name: 'Bosque_ha', color: '#10b981' },
+              { name: 'Cultivos_ha', color: '#f59e0b' },
+              { name: 'Pastos_ha', color: '#84cc16' },
+              { name: 'Urbano_ha', color: '#ef4444' }
+            ]
+          };
+          applyPointChartStyle(lyr);
+          openFloatingVectorStylePanel(lyr.id);
+        }
+      }
+    }
+    window.setFloatingPointChart = setFloatingPointChart;
+    window.loadDemoChartPointsLayer = loadDemoChartPointsLayer;
+    window.applyPointChartStyle = applyPointChartStyle;
 
     function applyVectorStyleLive(layer) {
       if (!layer || !layer.mapLayer) return;
