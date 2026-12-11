@@ -11819,21 +11819,68 @@
       <div class="flex flex-col gap-2">
           <label class="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Tipo de Simbología</label>
           <select id="propSymType" onchange="updatePropSymbology()" class="w-full bg-zinc-100 rounded-xl p-2.5 text-sm font-bold border-none outline-none focus:ring-2 focus:ring-black/5">
-              <option value="single">Símbolo Único</option>
+              <option value="single">Símbolo Único (Personalizado)</option>
               <option value="categorized">Categorizado (Valores Únicos)</option>
-              <option value="graduated">Graduado (Rampas Numéricas)</option>
+              <option value="graduated">Graduado (Clases y Rampas)</option>
+              <option value="proportional">Símbolo Proporcional (Por Campo)</option>
           </select>
       </div>
 
-      <div id="symSingleUI" style="display: none" class="p-3 bg-zinc-50 rounded-2xl border border-zinc-100 text-center">
-          <p class="text-[10px] text-zinc-500 font-medium">Usando estilo global definido en el panel de propiedades.</p>
+      <div id="symSingleUI" style="display: none" class="p-3.5 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold uppercase text-zinc-500">Color de Relleno</label>
+                  <input type="color" id="symSingleFill" value="#38bdf8" oninput="applySingleSymbologyModal()" class="w-full h-9 rounded-xl border border-zinc-200 cursor-pointer p-1 bg-white">
+              </div>
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold uppercase text-zinc-500">Color de Borde</label>
+                  <input type="color" id="symSingleStroke" value="#0f172a" oninput="applySingleSymbologyModal()" class="w-full h-9 rounded-xl border border-zinc-200 cursor-pointer p-1 bg-white">
+              </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+              <div>
+                  <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Grosor Borde</span><span id="symSingleWeightVal">1.5px</span></div>
+                  <input type="range" id="symSingleWeight" min="0" max="8" step="0.5" value="1.5" oninput="applySingleSymbologyModal()" class="w-full accent-black">
+              </div>
+              <div>
+                  <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Opacidad Relleno</span><span id="symSingleOpVal">50%</span></div>
+                  <input type="range" id="symSingleOpacity" min="0" max="100" step="5" value="50" oninput="applySingleSymbologyModal()" class="w-full accent-black">
+              </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold uppercase text-zinc-500">Estilo de Trazo</label>
+                  <select id="symSingleDash" onchange="applySingleSymbologyModal()" class="w-full bg-white border border-zinc-200 rounded-xl p-2 text-xs font-bold">
+                      <option value="">Sólido Continuo</option>
+                      <option value="8,6">Discontinuo (- - -)</option>
+                      <option value="2,5">Punteado (· · ·)</option>
+                      <option value="12,4,2,4">Raya - Punto</option>
+                  </select>
+              </div>
+              <div>
+                  <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Tamaño Punto</span><span id="symSinglePtVal">6px</span></div>
+                  <input type="range" id="symSinglePointSize" min="2" max="28" step="1" value="6" oninput="applySingleSymbologyModal()" class="w-full accent-black">
+              </div>
+          </div>
       </div>
 
       <div id="symCategorizedUI" style="display: none" class="space-y-3">
-           <div class="flex flex-col gap-1">
-              <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Columna de Atributos</label>
-              <select id="propSymField" onchange="classifyLayer()" class="w-full bg-zinc-100 rounded-xl p-2.5 text-sm font-bold border-none outline-none">
-              </select>
+           <div class="grid grid-cols-2 gap-2">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Columna de Atributos</label>
+                  <select id="propSymField" onchange="classifyLayer()" class="w-full bg-zinc-100 rounded-xl p-2 text-xs font-bold border-none outline-none"></select>
+              </div>
+              <div class="flex flex-col gap-1">
+                  <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Paleta de Colores</label>
+                  <select id="symCatPalette" onchange="applyCategorizedPalette(this.value)" class="w-full bg-zinc-100 rounded-xl p-2 text-xs font-bold border-none outline-none">
+                      <option value="hsl">Automática (HSL)</option>
+                      <option value="vibrant">Vibrante</option>
+                      <option value="earth">Ambiental / Tierra</option>
+                      <option value="ocean">Océano / Fría</option>
+                      <option value="pastel">Pastel Suave</option>
+                      <option value="viridis">Viridis</option>
+                  </select>
+              </div>
            </div>
            <div class="border border-zinc-200 rounded-2xl overflow-hidden bg-white shadow-sm">
               <div class="grid grid-cols-[35px_50px_1fr_1fr] bg-zinc-50 border-b border-zinc-200 p-2 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
@@ -11842,33 +11889,74 @@
                   <div>Valor</div>
                   <div>Etiqueta</div>
               </div>
-              <div id="symCategoryList" class="max-h-[250px] overflow-y-auto custom-scrollbar">
+              <div id="symCategoryList" class="max-h-[220px] overflow-y-auto custom-scrollbar">
               </div>
-              <div class="p-3 border-t border-zinc-200 bg-zinc-50/50 flex justify-between items-center">
-                   <span class="text-[9px] text-zinc-400 font-bold uppercase">Categorías automáticas</span>
+              <div class="p-2.5 border-t border-zinc-200 bg-zinc-50/50 flex flex-wrap justify-between items-center gap-1.5">
+                   <div class="flex gap-1">
+                       <button onclick="toggleAllCategories(true)" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100">Todas</button>
+                       <button onclick="toggleAllCategories(false)" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100">Ninguna</button>
+                       <button onclick="invertCatColors()" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100">Invertir</button>
+                   </div>
                    <button onclick="classifyLayer()" class="px-3 py-1.5 bg-black text-white rounded-lg text-[10px] font-bold uppercase hover:opacity-90 shadow-md transition-all">Re-Clasificar</button>
               </div>
            </div>
       </div>
 
       <div id="symGraduatedUI" style="display: none" class="space-y-3">
-           <div class="flex flex-col gap-1">
-              <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Columna Numérica</label>
-              <select id="propGradField" onchange="updatePropSymbology()" class="w-full bg-zinc-100 rounded-xl p-2.5 text-sm font-bold border-none outline-none">
-              </select>
+           <div class="grid grid-cols-2 gap-2">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Columna Numérica</label>
+                  <select id="propGradField" onchange="updatePropSymbology()" class="w-full bg-zinc-100 rounded-xl p-2 text-xs font-bold border-none outline-none"></select>
+              </div>
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Método Clasificación</label>
+                  <select id="symGradMethod" onchange="classifyGraduated()" class="w-full bg-zinc-100 rounded-xl p-2 text-xs font-bold border-none outline-none">
+                      <option value="quantile">Cuantiles (Mismo N°)</option>
+                      <option value="equal">Intervalos Iguales</option>
+                      <option value="jenks">Cortes Naturales (Jenks)</option>
+                      <option value="stddev">Desviación Estándar</option>
+                      <option value="continuous">Rampa Continua (Mín–Máx)</option>
+                  </select>
+              </div>
+           </div>
+           <div class="grid grid-cols-3 gap-2">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Clases</label>
+                  <select id="symGradClasses" onchange="classifyGraduated()" class="w-full bg-zinc-100 rounded-xl p-2 text-xs font-bold border-none outline-none">
+                      <option value="3">3 clases</option>
+                      <option value="4">4 clases</option>
+                      <option value="5" selected>5 clases</option>
+                      <option value="6">6 clases</option>
+                      <option value="7">7 clases</option>
+                      <option value="8">8 clases</option>
+                  </select>
+              </div>
+              <div class="col-span-2 flex flex-col gap-1">
+                  <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Rampa de Color</label>
+                  <select id="symGradRamp" onchange="applyGradRampPreset(this.value)" class="w-full bg-zinc-100 rounded-xl p-2 text-xs font-bold border-none outline-none">
+                      <option value="custom">Personalizada (Inicio → Fin)</option>
+                      <option value="viridis">Viridis (Científica)</option>
+                      <option value="plasma">Plasma (Térmica)</option>
+                      <option value="rdylgn">Rojo → Amarillo → Verde</option>
+                      <option value="gnylrd">Verde → Amarillo → Rojo</option>
+                      <option value="spectral">Espectral (Arcoíris)</option>
+                      <option value="blues">Azules (Blues)</option>
+                      <option value="reds">Rojos (Reds)</option>
+                  </select>
+              </div>
            </div>
            <div class="grid grid-cols-2 gap-3">
               <div class="flex flex-col gap-1">
                   <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Color Inicial</label>
-                  <input type="color" id="propGradStart" onchange="updatePropSymbology()" class="w-full h-9 rounded-xl bg-zinc-100 border-none cursor-pointer p-1">
+                  <input type="color" id="propGradStart" onchange="document.getElementById('symGradRamp').value='custom'; classifyGraduated()" class="w-full h-8 rounded-xl bg-zinc-100 border-none cursor-pointer p-1">
               </div>
               <div class="flex flex-col gap-1">
                   <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Color Final</label>
-                  <input type="color" id="propGradEnd" onchange="updatePropSymbology()" class="w-full h-9 rounded-xl bg-zinc-100 border-none cursor-pointer p-1">
+                  <input type="color" id="propGradEnd" onchange="document.getElementById('symGradRamp').value='custom'; classifyGraduated()" class="w-full h-8 rounded-xl bg-zinc-100 border-none cursor-pointer p-1">
               </div>
            </div>
-           <div class="p-4 rounded-2xl bg-zinc-900 text-white shadow-xl">
-              <div class="flex justify-between items-center mb-2">
+           <div class="p-3 rounded-2xl bg-zinc-900 text-white shadow-xl space-y-2">
+              <div class="flex justify-between items-center">
                   <div class="flex flex-col">
                       <span class="text-[8px] uppercase tracking-widest opacity-50">Mínimo</span>
                       <span id="gradMinVal" class="text-xs font-bold text-emerald-400">0.00</span>
@@ -11879,8 +11967,41 @@
                       <span id="gradMaxVal" class="text-xs font-bold text-emerald-400">100.00</span>
                   </div>
               </div>
-              <button onclick="classifyGraduated()" class="w-full py-2 bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold uppercase rounded-xl transition-all border border-white/10">Analizar Datos y Aplicar</button>
+              <div class="flex gap-2">
+                  <button onclick="classifyGraduated()" class="flex-1 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[10px] font-bold uppercase rounded-xl transition-all border border-white/10">Clasificar y Aplicar</button>
+                  <button onclick="invertGradRamp()" class="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold uppercase rounded-xl transition-all border border-white/10">Invertir</button>
+              </div>
            </div>
+           <div id="symGradClassList" class="max-h-36 overflow-y-auto border border-zinc-200 rounded-xl bg-white divide-y divide-zinc-100 text-[10px] custom-scrollbar">
+           </div>
+      </div>
+
+      <div id="symProportionalUI" style="display: none" class="p-3.5 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-3">
+          <div class="flex flex-col gap-1">
+              <label class="text-[9px] font-bold uppercase text-zinc-500">Campo Numérico para Tamaño</label>
+              <select id="propProportionalField" onchange="applyProportionalSymbology()" class="w-full bg-white border border-zinc-200 rounded-xl p-2 text-xs font-bold"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+              <div>
+                  <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Radio Mínimo</span><span id="symPropMinVal">5px</span></div>
+                  <input type="range" id="symPropMinR" min="2" max="20" step="1" value="5" oninput="applyProportionalSymbology()" class="w-full accent-black">
+              </div>
+              <div>
+                  <div class="flex justify-between text-[9px] font-bold text-zinc-500 mb-1"><span>Radio Máximo</span><span id="symPropMaxVal">24px</span></div>
+                  <input type="range" id="symPropMaxR" min="12" max="60" step="2" value="24" oninput="applyProportionalSymbology()" class="w-full accent-black">
+              </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold uppercase text-zinc-500">Color Símbolo</label>
+                  <input type="color" id="symPropColor" value="#3b82f6" oninput="applyProportionalSymbology()" class="w-full h-8 rounded-xl border border-zinc-200 cursor-pointer p-1 bg-white">
+              </div>
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold uppercase text-zinc-500">Color Borde</label>
+                  <input type="color" id="symPropStroke" value="#ffffff" oninput="applyProportionalSymbology()" class="w-full h-8 rounded-xl border border-zinc-200 cursor-pointer p-1 bg-white">
+              </div>
+          </div>
+          <button onclick="applyProportionalSymbology()" class="w-full py-2 bg-black text-white text-[10px] font-bold uppercase rounded-xl hover:opacity-90">Aplicar Símbolos Proporcionales</button>
       </div>
 
       <!-- Raster Styling (NEW) -->
@@ -29862,9 +29983,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         } else if (layer.symbologyType === 'graduated' && layer.symbologyField) {
             const val = parseFloat(p[layer.symbologyField]);
             if (!isNaN(val)) {
-                const norm = Math.max(0, Math.min(1, (val - layer.graduatedRange.min) / layer.graduatedRange.range));
-                fillColor = interpolateColor(layer.graduatedColorStart, layer.graduatedColorEnd, norm);
+                if (Array.isArray(layer.graduatedClasses) && layer.graduatedClasses.length > 0) {
+                    const cls = layer.graduatedClasses.find((c, idx) =>
+                        (idx === 0 ? val >= c.min : val > c.min) && val <= c.max
+                    ) || layer.graduatedClasses[layer.graduatedClasses.length - 1];
+                    if (cls) fillColor = cls.color;
+                } else {
+                    const norm = Math.max(0, Math.min(1, (val - layer.graduatedRange.min) / layer.graduatedRange.range));
+                    fillColor = interpolateColor(layer.graduatedColorStart, layer.graduatedColorEnd, norm);
+                }
             }
+        } else if (layer.symbologyType === 'proportional' && layer.proportionalConfig) {
+            const pc = layer.proportionalConfig;
+            fillColor = pc.color || fillColor;
+            strokeColor = pc.stroke || strokeColor;
         } else {
             fillColor = layer.color || p.fill || p.fillColor || p['fill-color'] || p.color || p.COLOR || p.HEX || p.HEX_COLOR || '#38bdf8';
         }
@@ -40902,13 +41034,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             
             document.getElementById('propSymField').innerHTML = layerFields.map(f => `<option value="${f}" ${layer.symbologyField === f ? 'selected' : ''}>${f}</option>`).join('');
             document.getElementById('propGradField').innerHTML = layerFields.map(f => `<option value="${f}" ${layer.symbologyField === f ? 'selected' : ''}>${f}</option>`).join('');
-            
+            const $propF = document.getElementById('propProportionalField');
+            if ($propF) $propF.innerHTML = layerFields.map(f => `<option value="${f}" ${layer.proportionalConfig?.field === f ? 'selected' : ''}>${f}</option>`).join('');
+            const sf = document.getElementById('symSingleFill'); if (sf) sf.value = layer.color || '#38bdf8';
+            const ss = document.getElementById('symSingleStroke'); if (ss) ss.value = layer.strokeColor || '#0f172a';
+            const sw = document.getElementById('symSingleWeight'); if (sw) { sw.value = layer.strokeWidth || 1.5; const swv = document.getElementById('symSingleWeightVal'); if (swv) swv.textContent = (layer.strokeWidth || 1.5) + 'px'; }
+            const so = document.getElementById('symSingleOpacity'); if (so) { const ov = Math.round((layer.fillOpacity ?? 0.5) * 100); so.value = ov; const sov = document.getElementById('symSingleOpVal'); if (sov) sov.textContent = ov + '%'; }
+            const sd = document.getElementById('symSingleDash'); if (sd) sd.value = layer.dashArray || '';
+            const sp = document.getElementById('symSinglePointSize'); if (sp) { sp.value = layer.pointSize || 6; const spv = document.getElementById('symSinglePtVal'); if (spv) spv.textContent = (layer.pointSize || 6) + 'px'; }
+
             document.getElementById('symRasterUI').style.display = 'none';
         } else {
             $typeControl.style.display = 'none';
             document.getElementById('symSingleUI').style.display = 'none';
             document.getElementById('symCategorizedUI').style.display = 'none';
             document.getElementById('symGraduatedUI').style.display = 'none';
+            const $spu = document.getElementById('symProportionalUI'); if ($spu) $spu.style.display = 'none';
             
             const $rasterUI = document.getElementById('symRasterUI');
             $rasterUI.style.display = 'block';
@@ -41102,6 +41243,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         document.getElementById('symSingleUI').style.display = layer.symbologyType === 'single' ? 'block' : 'none';
         document.getElementById('symCategorizedUI').style.display = layer.symbologyType === 'categorized' ? 'block' : 'none';
         document.getElementById('symGraduatedUI').style.display = layer.symbologyType === 'graduated' ? 'block' : 'none';
+        const $spu = document.getElementById('symProportionalUI');
+        if ($spu) $spu.style.display = layer.symbologyType === 'proportional' ? 'block' : 'none';
         
         if (layer.symbologyType === 'categorized') {
             if (!layer.symbologyField) {
@@ -41132,28 +41275,234 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         refreshLayerOnMap(layer);
     }
 
+    const _SYM_RAMPS = {
+        viridis: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
+        plasma: ['#0d0887', '#7e03a8', '#cc4778', '#f89540', '#f0f921'],
+        rdylgn: ['#d73027', '#fc8d59', '#fee08b', '#91cf60', '#1a9850'],
+        gnylrd: ['#1a9850', '#91cf60', '#fee08b', '#fc8d59', '#d73027'],
+        spectral: ['#9e0142', '#f46d43', '#ffffbf', '#66c2a5', '#5e4fa2'],
+        blues: ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'],
+        reds: ['#fee5d9', '#fcae91', '#fb6a4a', '#de2d26', '#a50f15']
+    };
+    const _CAT_PALETTES = {
+        vibrant: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'],
+        earth: ['#15803d', '#84cc16', '#d97706', '#92400e', '#0d9488', '#65a30d', '#ca8a04', '#78350f'],
+        ocean: ['#0284c7', '#06b6d4', '#3b82f6', '#6366f1', '#14b8a6', '#0f766e', '#1d4ed8', '#38bdf8'],
+        pastel: ['#93c5fd', '#6ee7b7', '#fcd34d', '#fca5a5', '#c4b5fd', '#f9a8d4', '#a5f3fc', '#bef264'],
+        viridis: ['#440154', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725']
+    };
+
+    function _sampleRamp(rampStops, t) {
+        if (!rampStops || !rampStops.length) return '#38bdf8';
+        if (rampStops.length === 1) return rampStops[0];
+        const x = Math.max(0, Math.min(1, t)) * (rampStops.length - 1);
+        const i = Math.min(rampStops.length - 2, Math.floor(x));
+        return interpolateColor(rampStops[i], rampStops[i + 1], x - i);
+    }
+
+    function applySingleSymbologyModal() {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer) return;
+        layer.symbologyType = 'single';
+        layer.color = document.getElementById('symSingleFill')?.value || layer.color;
+        layer.strokeColor = document.getElementById('symSingleStroke')?.value || layer.strokeColor;
+        layer.strokeWidth = parseFloat(document.getElementById('symSingleWeight')?.value || '1.5');
+        layer.fillOpacity = (parseFloat(document.getElementById('symSingleOpacity')?.value || '50')) / 100;
+        layer.dashArray = document.getElementById('symSingleDash')?.value || null;
+        layer.pointSize = parseInt(document.getElementById('symSinglePointSize')?.value || '6', 10);
+        const swv = document.getElementById('symSingleWeightVal'); if (swv) swv.textContent = layer.strokeWidth + 'px';
+        const sov = document.getElementById('symSingleOpVal'); if (sov) sov.textContent = Math.round(layer.fillOpacity * 100) + '%';
+        const spv = document.getElementById('symSinglePtVal'); if (spv) spv.textContent = layer.pointSize + 'px';
+        if (typeof applyVectorStyleLive === 'function') applyVectorStyleLive(layer);
+        refreshLayerOnMap(layer);
+    }
+
+    function applyCategorizedPalette(palName) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap) return;
+        const keys = Object.keys(layer.symbologyMap);
+        const pal = _CAT_PALETTES[palName];
+        keys.forEach((k, i) => {
+            layer.symbologyMap[k].color = pal ? pal[i % pal.length] : `hsl(${Math.round((i * 137.5) % 360)}, 80%, 58%)`;
+        });
+        updateCategoryListUI(layer);
+        refreshLayerOnMap(layer);
+    }
+
+    function toggleAllCategories(vis) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap) return;
+        Object.values(layer.symbologyMap).forEach(c => { c.visible = vis; });
+        updateCategoryListUI(layer);
+        refreshLayerOnMap(layer);
+    }
+
+    function invertCatColors() {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap) return;
+        const keys = Object.keys(layer.symbologyMap);
+        const cols = keys.map(k => layer.symbologyMap[k].color).reverse();
+        keys.forEach((k, i) => { layer.symbologyMap[k].color = cols[i]; });
+        updateCategoryListUI(layer);
+        refreshLayerOnMap(layer);
+    }
+
+    function applyGradRampPreset(rampKey) {
+        if (rampKey === 'custom') return classifyGraduated();
+        const stops = _SYM_RAMPS[rampKey];
+        if (stops) {
+            document.getElementById('propGradStart').value = stops[0];
+            document.getElementById('propGradEnd').value = stops[stops.length - 1];
+        }
+        classifyGraduated();
+    }
+
+    function invertGradRamp() {
+        const s = document.getElementById('propGradStart'), e = document.getElementById('propGradEnd');
+        if (s && e) { const tmp = s.value; s.value = e.value; e.value = tmp; }
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (layer && Array.isArray(layer.graduatedClasses) && layer.graduatedClasses.length) {
+            const cols = layer.graduatedClasses.map(c => c.color).reverse();
+            layer.graduatedClasses.forEach((c, i) => { c.color = cols[i]; });
+            _renderGraduatedClassesUI(layer);
+            refreshLayerOnMap(layer);
+        } else {
+            classifyGraduated();
+        }
+    }
+
+    function _renderGraduatedClassesUI(layer) {
+        const box = document.getElementById('symGradClassList');
+        if (!box) return;
+        const cls = layer.graduatedClasses || [];
+        if (!cls.length) {
+            box.innerHTML = '<div class="p-2 text-zinc-400 italic text-center">Modo continuo activo (Mín → Máx).</div>';
+            return;
+        }
+        box.innerHTML = cls.map((c, idx) => `
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 hover:bg-zinc-50">
+                <input type="color" value="${c.color}" oninput="updateGradClassColor(${idx}, this.value)" class="w-6 h-5 rounded border border-zinc-200 cursor-pointer p-0 bg-white">
+                <span class="flex-1 font-mono font-semibold text-zinc-700">${c.min.toFixed(2)} – ${c.max.toFixed(2)}</span>
+                <span class="text-[9px] font-bold text-zinc-400">(${c.count})</span>
+            </div>
+        `).join('');
+    }
+
+    function updateGradClassColor(idx, col) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.graduatedClasses || !layer.graduatedClasses[idx]) return;
+        layer.graduatedClasses[idx].color = col;
+        refreshLayerOnMap(layer);
+    }
+
+    function applyProportionalSymbology() {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.geoJson) return;
+        const field = document.getElementById('propProportionalField')?.value;
+        const minR = parseInt(document.getElementById('symPropMinR')?.value || '5', 10);
+        const maxR = parseInt(document.getElementById('symPropMaxR')?.value || '24', 10);
+        const color = document.getElementById('symPropColor')?.value || '#3b82f6';
+        const stroke = document.getElementById('symPropStroke')?.value || '#ffffff';
+        const mv1 = document.getElementById('symPropMinVal'); if (mv1) mv1.textContent = minR + 'px';
+        const mv2 = document.getElementById('symPropMaxVal'); if (mv2) mv2.textContent = maxR + 'px';
+
+        layer.symbologyType = 'proportional';
+        layer.proportionalConfig = { field, minR, maxR, color, stroke };
+        const vals = (layer.geoJson.features || []).map(f => Math.max(0, parseFloat(f.properties?.[field]) || 0));
+        const maxV = Math.max(...vals, 1);
+
+        if (layer.mapLayer && state?.map) {
+            try { state.map.removeLayer(layer.mapLayer); } catch (_) {}
+        }
+        layer.mapLayer = L.geoJSON(layer.geoJson, {
+            pointToLayer: (feat, latlng) => {
+                const v = Math.max(0, parseFloat(feat.properties?.[field]) || 0);
+                const r = Math.round(minR + (maxR - minR) * Math.sqrt(v / maxV));
+                return L.circleMarker(latlng, { radius: r, fillColor: color, color: stroke, weight: 1.5, fillOpacity: 0.78 });
+            },
+            style: () => ({ color: stroke, fillColor: color, weight: 2, fillOpacity: 0.65 })
+        });
+        if (layer.visible && state?.map) layer.mapLayer.addTo(state.map);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+    }
+
     function classifyGraduated() {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
-        
+
         const field = document.getElementById('propGradField').value;
         layer.symbologyField = field;
-        
+
         const features = layer.geoJson.features || (Array.isArray(layer.geoJson) ? layer.geoJson[0].features : []);
-        const values = features.map(f => parseFloat(f.properties[field])).filter(v => !isNaN(v));
-        
+        const values = features.map(f => parseFloat(f.properties[field])).filter(v => !isNaN(v)).sort((a, b) => a - b);
+
         if (values.length === 0) {
             toast('El campo no contiene valores numéricos válidos.', 'error');
             return;
         }
-        
-        const min = Math.min(...values);
-        const max = Math.max(...values);
+
+        const min = values[0], max = values[values.length - 1];
         layer.graduatedRange = { min, max, range: max - min || 1 };
-        
+
+        const method = document.getElementById('symGradMethod')?.value || 'quantile';
+        const k = Math.max(3, Math.min(8, parseInt(document.getElementById('symGradClasses')?.value || '5', 10)));
+        const rampKey = document.getElementById('symGradRamp')?.value || 'custom';
+        const start = document.getElementById('propGradStart')?.value || '#ff0000';
+        const end = document.getElementById('propGradEnd')?.value || '#00ff00';
+        const stops = _SYM_RAMPS[rampKey] || [start, end];
+
+        if (method === 'continuous') {
+            layer.graduatedClasses = [];
+        } else {
+            const breaks = [min];
+            if (method === 'equal') {
+                for (let i = 1; i < k; i++) breaks.push(min + ((max - min) * i) / k);
+            } else if (method === 'quantile') {
+                for (let i = 1; i < k; i++) breaks.push(values[Math.min(values.length - 1, Math.floor((i * values.length) / k))]);
+            } else if (method === 'stddev') {
+                const mean = values.reduce((a, b) => a + b, 0) / values.length;
+                const sd = Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length) || 1;
+                for (let i = 1; i < k; i++) {
+                    const bVal = mean + ((i - k / 2) * sd);
+                    breaks.push(Math.max(min, Math.min(max, bVal)));
+                }
+                breaks.sort((a, b) => a - b);
+            } else {
+                // Jenks / 1D K-Means natural breaks
+                let cents = Array.from({ length: k }, (_, i) => values[Math.min(values.length - 1, Math.floor(((i + 0.5) * values.length) / k))]);
+                for (let it = 0; it < 10; it++) {
+                    const sums = new Array(k).fill(0), cnts = new Array(k).fill(0);
+                    values.forEach(v => {
+                        let bi = 0, bd = Infinity;
+                        cents.forEach((c, ci) => { const d = Math.abs(v - c); if (d < bd) { bd = d; bi = ci; } });
+                        sums[bi] += v; cnts[bi]++;
+                    });
+                    cents = cents.map((c, ci) => cnts[ci] ? sums[ci] / cnts[ci] : c).sort((a, b) => a - b);
+                }
+                for (let i = 0; i < k - 1; i++) breaks.push((cents[i] + cents[i + 1]) / 2);
+            }
+            breaks.push(max);
+            layer.graduatedClasses = [];
+            for (let i = 0; i < k; i++) {
+                const cMin = breaks[i], cMax = breaks[i + 1];
+                const cnt = values.filter(v => (i === 0 ? v >= cMin : v > cMin) && v <= cMax).length;
+                layer.graduatedClasses.push({ min: cMin, max: cMax, count: cnt, color: _sampleRamp(stops, i / Math.max(1, k - 1)) });
+            }
+        }
+
+        _renderGraduatedClassesUI(layer);
         updatePropSymbology();
-        toast(`Rango analizado: [${min} - ${max}]`);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+        toast(`Graduado (${method}): ${k} clases [${min.toFixed(1)} – ${max.toFixed(1)}]`);
     }
+    window.applySingleSymbologyModal = applySingleSymbologyModal;
+    window.applyCategorizedPalette = applyCategorizedPalette;
+    window.toggleAllCategories = toggleAllCategories;
+    window.invertCatColors = invertCatColors;
+    window.applyGradRampPreset = applyGradRampPreset;
+    window.invertGradRamp = invertGradRamp;
+    window.updateGradClassColor = updateGradClassColor;
+    window.applyProportionalSymbology = applyProportionalSymbology;
 
     function interpolateColor(color1, color2, factor) {
         const r1 = parseInt(color1.substring(1, 3), 16);
@@ -45884,6 +46233,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     catsContainer.appendChild(catEl);
                 });
                 grp.appendChild(catsContainer);
+                legendList.appendChild(grp);
+            } else if (l.symbologyType === 'graduated' && Array.isArray(l.graduatedClasses) && l.graduatedClasses.length > 0) {
+                const grp = document.createElement('div');
+                grp.className = 'w-full flex flex-col gap-1.5 my-1';
+                grp.innerHTML = '<span class="text-[9px] font-black uppercase text-zinc-500 tracking-wider border-b border-zinc-200/50 pb-0.5">' + l.name + ' (' + (l.symbologyField || '') + ')</span>';
+                const clsBox = document.createElement('div');
+                clsBox.className = 'flex flex-wrap gap-x-4 gap-y-1.5';
+                l.graduatedClasses.forEach(c => {
+                    const cEl = document.createElement('div');
+                    cEl.className = 'flex items-center gap-1.5';
+                    cEl.innerHTML = '<span style="width:12px;height:8px;background:' + c.color + ';border:1px solid rgba(0,0,0,0.3);display:inline-block;border-radius:1px;flex-shrink:0;"></span><span class="text-[8.5px] font-bold text-zinc-800">' + c.min.toFixed(1) + ' – ' + c.max.toFixed(1) + '</span>';
+                    clsBox.appendChild(cEl);
+                });
+                grp.appendChild(clsBox);
                 legendList.appendChild(grp);
             } else if (l.symbologyType === 'categorized' && l.symbologyMap && Object.keys(l.symbologyMap).length > 0) {
                 const grp = document.createElement('div');
