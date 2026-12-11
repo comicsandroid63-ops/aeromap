@@ -223,6 +223,15 @@
     if (mode === 'autocomplete_poly') return window.executeCadAutoCompletePolygon(lyr, pts);
   };
 
+  const _turfDiff = (a, b) => {
+    try { return turf.difference(turf.featureCollection([a, b])); }
+    catch (_) { return turf.difference(a, b); }
+  };
+  const _turfUnion = (a, b) => {
+    try { return turf.union(turf.featureCollection([a, b])); }
+    catch (_) { return turf.union(a, b); }
+  };
+
   window.executeCadSplitPolygon = function (lyr, lineCoords) {
     if (!lyr?.geoJson?.features || lineCoords.length < 2) { _toast('Se necesitan ≥2 puntos para cortar', 'warning'); return 0; }
     window.proPushUndoSnapshot('Split Polygon');
@@ -231,7 +240,7 @@
     let splitCount = 0;
     for (const f of lyr.geoJson.features) {
       if (f.geometry?.type?.includes('Polygon') && turf.booleanIntersects(f, blade)) {
-        const diff = turf.difference(f, blade);
+        const diff = _turfDiff(f, blade);
         if (diff && diff.geometry?.type === 'MultiPolygon') {
           diff.geometry.coordinates.forEach((coords, idx) => {
             nextFeats.push({ type: 'Feature', properties: { ...(f.properties || {}), _split_part: idx + 1 }, geometry: { type: 'Polygon', coordinates: coords } });
@@ -258,7 +267,7 @@
     if (polys.length < 2) { _toast('Selecciona al menos 2 polígonos', 'warning'); return false; }
     window.proPushUndoSnapshot('Merge Polygons');
     let merged = polys[0];
-    for (let i = 1; i < polys.length; i++) merged = turf.union(merged, polys[i]) || merged;
+    for (let i = 1; i < polys.length; i++) merged = _turfUnion(merged, polys[i]) || merged;
     merged.properties = { ...(polys[0].properties || {}), _merged_count: polys.length };
     const polySet = new Set(polys);
     lyr.geoJson.features = [merged, ...lyr.geoJson.features.filter(f => !polySet.has(f))];
@@ -315,7 +324,7 @@
     let newPoly = turf.polygon([closed], { _autocompleted: true });
     for (const f of lyr.geoJson.features) {
       if (f.geometry?.type?.includes('Polygon') && turf.booleanIntersects(newPoly, f)) {
-        const diff = turf.difference(newPoly, f);
+        const diff = _turfDiff(newPoly, f);
         if (diff) newPoly = diff;
       }
     }
