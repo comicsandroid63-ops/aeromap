@@ -5352,6 +5352,33 @@
           Opciones Avanzadas y Etiquetas (Rayas / Flechas)
         </button>
       </div>
+
+      <!-- SECCIÓN 5: CONVERTIR GEOMETRÍA (Línea ↔ Polígono ↔ Puntos) -->
+      <div id="fvGeometryConvertSection" class="space-y-2 pt-2.5 border-t border-zinc-200/80">
+        <div class="flex items-center justify-between">
+          <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[14px] text-indigo-600">polyline</span>
+            Convertir Tipo de Geometría
+          </span>
+          <span id="fvCurrentGeomBadge" class="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[8px] font-black uppercase">Vector</span>
+        </div>
+        <select id="fvTargetGeomType" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
+          <option value="line_to_poly">Línea → Polígono (Cerrar)</option>
+          <option value="line_to_buffer">Línea → Polígono (Buffer 50 m)</option>
+          <option value="poly_to_line">Polígono → Línea (Contorno)</option>
+          <option value="to_centroids">Polígono / Línea → Puntos (Centroides)</option>
+          <option value="to_vertices">Polígono / Línea → Puntos (Vértices)</option>
+          <option value="points_to_line">Puntos → Línea (Conectar en orden)</option>
+          <option value="points_to_poly">Puntos → Polígono (Envolvente)</option>
+        </select>
+        <div class="flex items-center justify-between gap-2">
+          <label class="flex items-center gap-1.5 text-[9px] font-semibold text-zinc-600 cursor-pointer">
+            <input type="checkbox" id="fvGeomAsNewLayer" class="accent-indigo-600 rounded">
+            <span>Crear como capa nueva</span>
+          </label>
+          <button type="button" onclick="convertFloatingVectorGeometry()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm transition-all">Convertir</button>
+        </div>
+      </div>
     </div>
 
     <!-- Footer Actions -->
@@ -30803,6 +30830,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (isPointLayer) populateFloatingPointChartUI(layer);
       }
 
+      // 11. Geometry conversion badge
+      const geomBadge = document.getElementById('fvCurrentGeomBadge');
+      const gSelect = document.getElementById('fvTargetGeomType');
+      const f0Type = layer.geoJson?.features?.[0]?.geometry?.type || '';
+      if (geomBadge) {
+        geomBadge.textContent = f0Type.includes('Point') ? 'Puntos' : (f0Type.includes('Line') ? 'Líneas' : 'Polígonos');
+      }
+      if (gSelect) {
+        if (f0Type.includes('Line')) gSelect.value = 'line_to_poly';
+        else if (f0Type.includes('Polygon')) gSelect.value = 'poly_to_line';
+        else if (f0Type.includes('Point')) gSelect.value = 'points_to_line';
+      }
+
       panel.style.display = 'flex';
       renderFloatingStylePreview(layer);
     }
@@ -31509,6 +31549,100 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.setFloatingPointChart = setFloatingPointChart;
     window.loadDemoChartPointsLayer = loadDemoChartPointsLayer;
     window.applyPointChartStyle = applyPointChartStyle;
+
+    async function convertFloatingVectorGeometry() {
+      const layer = getActiveFloatingLayer();
+      if (!layer || !layer.geoJson?.features?.length) return;
+      const mode = document.getElementById('fvTargetGeomType')?.value;
+      const asNew = !!document.getElementById('fvGeomAsNewLayer')?.checked;
+      const feats = layer.geoJson.features;
+      let outFeats = [];
+
+      try {
+        if (mode === 'line_to_poly') {
+          feats.forEach(f => {
+            const gt = f.geometry?.type;
+            if (gt === 'LineString' && f.geometry.coordinates.length >= 3) {
+              const ring = f.geometry.coordinates.slice();
+              const first = ring[0], last = ring[ring.length - 1];
+              if (first[0] !== last[0] || first[1] !== last[1]) ring.push([first[0], first[1]]);
+              outFeats.push(turf.polygon([ring], { ...(f.properties || {}) }));
+            } else if (gt === 'MultiLineString') {
+              f.geometry.coordinates.forEach(coords => {
+                if (coords.length >= 3) {
+                  const ring = coords.slice();
+                  const first = ring[0], last = ring[ring.length - 1];
+                  if (first[0] !== last[0] || first[1] !== last[1]) ring.push([first[0], first[1]]);
+                  outFeats.push(turf.polygon([ring], { ...(f.properties || {}) }));
+                }
+              });
+            }
+          });
+        } else if (mode === 'line_to_buffer') {
+          feats.forEach(f => {
+            const b = turf.buffer(f, 0.05, { units: 'kilometers' });
+            if (b) { b.properties = { ...(f.properties || {}) }; outFeats.push(b); }
+          });
+        } else if (mode === 'poly_to_line') {
+          feats.forEach(f => {
+            const gt = f.geometry?.type;
+            if (gt === 'Polygon' || gt === 'MultiPolygon') {
+              const l = turf.polygonToLine(f);
+              if (l?.type === 'FeatureCollection') outFeats.push(...l.features);
+              else if (l) outFeats.push(l);
+            }
+          });
+        } else if (mode === 'to_centroids') {
+          feats.forEach(f => {
+            const c = turf.centroid(f, { properties: { ...(f.properties || {}) } });
+            if (c) outFeats.push(c);
+          });
+        } else if (mode === 'to_vertices') {
+          const ex = turf.explode(layer.geoJson);
+          if (ex?.features?.length) outFeats = ex.features;
+        } else if (mode === 'points_to_line') {
+          const pts = feats.filter(f => f.geometry?.type === 'Point').map(f => f.geometry.coordinates);
+          if (pts.length >= 2) outFeats.push(turf.lineString(pts, { ...(feats[0].properties || {}), vertices: pts.length }));
+        } else if (mode === 'points_to_poly') {
+          const pts = feats.filter(f => f.geometry?.type === 'Point').map(f => f.geometry.coordinates);
+          if (pts.length >= 3) {
+            const hull = turf.convex(turf.featureCollection(feats.filter(f => f.geometry?.type === 'Point')));
+            if (hull) { hull.properties = { ...(feats[0].properties || {}), puntos: pts.length }; outFeats.push(hull); }
+            else {
+              const ring = [...pts, pts[0]];
+              outFeats.push(turf.polygon([ring], { ...(feats[0].properties || {}) }));
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[ConvertGeom]', err);
+      }
+
+      if (!outFeats.length) {
+        if (typeof toast === 'function') toast('No fue posible convertir con esa geometría de origen.', 'warning');
+        return;
+      }
+
+      const newFc = turf.featureCollection(outFeats);
+      if (asNew && typeof addVectorLayer === 'function') {
+        const nl = await addVectorLayer(newFc, `${layer.name}_${mode}`, { color: layer.color });
+        if (nl) openFloatingVectorStylePanel(nl.id);
+        return;
+      }
+
+      layer.geoJson = newFc;
+      const newType = outFeats[0].geometry?.type || '';
+      layer.isPoints = newType.includes('Point');
+      if (!layer.isPoints) layer.pointChart = null;
+      if (typeof refreshLayerOnMap === 'function') refreshLayerOnMap(layer);
+      else if (typeof applyPointChartStyle === 'function') applyPointChartStyle(layer);
+      if (typeof updateLayersSidebar === 'function') updateLayersSidebar();
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+      openFloatingVectorStylePanel(layer.id);
+      if (typeof debouncedSave === 'function') debouncedSave(layer);
+      if (typeof toast === 'function') toast(`Geometría convertida (${outFeats.length} elementos)`, 'success');
+    }
+    window.convertFloatingVectorGeometry = convertFloatingVectorGeometry;
 
     function applyVectorStyleLive(layer) {
       if (!layer || !layer.mapLayer) return;
