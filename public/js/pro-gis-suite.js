@@ -1318,7 +1318,14 @@
     { name: 'Simbología por Reglas y Símbolos Proporcionales', cat: 'Cartografía', fn: () => window.openRuleBasedSymbologyModal?.() },
     { name: 'Plantillas de Formularios de Campo (Offline)', cat: 'Campo', fn: () => window.openFieldFormBuilderModal?.() },
     { name: 'Modo Offline Real (PWA + Cache)', cat: 'Infraestructura', fn: () => window.openOfflinePwaModal?.() },
-    { name: 'Gestor de Proyecciones Personalizadas (PROJ4)', cat: 'CRS', fn: () => window.openCustomCrsModal?.() }
+    { name: 'Gestor de Proyecciones Personalizadas (PROJ4)', cat: 'CRS', fn: () => window.openCustomCrsModal?.() },
+    { name: 'Análisis de Textura GLCM (Haralick)', cat: 'Raster', fn: () => window.openRasterToolModal?.('glcm_texture') },
+    { name: 'Filtro de Convolución Personalizada (Kernel 3×3/5×5)', cat: 'Raster', fn: () => window.openRasterToolModal?.('custom_kernel') },
+    { name: 'Análisis de Vectores de Cambio (CVA)', cat: 'Raster', fn: () => window.openRasterToolModal?.('cva_change') },
+    { name: 'Relleno de Nubes Multi-Fecha por Regresión', cat: 'Raster', fn: () => window.openRasterToolModal?.('multidate_gapfill') },
+    { name: 'Segmentación por Superpíxeles (SLIC / OBIA)', cat: 'Raster', fn: () => window.openRasterToolModal?.('slic_obia') },
+    { name: 'Extraer Valores Multi-Ráster a Puntos', cat: 'Raster', fn: () => window.openRasterToolModal?.('extract_multi_values') },
+    { name: 'Curva Hipsométrica y Cota–Área–Volumen', cat: 'Raster', fn: () => window.openRasterToolModal?.('hypsometric_volume') }
   ];
 
   window.openCommandPalette = function () {
