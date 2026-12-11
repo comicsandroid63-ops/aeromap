@@ -157,7 +157,7 @@
     layer.dotDensityConfig = { field, unitPerDot, dotSize, dotColor };
 
     _clearMapLayer(layer);
-    const grp = L.layerGroup();
+    const grp = L.featureGroup();
     const basePoly = L.geoJSON(layer.geoJson, {
       style: () => ({ color: layer.strokeColor || '#64748b', weight: 1, fillOpacity: 0.08, fillColor: '#f8fafc' })
     });
@@ -352,7 +352,7 @@
     _clearMapLayer(layer);
     const feats = layer.geoJson?.features || [];
     if (arrange === 'cluster') {
-      const grp = L.layerGroup();
+      const grp = L.featureGroup();
       const buckets = new Map();
       feats.forEach(f => {
         const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : null;
