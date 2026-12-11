@@ -1308,7 +1308,17 @@
     { name: 'Máscara de Nubes y Sombras (QA_PIXEL / SCL)', cat: 'Raster', fn: () => window.openRasterToolModal?.('cloud_mask') },
     { name: 'Clasificación Supervisada (RF / ML / SVM)', cat: 'Raster', fn: () => window.openRasterToolModal?.('supervised_classify') },
     { name: 'Opciones Avanzadas de Raster (Todas)', cat: 'Raster', fn: () => window.openRasterAdvancedModal?.() },
-    { name: 'Opciones Avanzadas de Vectores (Todas)', cat: 'Vector', fn: () => window.openVectorAdvancedModal?.() }
+    { name: 'Opciones Avanzadas de Vectores (Todas)', cat: 'Vector', fn: () => window.openVectorAdvancedModal?.() },
+    { name: 'Visor LiDAR (.las/.xyz/.ply) y DSM/DTM/CHM', cat: '3D y LiDAR', fn: () => window.openLidarViewerModal?.() },
+    { name: 'Extrusión 3D de Edificios y Modelos GLB', cat: '3D y LiDAR', fn: () => window.open3dExtrusionModal?.() },
+    { name: 'Medición 3D Real (Distancia, ΔZ, Volumen m³)', cat: '3D y LiDAR', fn: () => window.open3dMeasureModal?.() },
+    { name: 'Teselas Vectoriales (MVT/PMTiles) y Streaming', cat: 'Big Data', fn: () => window.openVectorTileLoaderModal?.() },
+    { name: 'PostGIS / GeoServer WFS-T y WCS', cat: 'Bases de Datos', fn: () => window.openPostgisWfsTModal?.() },
+    { name: 'Consola SQL Espacial (ST_Area, ST_Intersects)', cat: 'Big Data', fn: () => window.openSpatialSqlConsole?.() },
+    { name: 'Simbología por Reglas y Símbolos Proporcionales', cat: 'Cartografía', fn: () => window.openRuleBasedSymbologyModal?.() },
+    { name: 'Plantillas de Formularios de Campo (Offline)', cat: 'Campo', fn: () => window.openFieldFormBuilderModal?.() },
+    { name: 'Modo Offline Real (PWA + Cache)', cat: 'Infraestructura', fn: () => window.openOfflinePwaModal?.() },
+    { name: 'Gestor de Proyecciones Personalizadas (PROJ4)', cat: 'CRS', fn: () => window.openCustomCrsModal?.() }
   ];
 
   window.openCommandPalette = function () {
