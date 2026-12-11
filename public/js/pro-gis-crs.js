@@ -87,7 +87,21 @@
     _addCrs('EPSG:2193', 'NZGD2000 / NZTM2000 (Nueva Zelanda)', 'Asia / Oceanía / África', '+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
   }
 
+  window.syncAllCrsToProj4 = function () {
+    if (typeof proj4 === 'undefined') return false;
+    _CRS_CATALOG.forEach(c => {
+      if (c.def && !proj4.defs(c.code)) proj4.defs(c.code, c.def);
+    });
+    return true;
+  };
+
   _initAllGlobalCrs();
+  if (!window.syncAllCrsToProj4()) {
+    const _waitP4 = setInterval(() => {
+      if (window.syncAllCrsToProj4()) clearInterval(_waitP4);
+    }, 100);
+    setTimeout(() => clearInterval(_waitP4), 15000);
+  }
 
   window.getGlobalCrsCatalog = () => _CRS_CATALOG;
 
@@ -199,6 +213,7 @@
 
   // Auto-enhance existing CRS <select> elements on DOM ready
   document.addEventListener('DOMContentLoaded', () => {
+    window.syncAllCrsToProj4?.();
     ['reprojectCrsSelect', 'exportCrsSelect', 'srProjCrs'].forEach(id => {
       const el = document.getElementById(id);
       if (el) window.populateCrsSelect(el, el.value || 'EPSG:4326');
