@@ -41252,24 +41252,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (layerFeatures.length > 0) layer.symbologyField = Object.keys(layerFeatures[0].properties)[0];
                 document.getElementById('propSymField').value = layer.symbologyField;
             }
-            if (Object.keys(layer.symbologyMap).length === 0) {
+            if (!layer.symbologyMap || Object.keys(layer.symbologyMap).length === 0) {
+                layer.symbologyMap = layer.symbologyMap || {};
                 classifyLayer();
             } else {
                 updateCategoryListUI(layer);
             }
         } else if (layer.symbologyType === 'graduated') {
-            document.getElementById('propGradStart').value = layer.graduatedColorStart || '#ff0000';
-            document.getElementById('propGradEnd').value = layer.graduatedColorEnd || '#00ff00';
-            document.getElementById('gradMinVal').textContent = 'Min: ' + layer.graduatedRange.min;
-            document.getElementById('gradMaxVal').textContent = 'Max: ' + layer.graduatedRange.max;
+            layer.graduatedRange = layer.graduatedRange || { min: 0, max: 100, range: 100 };
+            layer.graduatedColorStart = layer.graduatedColorStart || '#ff0000';
+            layer.graduatedColorEnd = layer.graduatedColorEnd || '#00ff00';
+            document.getElementById('propGradStart').value = layer.graduatedColorStart;
+            document.getElementById('propGradEnd').value = layer.graduatedColorEnd;
+            document.getElementById('gradMinVal').textContent = 'Min: ' + Number(layer.graduatedRange.min ?? 0).toFixed(2);
+            document.getElementById('gradMaxVal').textContent = 'Max: ' + Number(layer.graduatedRange.max ?? 100).toFixed(2);
             
             // Visual ramp update
             const panel = document.getElementById('symGraduatedUI');
             panel.style.setProperty('--grad-start', layer.graduatedColorStart);
             panel.style.setProperty('--grad-end', layer.graduatedColorEnd);
             
-            layer.graduatedColorStart = document.getElementById('propGradStart').value;
-            layer.graduatedColorEnd = document.getElementById('propGradEnd').value;
             layer.symbologyField = document.getElementById('propGradField').value;
         }
         refreshLayerOnMap(layer);
