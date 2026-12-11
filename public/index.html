@@ -15538,6 +15538,18 @@ self.onmessage = async function(e) {
 
                 async function reproject(geojson, prj) {
                     try {
+                        // Check internal CRS FIRST before heuristics!
+                        if (!prj && geojson.crs && geojson.crs.properties && geojson.crs.properties.name) {
+                            const crsName = String(geojson.crs.properties.name);
+                            const mEpsg = crsName.match(/EPSG::?(\d+)/i);
+                            if (mEpsg) {
+                                prj = 'EPSG:' + mEpsg[1];
+                            } else if (crsName.includes('CRS84')) {
+                                delete geojson.crs;
+                                return geojson; // Already WGS84
+                            }
+                        }
+
                         const firstF = geojson.features ? geojson.features[0] : (geojson.type === "Feature" ? geojson : null);
                         let isMetric = false;
                         let sampleCoords = [0, 0];
@@ -15548,7 +15560,7 @@ self.onmessage = async function(e) {
                             const [x, y] = coords;
                             if (Math.abs(x) > 180 || Math.abs(y) > 90) isMetric = true;
                             
-                            // HEURÍSTICA: Si no hay PRJ pero las coordenadas parecen métricas colombianas o Web Mercator
+                            // HEURÍSTICA: Solo si NO hay PRJ ni geojson.crs
                             if (!prj && isMetric) {
                                 // Origen Nacional (9377): X ~ 5M, Y ~ 2M
                                 if (x > 3800000 && x < 6200000 && y > 900000 && y < 3200000) {
@@ -15565,17 +15577,6 @@ self.onmessage = async function(e) {
                                     console.log("[Worker] Heurística: Detectado Web Mercator (EPSG:3857)");
                                     prj = 'EPSG:3857';
                                 }
-                            }
-                        }
-
-                        // Also check if geojson has an internal CRS property (old spec)
-                        if (!prj && geojson.crs && geojson.crs.properties && geojson.crs.properties.name) {
-                            const crsName = geojson.crs.properties.name;
-                            if (crsName.includes('EPSG:')) {
-                                prj = 'EPSG:' + crsName.split('EPSG:')[1].split(/[^0-9]/)[0];
-                            } else if (crsName.includes('CRS84')) {
-                                delete geojson.crs;
-                                return geojson; // Already WGS84
                             }
                         }
 
@@ -15598,8 +15599,8 @@ self.onmessage = async function(e) {
                             if (proj4.defs(current)) return current;
                             if (typeof current === 'string' && current.startsWith('+proj')) return current;
 
-                            // Intentar extraer EPSG del WKT original como fallback
-                            const epsgMatch = String(prj).match(/AUTHORITY\["EPSG","?(\d+)"?\]/i);
+                            // Intentar extraer EPSG del WKT original o del código EPSG directo
+                            const epsgMatch = String(prj).match(/AUTHORITY\["EPSG","?(\d+)"?\]/i) || String(current).match(/EPSG::?(\d+)/i);
                             if (epsgMatch) {
                                 const epsgCode = epsgMatch[1];
                                 const epsgId = "EPSG:" + epsgCode;
@@ -24964,6 +24965,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     async function _zimaReprojectGeoJSON(geojson, prjString) {
       if (!geojson) return geojson;
       try {
+        // Check internal CRS FIRST before heuristics!
+        if (!prjString && geojson.crs && geojson.crs.properties && geojson.crs.properties.name) {
+            const crsName = String(geojson.crs.properties.name);
+            const mEpsg = crsName.match(/EPSG::?(\d+)/i);
+            if (mEpsg) prjString = 'EPSG:' + mEpsg[1];
+            else if (crsName.includes('CRS84')) { delete geojson.crs; return geojson; }
+        }
+
         const firstF = geojson.features ? geojson.features[0] : (geojson.type === "Feature" ? geojson : null);
         let isMetric = false;
         if (firstF && firstF.geometry && firstF.geometry.coordinates) {
@@ -24972,24 +24981,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const [x, y] = coords;
             if (Math.abs(x) > 180 || Math.abs(y) > 90) isMetric = true;
             
-            // HEURÍSTICA: Colombia, Web Mercator o Coordenadas Planas Locales (metros sin .prj)
+            // HEURÍSTICA: Solo si NO hay prjString ni geojson.crs
             if (!prjString && isMetric) {
                 if (x > 3800000 && x < 6200000 && y > 900000 && y < 3200000) prjString = 'EPSG:9377';
                 else if (x > 400000 && x < 1600000 && y > 400000 && y < 2000000) prjString = 'EPSG:3116';
                 else if (Math.abs(x) > 2000000 || Math.abs(y) > 2000000) prjString = 'EPSG:3857';
                 else {
-                    // Coordenadas planas locales en metros sin archivo .prj (ej. ejercicios académicos / CAD)
                     prjString = '+proj=tmerc +lat_0=0 +lon_0=-74 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs';
                     console.warn('[Main] Sin .prj: proyectando coordenadas planas locales en metros:', x, y);
                 }
             }
-        }
-
-        // Check internal CRS
-        if (!prjString && geojson.crs && geojson.crs.properties && geojson.crs.properties.name) {
-            const crsName = geojson.crs.properties.name;
-            if (crsName.includes('EPSG:')) prjString = 'EPSG:' + crsName.split('EPSG:')[1].split(/[^0-9]/)[0];
-            else if (crsName.includes('CRS84')) { delete geojson.crs; return geojson; }
         }
 
         if (!prjString || typeof proj4 === 'undefined') return geojson;
@@ -25009,14 +25010,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (crsDef === 'EPSG:4326') return geojson;
 
         async function resolveCRS(current) {
+            if (typeof window.syncAllCrsToProj4 === 'function') window.syncAllCrsToProj4();
             if (proj4.defs(current)) return current;
             if (typeof current === 'string' && current.startsWith('+proj')) return current;
 
-            const epsgMatch = String(prjString).match(/AUTHORITY\["EPSG","?(\d+)"?\]/i);
+            const epsgMatch = String(prjString).match(/AUTHORITY\["EPSG","?(\d+)"?\]/i) || String(current).match(/EPSG::?(\d+)/i);
             if (epsgMatch) {
                 const code = epsgMatch[1];
                 const epsgId = "EPSG:" + code;
                 if (proj4.defs(epsgId)) return epsgId;
+                if (typeof window.ensureCrsDef === 'function') {
+                    const resolved = await window.ensureCrsDef(epsgId);
+                    if (resolved) return resolved;
+                }
                 try {
                     const res = await fetch(`https://epsg.io/${code}.proj4`);
                     if (res.ok) {
