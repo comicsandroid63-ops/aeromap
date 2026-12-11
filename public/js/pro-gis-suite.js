@@ -1336,7 +1336,12 @@
     { name: 'Detección de Cambios SAR Log-Ratio (dB)', cat: 'Raster', fn: () => window.openRasterToolModal?.('sar_log_ratio') },
     { name: 'Eliminación de Rayado Periódico (Destriping)', cat: 'Raster', fn: () => window.openRasterToolModal?.('destripe_filter') },
     { name: 'MNF (Minimum Noise Fraction)', cat: 'Raster', fn: () => window.openRasterToolModal?.('mnf_denoise') },
-    { name: 'Gráfico de Dispersión Espectral 2D (Scatterplot)', cat: 'Raster', fn: () => window.openRasterToolModal?.('band_scatterplot_2d') }
+    { name: 'Gráfico de Dispersión Espectral 2D (Scatterplot)', cat: 'Raster', fn: () => window.openRasterToolModal?.('band_scatterplot_2d') },
+    { name: 'Deslizamientos SHALSTAB / Factor de Seguridad (FS)', cat: 'Raster', fn: () => window.openRasterToolModal?.('shalstab_fs') },
+    { name: 'Modelamiento de Idoneidad de Hábitat (Bioclim)', cat: 'Raster', fn: () => window.openRasterToolModal?.('habitat_niche') },
+    { name: 'Spectral Angle Mapper (SAM Hiperespectral)', cat: 'Raster', fn: () => window.openRasterToolModal?.('sam_spectral') },
+    { name: 'Sky View Factor (SVF Visión del Cielo)', cat: 'Raster', fn: () => window.openRasterToolModal?.('sky_view_factor') },
+    { name: 'Cobertura Multi-Observador (Antenas / Torres)', cat: 'Raster', fn: () => window.openRasterToolModal?.('multi_viewshed') }
   ];
 
   window.openCommandPalette = function () {

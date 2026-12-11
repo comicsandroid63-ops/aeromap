@@ -24,7 +24,8 @@
     'slic_obia', 'extract_multi_values', 'hypsometric_volume',
     'lulc_transition', 'landscape_fragstats', 'tree_detection_itd', 'uav_agri_indices',
     'geomorphons', 'flow_dinf', 'least_cost_corridor', 'sar_log_ratio',
-    'destripe_filter', 'mnf_denoise', 'band_scatterplot_2d'
+    'destripe_filter', 'mnf_denoise', 'band_scatterplot_2d',
+    'shalstab_fs', 'habitat_niche', 'sam_spectral', 'sky_view_factor', 'multi_viewshed'
   ]);
 
   const _KERNEL_PRESETS = {
@@ -196,6 +197,42 @@
       color: 'text-teal-600', bg: 'bg-teal-500/10', btn: 'Generar Scatterplot 2D', btnColor: 'bg-teal-600 hover:bg-teal-700',
       desc: 'Grafica Banda X vs. Banda Y (ej. Rojo vs. NIR) para inspeccionar línea del suelo, nubes, agua y vegetación.',
       html: () => `<div class="grid grid-cols-2 gap-2">${num('srScatBx', 'Banda X (1..N)', 1, 1, 1)}${num('srScatBy', 'Banda Y (1..N)', 4, 1, 1)}</div>`
+    };
+    if (tool === 'shalstab_fs') return {
+      title: 'Modelo Físico SHALSTAB / Factor de Seguridad (FS)', subtitle: 'GEOTECNIA · REMOCIÓN EN MASA', icon: 'landslide',
+      color: 'text-rose-600', bg: 'bg-rose-500/10', btn: 'Calcular Susceptibilidad', btnColor: 'bg-rose-600 hover:bg-rose-700',
+      desc: 'Modelo físico de talud infinito (SHALSTAB) combinando DEM, pendiente, flujo acumulado, cohesión, fricción y saturación.',
+      html: () => `
+        <div class="grid grid-cols-3 gap-2">${num('srShalCoh', 'Cohesión c (kPa)', 5, 0, 0.5)}${num('srShalPhi', 'Fricción φ (°)', 30, 5, 1)}${num('srShalGamma', 'Peso γs (kN/m³)', 18, 10, 0.5)}</div>
+        <div class="grid grid-cols-3 gap-2">${num('srShalDepth', 'Profundidad z (m)', 1.5, 0.2, 0.1)}${num('srShalQT', 'Ratio q/T (1/m)', 0.002, 0.0001, 0.0005)}${sel('srShalOut', 'Salida', '<option value="fs">Factor de Seguridad (FS)</option><option value="unstable">Inestabilidad (FS < 1.0)</option>')}</div>`
+    };
+    if (tool === 'habitat_niche') return {
+      title: 'Modelamiento de Idoneidad de Hábitat (Nicho)', subtitle: 'ECOLOGÍA · BIOCLIM / MAXENT', icon: 'eco',
+      color: 'text-emerald-600', bg: 'bg-emerald-500/10', btn: 'Modelar Hábitat (0–1)', btnColor: 'bg-emerald-600 hover:bg-emerald-700',
+      desc: 'Cruza puntos de presencia de una especie/cultivo con múltiples variables ráster para predecir probabilidad de idoneidad (0–1).',
+      html: () => `
+        <div class="grid grid-cols-2 gap-2">${sel('srHabPoints', 'Puntos de Presencia', vOpts)}${sel('srHabMethod', 'Modelo', '<option value="gauss">Gaussiano / Distancia Ambiental (0–1)</option><option value="bioclim">Envolvente Bioclimática</option>')}</div>
+        <div class="space-y-1"><span class="text-[10px] font-bold uppercase text-zinc-500">Variables Ambientales Ráster</span>
+          <div class="max-h-24 overflow-y-auto border rounded-xl p-2 bg-zinc-50 space-y-1">${_rasLayers().map(l => `<label class="flex items-center gap-2 text-xs"><input type="checkbox" class="sr-hab-chk accent-emerald-600" value="${l.id}" checked><span>${l.name}</span></label>`).join('')}</div>
+        </div>`
+    };
+    if (tool === 'sam_spectral') return {
+      title: 'Spectral Angle Mapper (SAM)', subtitle: 'CLASIFICACIÓN HIPERESPECTRAL', icon: 'architecture',
+      color: 'text-indigo-600', bg: 'bg-indigo-500/10', btn: 'Clasificar por Ángulo (SAM)', btnColor: 'bg-indigo-600 hover:bg-indigo-700',
+      desc: 'Clasifica cada píxel multibanda por el ángulo espectral θ (radianes) respecto a firmas de referencia (ROIs).',
+      html: () => `${sel('srSamRoiLayer', 'Capa ROI con Firmas Puras', vOpts)}<div class="grid grid-cols-2 gap-2">${num('srSamMaxAngle', 'Ángulo Máx. (rad)', 0.45, 0.05, 0.05)}${sel('srSamOut', 'Salida SAM', '<option value="class">Clase más cercana</option><option value="angle">Ángulo mínimo θ (rad)</option>')}</div>`
+    };
+    if (tool === 'sky_view_factor') return {
+      title: 'Sky View Factor (SVF — Visión del Cielo)', subtitle: 'CLIMA URBANO Y RADIACIÓN', icon: 'wb_twilight',
+      color: 'text-amber-600', bg: 'bg-amber-500/10', btn: 'Calcular SVF (0–1)', btnColor: 'bg-amber-600 hover:bg-amber-700',
+      desc: 'Calcula qué fracción del hemisferio celeste (0–1) es visible desde cada celda del DSM/DEM urbano o montañoso.',
+      html: () => `<div class="grid grid-cols-2 gap-2">${num('srSvfRad', 'Radio búsqueda (px)', 6, 2, 1)}${sel('srSvfDirs', 'Direcciones Acimutales', '<option value="8">8 direcciones</option><option value="16" selected>16 direcciones</option>')}</div>`
+    };
+    if (tool === 'multi_viewshed') return {
+      title: 'Cobertura Multi-Observador (Antenas / Torres)', subtitle: 'TELECOMUNICACIONES Y VISIBILIDAD', icon: 'cell_tower',
+      color: 'text-cyan-600', bg: 'bg-cyan-500/10', btn: 'Calcular Cobertura', btnColor: 'bg-cyan-600 hover:bg-cyan-700',
+      desc: 'Evalúa simultáneamente N torres/cámaras con altura de mástil configurable y calcula cuántas cubren cada píxel del DEM.',
+      html: () => `${sel('srMvPoints', 'Capa de Torres / Observadores', vOpts)}<div class="grid grid-cols-3 gap-2">${num('srMvHeight', 'Altura mástil (m)', 15, 0, 1)}${num('srMvRange', 'Alcance máx (m, 0=todo)', 0, 0, 100)}${sel('srMvOut', 'Salida', '<option value="count">N° Torres Visibles</option><option value="bin">Cobertura (≥1 torre)</option>')}</div>`
     };
     return null;
   }
@@ -753,6 +790,178 @@
       }
       modal.innerHTML = `<div class="bg-white rounded-2xl p-5 max-w-lg w-full space-y-3"><div class="flex justify-between items-center"><h3 class="text-sm font-black">Scatterplot Espectral 2D (Banda ${bx + 1} vs ${by + 1})</h3><button onclick="document.getElementById('bandScatterModal').style.display='none'" class="text-lg">×</button></div>${svg}</div>`;
       modal.style.display = 'flex';
+
+    } else if (tool === 'shalstab_fs') {
+      const coh = parseFloat(document.getElementById('srShalCoh')?.value) || 5;
+      const phiRad = ((parseFloat(document.getElementById('srShalPhi')?.value) || 30) * Math.PI) / 180;
+      const gammaS = parseFloat(document.getElementById('srShalGamma')?.value) || 18;
+      const depthZ = Math.max(0.2, parseFloat(document.getElementById('srShalDepth')?.value) || 1.5);
+      const qT = Math.max(1e-5, parseFloat(document.getElementById('srShalQT')?.value) || 0.002);
+      const outMode = document.getElementById('srShalOut')?.value || 'fs';
+
+      // D8 flow accumulation for specific catchment area a
+      const dxs = [1, 1, 0, -1, -1, -1, 0, 1], dys = [0, 1, 1, 1, 0, -1, -1, -1];
+      const down = new Int32Array(n).fill(-1), inDeg = new Int32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, z = gA.values[i]; if (!Number.isFinite(z)) continue;
+        let bd = 0, bn = -1;
+        for (let d = 0; d < 8; d++) {
+          const nx = x + dxs[d], ny = y + dys[d];
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+          const zn = gA.values[ny * w + nx];
+          if (Number.isFinite(zn)) { const dr = (z - zn) / Math.hypot(dxs[d], dys[d]); if (dr > bd) { bd = dr; bn = ny * w + nx; } }
+        }
+        if (bn >= 0) { down[i] = bn; inDeg[bn]++; }
+      }
+      const acc = new Float32Array(n).fill(1), q = [];
+      for (let i = 0; i < n; i++) if (inDeg[i] === 0) q.push(i);
+      for (let hd = 0; hd < q.length; hd++) { const u = q[hd], v = down[u]; if (v >= 0) { acc[v] += acc[u]; if (--inDeg[v] === 0) q.push(v); } }
+
+      const avgCell = (cellX + cellY) / 2, gammaW = 9.81;
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!Number.isFinite(gA.values[i])) { out[i] = NaN; continue; }
+        const zL = gA.values[y * w + Math.max(0, x - 1)], zR = gA.values[y * w + Math.min(w - 1, x + 1)];
+        const zU = gA.values[Math.max(0, y - 1) * w + x], zD = gA.values[Math.min(h - 1, y + 1) * w + x];
+        const theta = Math.max(0.02, Math.atan(Math.hypot((zR - zL) / (2 * cellX), (zD - zU) / (2 * cellY))));
+        const aSpec = acc[i] * avgCell;
+        const wSat = Math.min(1.0, (qT * aSpec) / Math.max(0.01, Math.sin(theta)));
+        const cosT = Math.cos(theta), sinT = Math.sin(theta);
+        const fs = (coh + Math.max(0.1, gammaS - wSat * gammaW) * depthZ * cosT * cosT * Math.tan(phiRad)) / Math.max(0.1, gammaS * depthZ * sinT * cosT);
+        out[i] = outMode === 'unstable' ? (fs < 1.0 ? 1 : 0) : Math.min(5.0, fs);
+      }
+      emit(`SHALSTAB_${outMode}_${sourceLayer.name}`, out, outMode === 'unstable' ? 'categorical' : 'diverging');
+
+    } else if (tool === 'habitat_niche') {
+      const ptLyr = _vecLayers().find(l => String(l.id) === String(document.getElementById('srHabPoints')?.value));
+      if (!ptLyr?.geoJson?.features?.length) throw new Error('Selecciona una capa de puntos de presencia.');
+      const method = document.getElementById('srHabMethod')?.value || 'gauss';
+      const rIds = Array.from(document.querySelectorAll('.sr-hab-chk:checked')).map(c => c.value);
+      const rLyrs = rIds.map(id => _rasLayers().find(l => String(l.id) === String(id))).filter(Boolean);
+      if (!rLyrs.length) throw new Error('Selecciona al menos una variable ráster ambiental.');
+
+      const grids = await Promise.all(rLyrs.map(rl => window._extractRasterGrid(rl, Math.max(w, h))));
+      const envStats = grids.map(g => {
+        const vals = [];
+        ptLyr.geoJson.features.forEach(f => {
+          const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates;
+          const gb = g.bounds, fx = (c[0] - gb[0][1]) / Math.max(1e-9, gb[1][1] - gb[0][1]), fy = (gb[1][0] - c[1]) / Math.max(1e-9, gb[1][0] - gb[0][0]);
+          if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) {
+            const v = g.values[Math.min(g.height - 1, Math.floor(fy * g.height)) * g.width + Math.min(g.width - 1, Math.floor(fx * g.width))];
+            if (Number.isFinite(v)) vals.push(v);
+          }
+        });
+        if (!vals.length) return { mn: 0, mx: 1, mean: 0.5, sd: 1 };
+        const mn = Math.min(...vals), mx = Math.max(...vals);
+        const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length) || Math.max(1e-3, (mx - mn) / 2);
+        return { mn, mx, mean, sd };
+      });
+
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let sumZ2 = 0, inEnv = 0;
+        for (let k = 0; k < grids.length; k++) {
+          const g = grids[k], st = envStats[k];
+          const v = g.values[Math.min(g.height - 1, Math.floor((y / h) * g.height)) * g.width + Math.min(g.width - 1, Math.floor((x / w) * g.width))];
+          if (!Number.isFinite(v)) continue;
+          sumZ2 += ((v - st.mean) / st.sd) ** 2;
+          if (v >= st.mn && v <= st.mx) inEnv++;
+        }
+        out[y * w + x] = method === 'bioclim' ? (inEnv / grids.length) : Math.exp(-0.5 * (sumZ2 / grids.length));
+      }
+      emit(`Habitat_Nicho_${method}_${sourceLayer.name}`, out, 'viridis');
+
+    } else if (tool === 'sam_spectral') {
+      const roiLyr = _vecLayers().find(l => String(l.id) === String(document.getElementById('srSamRoiLayer')?.value));
+      if (!roiLyr?.geoJson?.features?.length) throw new Error('Selecciona una capa ROI con firmas de referencia.');
+      const maxAng = parseFloat(document.getElementById('srSamMaxAngle')?.value) || 0.45;
+      const outMode = document.getElementById('srSamOut')?.value || 'class';
+      const nB = gA.bands.length;
+      const sigs = roiLyr.geoJson.features.map((f, idx) => {
+        const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates;
+        const gx = Math.min(w - 1, Math.max(0, Math.floor(((c[0] - b[0][1]) / Math.max(1e-9, b[1][1] - b[0][1])) * w)));
+        const gy = Math.min(h - 1, Math.max(0, Math.floor(((b[1][0] - c[1]) / Math.max(1e-9, b[1][0] - b[0][0])) * h)));
+        const vec = gA.bands.map(bArr => bArr[gy * w + gx] || 0);
+        const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
+        return { cls: idx + 1, vec, norm };
+      });
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        if (!Number.isFinite(gA.bands[0][i])) { out[i] = NaN; continue; }
+        let pNormSq = 0;
+        for (let bi = 0; bi < nB; bi++) pNormSq += (gA.bands[bi][i] || 0) ** 2;
+        const pNorm = Math.sqrt(pNormSq) || 1;
+        let bestCls = 0, minTheta = Infinity;
+        for (const sg of sigs) {
+          let dot = 0;
+          for (let bi = 0; bi < nB; bi++) dot += (gA.bands[bi][i] || 0) * sg.vec[bi];
+          const cosT = Math.max(-1, Math.min(1, dot / (pNorm * sg.norm)));
+          const theta = Math.acos(cosT);
+          if (theta < minTheta) { minTheta = theta; bestCls = sg.cls; }
+        }
+        out[i] = outMode === 'angle' ? minTheta : (minTheta <= maxAng ? bestCls : 0);
+      }
+      emit(`SAM_${outMode}_${sourceLayer.name}`, out, outMode === 'angle' ? 'viridis' : 'categorical');
+
+    } else if (tool === 'sky_view_factor') {
+      const rad = Math.max(2, Math.min(12, parseInt(document.getElementById('srSvfRad')?.value || '6', 10) || 6));
+      const nDirs = parseInt(document.getElementById('srSvfDirs')?.value || '16', 10) || 16;
+      const avgCell = (cellX + cellY) / 2;
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const z0 = gA.values[y * w + x]; if (!Number.isFinite(z0)) { out[y * w + x] = NaN; continue; }
+        let sumSin2 = 0;
+        for (let d = 0; d < nDirs; d++) {
+          const ang = (d / nDirs) * Math.PI * 2;
+          const dx = Math.cos(ang), dy = Math.sin(ang);
+          let maxSin = 0;
+          for (let st = 1; st <= rad; st++) {
+            const nx = Math.round(x + dx * st), ny = Math.round(y + dy * st);
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) break;
+            const dz = gA.values[ny * w + nx] - z0;
+            if (Number.isFinite(dz) && dz > 0) {
+              const distM = st * avgCell;
+              const s = dz / Math.hypot(distM, dz);
+              if (s > maxSin) maxSin = s;
+            }
+          }
+          sumSin2 += maxSin * maxSin;
+        }
+        out[y * w + x] = Math.max(0, Math.min(1, 1 - sumSin2 / nDirs));
+      }
+      emit(`SVF_${sourceLayer.name}`, out, 'viridis');
+
+    } else if (tool === 'multi_viewshed') {
+      const ptLyr = _vecLayers().find(l => String(l.id) === String(document.getElementById('srMvPoints')?.value));
+      if (!ptLyr?.geoJson?.features?.length) throw new Error('Selecciona una capa de puntos de torres/observadores.');
+      const mastH = parseFloat(document.getElementById('srMvHeight')?.value) || 15;
+      const maxRangeM = parseFloat(document.getElementById('srMvRange')?.value) || 0;
+      const outMode = document.getElementById('srMvOut')?.value || 'count';
+      const out = new Float32Array(n).fill(0);
+
+      for (const f of ptLyr.geoJson.features) {
+        const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates;
+        const ox = Math.min(w - 1, Math.max(0, Math.floor(((c[0] - b[0][1]) / Math.max(1e-9, b[1][1] - b[0][1])) * w)));
+        const oy = Math.min(h - 1, Math.max(0, Math.floor(((b[1][0] - c[1]) / Math.max(1e-9, b[1][0] - b[0][0])) * h)));
+        const oz = (gA.values[oy * w + ox] || 0) + mastH;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = y * w + x, tz = gA.values[i]; if (!Number.isFinite(tz)) continue;
+          const distM = Math.hypot((x - ox) * cellX, (y - oy) * cellY);
+          if (maxRangeM > 0 && distM > maxRangeM) continue;
+          const steps = Math.max(1, Math.round(Math.max(Math.abs(x - ox), Math.abs(y - oy))));
+          let visible = true;
+          for (let s = 1; s < steps; s++) {
+            const t = s / steps;
+            const ix = Math.round(ox + (x - ox) * t), iy = Math.round(oy + (y - oy) * t);
+            const losZ = oz + (tz - oz) * t;
+            if (gA.values[iy * w + ix] > losZ + 0.5) { visible = false; break; }
+          }
+          if (visible) out[i] += 1;
+        }
+      }
+      if (outMode === 'bin') for (let i = 0; i < n; i++) out[i] = out[i] >= 1 ? 1 : 0;
+      emit(`MultiViewshed_${outMode}_${sourceLayer.name}`, out, outMode === 'bin' ? 'categorical' : 'viridis');
     }
     window.logProProcess?.(`Raster: ${tool}`, { layer: sourceLayer.name }, sourceLayer.name);
     window.closeRasterToolModal?.();
