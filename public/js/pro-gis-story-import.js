@@ -352,7 +352,8 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'mhDocImportModal';
-      modal.className = 'fixed inset-0 z-[100050] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4';
+      modal.style.zIndex = '100200';
+      modal.className = 'fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4';
       modal.innerHTML = `
         <div class="bg-white rounded-3xl shadow-2xl border border-zinc-200 w-full max-w-lg overflow-hidden">
           <div class="px-6 py-4 bg-zinc-900 text-white flex items-center justify-between">
