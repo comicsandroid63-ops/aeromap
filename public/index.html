@@ -13434,15 +13434,52 @@
                     <div class="flex flex-col gap-1">
                         <label class="text-[8px] font-black text-zinc-500 uppercase">Nivel de Localización</label>
                         <select id="overviewLevelSelect" onchange="layoutUpdateOverviewOption('level', this.value)" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-bold text-zinc-800 outline-none">
+                            <option value="auto" selected>Automático (Inteligente según Área)</option>
                             <option value="municipal">Municipal / Local</option>
-                            <option value="departamental">Departamental / Subregional</option>
-                            <option value="regional" selected>Regional</option>
-                            <option value="nacional">Nacional</option>
+                            <option value="departamental">Departamental / Provincia</option>
+                            <option value="regional">Macroregional / Subregión</option>
+                            <option value="nacional">Nacional (País)</option>
                             <option value="continental">Continental</option>
                             <option value="mundial">Mundial / Global</option>
-                            <option value="auto">Automático (Relativo al Mapa)</option>
                             <option value="multi">Multi-Nivel Simultáneo (Cascada con Flechas)</option>
                         </select>
+                    </div>
+                    <!-- Inteligencia Cartográfica -->
+                    <div class="flex flex-col gap-1.5 p-2 bg-indigo-50/70 rounded-lg border border-indigo-200/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[8px] font-black text-indigo-900 uppercase">Inteligencia Geográfica</span>
+                            <span id="ovDetectedPlacePill" class="text-[7.5px] font-bold text-indigo-700 truncate max-w-[140px]">Detectando...</span>
+                        </div>
+                        <label class="flex items-center justify-between text-[9px] font-semibold text-zinc-700 cursor-pointer">
+                            <span>Contexto padre de fondo</span>
+                            <input type="checkbox" id="overviewShowParentChk" checked onchange="layoutUpdateOverviewOption('showParentContext', this.checked)" class="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between text-[9px] font-semibold text-zinc-700 cursor-pointer">
+                            <span>Subir escala si área llena caja</span>
+                            <input type="checkbox" id="overviewSmartScaleChk" checked onchange="layoutUpdateOverviewOption('smartScaleUp', this.checked)" class="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer">
+                        </label>
+                        <label class="flex items-center justify-between text-[9px] font-semibold text-zinc-700 cursor-pointer">
+                            <span>Etiqueta territorial en mapa</span>
+                            <input type="checkbox" id="overviewShowLocationStripChk" checked onchange="layoutUpdateOverviewOption('showLocationStrip', this.checked)" class="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer">
+                        </label>
+                        <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                            <div class="flex flex-col gap-0.5">
+                                <span class="text-[7.5px] font-black uppercase text-zinc-500">Indicador Área</span>
+                                <select id="overviewMarkerStyleSelect" onchange="layoutUpdateOverviewOption('markerStyle', this.value)" class="w-full bg-white border border-zinc-200 rounded px-1.5 py-1 text-[9.5px] font-bold text-zinc-800 outline-none">
+                                    <option value="box-dot" selected>Recuadro + Punto</option>
+                                    <option value="crosshair">Mira / Diana</option>
+                                    <option value="pin">Pin Clásico</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col gap-0.5">
+                                <span class="text-[7.5px] font-black uppercase text-zinc-500">Ajuste Zoom (<span id="ovZoomOffsetVal">0</span>)</span>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="layoutStepOverviewZoom(-1)" class="flex-1 bg-white border border-zinc-200 hover:bg-zinc-100 rounded py-1 text-[10px] font-black text-zinc-800" title="Alejar contexto">−</button>
+                                    <button type="button" onclick="layoutStepOverviewZoom(0, true)" class="px-1.5 bg-white border border-zinc-200 hover:bg-zinc-100 rounded py-1 text-[8px] font-black text-zinc-600" title="Restablecer zoom">Auto</button>
+                                    <button type="button" onclick="layoutStepOverviewZoom(1)" class="flex-1 bg-white border border-zinc-200 hover:bg-zinc-100 rounded py-1 text-[10px] font-black text-zinc-800" title="Acercar contexto">+</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div id="overviewMultiLevelPanel" class="hidden flex-col gap-2 p-2.5 bg-white rounded-lg border border-zinc-200">
                         <div class="flex items-center justify-between">
@@ -45020,7 +45057,36 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             layerOrder: [],
             layerStates: {}
         },
-        overview: { top: '195mm', left: '130mm', width: '70mm', height: '50mm' },
+        overview: {
+            top: '195mm',
+            left: '130mm',
+            width: '70mm',
+            height: '50mm',
+            title: 'LOCALIZACIÓN',
+            level: 'auto',
+            basemap: 'light',
+            showLayers: true,
+            showBox: true,
+            boxColor: '#dc2626',
+            showParentContext: true,
+            smartScaleUp: true,
+            showLocationStrip: true,
+            markerStyle: 'box-dot',
+            zoomOffset: 0,
+            locked: false,
+            lockedCenter: null,
+            lockedZoom: null,
+            showCompass: true,
+            showScale: true,
+            showGrid: false,
+            showPlaceNames: true,
+            badgeStyle: 'classic',
+            highlightOpacity: 0.45,
+            multiLevels: ['continental', 'nacional', 'departamental', 'municipal'],
+            multiLayout: 'grid',
+            connectorStyle: 'curved',
+            connectorColor: '#dc2626'
+        },
         rasterChart: { top: '135mm', left: '118mm', width: '78mm', height: '52mm', chartType: 'bar', layerId: 'auto', title: 'Distribución de Clases (%)', showValues: true },
         scale: { top: '165mm', left: '14mm', width: '58mm', height: '16mm' },
         grid: { 
@@ -48169,12 +48235,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         window.layoutLayersGroup.addLayer(rTile);
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                        window.layoutLayersGroup.addLayer(rTile);
+                        targetGroup.addLayer(rTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
                             const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                            window.layoutLayersGroup.addLayer(rImg);
+                            targetGroup.addLayer(rImg);
                         }
                     } else if (l.mapLayer) {
                         if (typeof l.mapLayer.getTileUrl === 'function' && l.mapLayer._url) {
@@ -48902,29 +48968,57 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return map[style] || map.light;
     }
 
+    function _ensureOverviewConfig() {
+        const defaults = {
+            top: '195mm',
+            left: '130mm',
+            width: '70mm',
+            height: '50mm',
+            title: 'LOCALIZACIÓN',
+            level: 'auto',
+            basemap: 'light',
+            showLayers: true,
+            showBox: true,
+            boxColor: '#dc2626',
+            showParentContext: true,
+            smartScaleUp: true,
+            showLocationStrip: true,
+            markerStyle: 'box-dot',
+            zoomOffset: 0,
+            showCompass: true,
+            showScale: true,
+            showGrid: false,
+            showPlaceNames: true,
+            badgeStyle: 'classic',
+            highlightOpacity: 0.45,
+            multiLevels: ['continental', 'nacional', 'departamental', 'municipal'],
+            multiLayout: 'grid',
+            connectorStyle: 'curved',
+            connectorColor: '#dc2626'
+        };
+        if (!layoutConfig.overview || typeof layoutConfig.overview !== 'object') {
+            layoutConfig.overview = JSON.parse(JSON.stringify(defaults));
+        } else {
+            Object.keys(defaults).forEach(k => {
+                if (layoutConfig.overview[k] === undefined) {
+                    layoutConfig.overview[k] = Array.isArray(defaults[k]) ? defaults[k].slice() : defaults[k];
+                }
+            });
+        }
+        return layoutConfig.overview;
+    }
+
     function initLayoutOverviewMap() {
         const ovContainer = document.getElementById('layoutOverviewMap');
         if (!ovContainer) return;
 
-        if (!layoutConfig.overview) {
-            layoutConfig.overview = {
-                title: 'LOCALIZACIÓN',
-                level: 'regional',
-                basemap: 'light',
-                showLayers: true,
-                showBox: true,
-                multiLevels: ['continental', 'nacional', 'regional', 'municipal'],
-                multiLayout: 'grid',
-                connectorStyle: 'curved',
-                connectorColor: '#dc2626'
-            };
-        }
+        const ovCfg = _ensureOverviewConfig();
 
         let singleHost = document.getElementById('layoutOverviewSingleHost');
         let multiHost = document.getElementById('layoutOverviewMultiHost');
         if (!singleHost || !multiHost) {
             ovContainer.innerHTML = `
-                <div id="layoutOverviewSingleHost" class="w-full h-full"></div>
+                <div id="layoutOverviewSingleHost" class="w-full h-full relative"></div>
                 <div id="layoutOverviewMultiHost" class="hidden w-full h-full relative bg-zinc-100 overflow-hidden">
                     <div id="layoutOverviewMultiGrid" class="w-full h-full p-1 box-border relative"></div>
                     <svg id="layoutOverviewMultiSvg" class="absolute inset-0 w-full h-full pointer-events-none" style="z-index: 1100;"></svg>
@@ -48939,6 +49033,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 preferCanvas: true,
                 attributionControl: false,
                 zoomControl: false,
+                zoomSnap: 0.25,
+                zoomDelta: 0.25,
                 dragging: false,
                 scrollWheelZoom: false,
                 doubleClickZoom: false,
@@ -48947,7 +49043,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 keyboard: false
             });
 
-            const urls = _getOverviewBasemapUrls(layoutConfig.overview.basemap || 'light');
+            const urls = _getOverviewBasemapUrls(ovCfg.basemap || 'light');
             window.layoutOverviewBaseLayer = L.tileLayer(urls.base, {
                 attribution: '',
                 maxZoom: 18,
@@ -49041,12 +49137,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         targetGroup.addLayer(rTile);
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                        window.layoutLayersGroup.addLayer(rTile);
+                        targetGroup.addLayer(rTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
                             const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                            window.layoutLayersGroup.addLayer(rImg);
+                            targetGroup.addLayer(rImg);
                         }
                     } else if (l.mapLayer) {
                         if (typeof l.mapLayer.getTileUrl === 'function' && l.mapLayer._url) {
@@ -49227,7 +49323,134 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     };
 
     window._ovBoundaryCache = window._ovBoundaryCache || {};
+    window._ovAdminMetaCache = window._ovAdminMetaCache || {};
+    window._ovAdminMetaPending = window._ovAdminMetaPending || {};
     window._ovRenderGen = window._ovRenderGen || 0;
+    window._ovSingleGen = window._ovSingleGen || 0;
+
+    const _OV_LEVEL_LABELS = {
+        mundial: 'Mundial',
+        continental: 'Continental',
+        nacional: 'Nacional',
+        regional: 'Regional',
+        departamental: 'Dptal. / Prov.',
+        municipal: 'Municipal',
+        auto: 'Auto',
+        multi: 'Multi-Escala'
+    };
+
+    const _OV_PARENT_LEVEL = {
+        municipal: 'departamental',
+        departamental: 'nacional',
+        regional: 'nacional',
+        nacional: 'continental',
+        continental: 'mundial',
+        mundial: null
+    };
+
+    function _computeBoundsSpanKm(bounds) {
+        if (!bounds || typeof bounds.isValid !== 'function' || !bounds.isValid()) return 0;
+        try {
+            const nw = bounds.getNorthWest();
+            const se = bounds.getSouthEast();
+            return nw.distanceTo(se) / 1000;
+        } catch (_) { return 0; }
+    }
+
+    function _resolveSmartOverviewLevel(configuredLevel, studyBounds) {
+        if (configuredLevel && configuredLevel !== 'auto') return configuredLevel;
+        const spanKm = _computeBoundsSpanKm(studyBounds);
+        if (!spanKm || spanKm < 18) return 'municipal';
+        if (spanKm < 140) return 'departamental';
+        if (spanKm < 700) return 'nacional';
+        if (spanKm < 4500) return 'continental';
+        return 'mundial';
+    }
+
+    async function _fetchOverviewAdminMeta(lat, lng) {
+        const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+        if (window._ovAdminMetaCache[key]) return window._ovAdminMetaCache[key];
+        if (window._ovAdminMetaPending[key]) return window._ovAdminMetaPending[key];
+
+        const inferContinent = () => {
+            try {
+                if (typeof turf !== 'undefined') {
+                    const pt = turf.point([lng, lat]);
+                    const f = _OV_CONTINENTS_GEOJSON.features.find(feat => turf.booleanPointInPolygon(pt, feat));
+                    if (f) return f.properties.name;
+                }
+            } catch (_) {}
+            return 'Mundo';
+        };
+
+        const task = (async () => {
+            const meta = {
+                country: '',
+                countryCode: '',
+                region: '',
+                state: '',
+                municipality: '',
+                continent: inferContinent()
+            };
+            try {
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const tId = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+                const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&zoom=10&addressdetails=1`;
+                const resp = await fetch(url, { headers: { 'Accept-Language': 'es' }, signal: ctrl ? ctrl.signal : undefined });
+                if (tId) clearTimeout(tId);
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const a = data.address || {};
+                    meta.country = a.country || '';
+                    meta.countryCode = (a.country_code || '').toUpperCase();
+                    meta.region = a.region || a.state_district || '';
+                    meta.state = a.state || a.province || a.county || '';
+                    meta.municipality = a.city || a.town || a.village || a.municipality || a.county || '';
+                }
+            } catch (_) {}
+            window._ovAdminMetaCache[key] = meta;
+            delete window._ovAdminMetaPending[key];
+            return meta;
+        })();
+
+        window._ovAdminMetaPending[key] = task;
+        return task;
+    }
+
+    function _renderOverviewLocationStrip(hostEl, meta, effectiveLevel, ovCfg) {
+        if (!hostEl) return;
+        let strip = document.getElementById('layoutOverviewLocationStrip');
+        if (ovCfg.showLocationStrip === false) {
+            if (strip) strip.style.display = 'none';
+            return;
+        }
+        const parts = [];
+        if (effectiveLevel === 'mundial') parts.push('Planeta Tierra');
+        else if (effectiveLevel === 'continental') parts.push(meta?.continent || 'Continente');
+        else {
+            if (meta?.country) parts.push(meta.country);
+            if ((effectiveLevel === 'regional' || effectiveLevel === 'departamental' || effectiveLevel === 'municipal') && meta?.state && meta.state !== meta.country) {
+                parts.push(meta.state);
+            }
+            if (effectiveLevel === 'municipal' && meta?.municipality && meta.municipality !== meta.state) {
+                parts.push(meta.municipality);
+            }
+        }
+        const txt = parts.filter(Boolean).join(' › ');
+        if (!txt) {
+            if (strip) strip.style.display = 'none';
+            return;
+        }
+        if (!strip) {
+            strip = document.createElement('div');
+            strip.id = 'layoutOverviewLocationStrip';
+            strip.className = 'absolute bottom-1 right-1 pointer-events-none px-1.5 py-[2px] rounded border border-zinc-800/70 bg-white/92 text-zinc-900 font-black uppercase tracking-tight shadow-2xs truncate max-w-[66%]';
+            strip.style.cssText = 'z-index:1000;font-size:6.5px;line-height:1.15;';
+            hostEl.appendChild(strip);
+        }
+        strip.textContent = txt;
+        strip.style.display = 'block';
+    }
 
     function _updateOvCardLabel(level, placeName) {
         const badge = document.querySelector(`#ov-multi-card-${level} .ov-card-badge`);
@@ -49238,13 +49461,97 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         badge.textContent = (showPlace && shortName) ? `${base} · ${shortName}` : base;
     }
 
-    async function _highlightOverviewContext(targetMap, level, center, globalVarName = null, renderGen = null) {
-        if (!targetMap || !center || !level || level === 'auto') return;
+    async function _fetchOverviewBoundary(level, center, meta = null) {
+        if (!center || !level) return null;
+        const _CF_BOUNDARIES_API = 'https://aeromap-boundaries-api.aeromap-geo.workers.dev';
+        const cacheKey = `${level}:${center.lat.toFixed(2)},${center.lng.toFixed(2)}`;
+        if (window._ovBoundaryCache[cacheKey]) return window._ovBoundaryCache[cacheKey];
+
+        const adminMeta = meta || await _fetchOverviewAdminMeta(center.lat, center.lng);
+        const normTxt = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const isSuspiciousCountryInSublevel = (cfData) => {
+            if (level !== 'departamental' && level !== 'regional' && level !== 'municipal') return false;
+            const cfId = String(cfData?.feature?.properties?.id || '');
+            const cfName = normTxt(cfData?.name || cfData?.feature?.properties?.name || '');
+            const ctryName = normTxt(adminMeta?.country || '');
+            if (cfId.startsWith('country:')) return true;
+            if (ctryName && cfName && cfName === ctryName) return true;
+            if (level === 'regional' && adminMeta?.region && cfName === normTxt(adminMeta.state) && normTxt(adminMeta.region) !== cfName) return true;
+            return false;
+        };
+
+        // 1. Consulta primaria en Cloudflare D1 (con validación inteligente de jerarquía)
+        try {
+            const cfUrl = `${_CF_BOUNDARIES_API}/lookup?lat=${center.lat.toFixed(5)}&lng=${center.lng.toFixed(5)}&level=${encodeURIComponent(level)}`;
+            const cfResp = await fetch(cfUrl);
+            if (cfResp.ok) {
+                const cfData = await cfResp.json();
+                if (cfData?.ok && cfData.featureCollection && (level === 'continental' || level === 'mundial')) {
+                    const label = level === 'mundial' ? 'Mundo' : (cfData.name || adminMeta.continent || 'Mundo');
+                    const payload = { _isMulti: true, fc: cfData.featureCollection, activeFeat: cfData.activeFeature || null, label };
+                    window._ovBoundaryCache[cacheKey] = payload;
+                    return payload;
+                }
+                if (cfData?.ok && cfData.feature && !isSuspiciousCountryInSublevel(cfData)) {
+                    const shortName = cfData.name || cfData.feature.properties?.shortName || '';
+                    window._ovBoundaryCache[cacheKey] = cfData.feature;
+                    return cfData.feature;
+                }
+            }
+        } catch (_) {}
+
+        // 2. Fallback continental local
+        if (level === 'continental' || level === 'mundial') {
+            const pt = turf.point([center.lng, center.lat]);
+            let activeFeat = null;
+            const feats = _OV_CONTINENTS_GEOJSON.features.map(f => {
+                const inside = turf.booleanPointInPolygon(pt, f);
+                if (inside) activeFeat = f;
+                return { ...f, properties: { ...f.properties, _isBg: !inside } };
+            });
+            const payload = { _isMulti: true, fc: { type: 'FeatureCollection', features: feats }, activeFeat, label: level === 'continental' ? (activeFeat?.properties?.name || 'Continente') : 'Mundo' };
+            window._ovBoundaryCache[cacheKey] = payload;
+            return payload;
+        }
+
+        // 3. Fallback inteligente Nominatim por jerarquía real
+        const zoomTries = level === 'nacional' ? [3]
+            : level === 'regional' ? [4, 5]
+            : level === 'departamental' ? [5, 6]
+            : [8, 9];
+
+        for (const zTry of zoomTries) {
+            try {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&zoom=${zTry}&polygon_geojson=1&polygon_threshold=0.008`;
+                const resp = await fetch(url, { headers: { 'Accept-Language': 'es' } });
+                if (!resp.ok) continue;
+                const data = await resp.json();
+                if (data?.geojson && (data.geojson.type === 'Polygon' || data.geojson.type === 'MultiPolygon')) {
+                    const addr = data.address || {};
+                    const shortName = level === 'nacional'
+                        ? (addr.country || data.name)
+                        : (level === 'municipal'
+                            ? (addr.city || addr.town || addr.municipality || addr.county || data.name)
+                            : (level === 'regional' ? (addr.region || addr.state || data.name) : (addr.state || addr.province || data.name)));
+                    if ((level === 'departamental' || level === 'regional') && adminMeta.country && normTxt(shortName) === normTxt(adminMeta.country) && zTry < 6) {
+                        continue; // Seguir buscando un zoom más granular que el país
+                    }
+                    const fc = { type: 'Feature', properties: { name: data.display_name || level, shortName: shortName || '' }, geometry: data.geojson };
+                    window._ovBoundaryCache[cacheKey] = fc;
+                    return fc;
+                }
+            } catch (_) {}
+        }
+        return null;
+    }
+
+    async function _highlightOverviewContext(targetMap, level, center, globalVarName = null, renderGen = null, meta = null) {
+        if (!targetMap || !center || !level) return null;
         const style = _getOverviewLevelStyle(level);
 
         const applyGeo = (geo, fitFeat = null, placeName = null) => {
-            if (!geo) return;
-            if (renderGen !== null && renderGen !== window._ovRenderGen) return;
+            if (!geo) return null;
+            if (renderGen !== null && renderGen !== window._ovRenderGen) return null;
             try {
                 if (targetMap._ovContextLayer && targetMap.hasLayer(targetMap._ovContextLayer)) {
                     targetMap.removeLayer(targetMap._ovContextLayer);
@@ -49276,94 +49583,32 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         drawLayoutOverviewMultiConnectors(window._ovActiveLevels, window._ovLastCenter);
                     }
                 }
-            } catch (_) {}
+                return { lyr, fitBounds, placeName };
+            } catch (_) { return null; }
         };
 
-        const _CF_BOUNDARIES_API = 'https://aeromap-boundaries-api.aeromap-geo.workers.dev';
         const cacheKey = `${level}:${center.lat.toFixed(2)},${center.lng.toFixed(2)}`;
-        if (targetMap._ovCacheKey === cacheKey && targetMap._ovContextLayer) return;
-
-        if (window._ovBoundaryCache[cacheKey]) {
-            targetMap._ovCacheKey = cacheKey;
-            const cached = window._ovBoundaryCache[cacheKey];
-            if (cached._isMulti) {
-                applyGeo(cached.fc, cached.activeFeat, cached.label);
-            } else {
-                applyGeo(cached, null, cached.properties?.shortName || cached.properties?.name);
-            }
-            return;
+        const fetched = await _fetchOverviewBoundary(level, center, meta);
+        if (!fetched) return null;
+        targetMap._ovCacheKey = cacheKey;
+        if (fetched._isMulti) {
+            return applyGeo(fetched.fc, fetched.activeFeat, fetched.label);
         }
-
-        // 1. Consulta primaria en Cloudflare D1 (aeromap-boundaries-api)
-        try {
-            const cfUrl = `${_CF_BOUNDARIES_API}/lookup?lat=${center.lat.toFixed(5)}&lng=${center.lng.toFixed(5)}&level=${encodeURIComponent(level)}`;
-            const cfResp = await fetch(cfUrl);
-            if (cfResp.ok) {
-                const cfData = await cfResp.json();
-                if (cfData?.ok && cfData.featureCollection && (level === 'continental' || level === 'mundial')) {
-                    const label = level === 'mundial' ? 'Mundo' : (cfData.name || 'Mundo');
-                    window._ovBoundaryCache[cacheKey] = { _isMulti: true, fc: cfData.featureCollection, activeFeat: cfData.activeFeature || null, label };
-                    targetMap._ovCacheKey = cacheKey;
-                    applyGeo(cfData.featureCollection, cfData.activeFeature || null, label);
-                    return;
-                }
-                if (cfData?.ok && cfData.feature) {
-                    const shortName = cfData.name || cfData.feature.properties?.shortName || '';
-                    window._ovBoundaryCache[cacheKey] = cfData.feature;
-                    targetMap._ovCacheKey = cacheKey;
-                    applyGeo(cfData.feature, null, shortName);
-                    return;
-                }
-            }
-        } catch (_) {}
-
-        // 2. Fallback local para continentes si no hay conexión con el Worker
-        if (level === 'continental' || level === 'mundial') {
-            const pt = turf.point([center.lng, center.lat]);
-            let activeFeat = null;
-            const feats = _OV_CONTINENTS_GEOJSON.features.map(f => {
-                const inside = turf.booleanPointInPolygon(pt, f);
-                if (inside) activeFeat = f;
-                return { ...f, properties: { ...f.properties, _isBg: !inside } };
-            });
-            targetMap._ovCacheKey = cacheKey;
-            applyGeo({ type: 'FeatureCollection', features: feats }, activeFeat, level === 'continental' ? activeFeat?.properties?.name : 'Mundo');
-            return;
-        }
-
-        const nomZoomMap = { nacional: 3, regional: 5, departamental: 5, municipal: 8 };
-        const nomZoom = nomZoomMap[level];
-        if (!nomZoom) return;
-
-        // 3. Fallback secundario Nominatim
-        try {
-            const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${center.lat.toFixed(5)}&lon=${center.lng.toFixed(5)}&zoom=${nomZoom}&polygon_geojson=1&polygon_threshold=0.008`;
-            const resp = await fetch(url, { headers: { 'Accept-Language': 'es' } });
-            if (!resp.ok) return;
-            const data = await resp.json();
-            if (data?.geojson && (data.geojson.type === 'Polygon' || data.geojson.type === 'MultiPolygon')) {
-                const addr = data.address || {};
-                const shortName = level === 'nacional' ? (addr.country || data.name) : (level === 'municipal' ? (addr.city || addr.town || addr.county || data.name) : (addr.state || addr.region || data.name));
-                const fc = { type: 'Feature', properties: { name: data.display_name || level, shortName: shortName || '' }, geometry: data.geojson };
-                window._ovBoundaryCache[cacheKey] = fc;
-                targetMap._ovCacheKey = cacheKey;
-                applyGeo(fc, null, shortName);
-            }
-        } catch (_) {}
+        return applyGeo(fetched, null, fetched.properties?.shortName || fetched.properties?.name);
     }
 
-    function renderLayoutOverviewMultiMaps(bounds, mainZoom) {
+    async function renderLayoutOverviewMultiMaps(bounds, mainZoom) {
         const multiHost = document.getElementById('layoutOverviewMultiHost');
         const gridEl = document.getElementById('layoutOverviewMultiGrid');
         if (!multiHost || !gridEl) return;
 
-        const ovCfg = layoutConfig?.overview || {};
+        const ovCfg = _ensureOverviewConfig();
         const order = ['mundial', 'continental', 'nacional', 'regional', 'departamental', 'municipal'];
         const chosen = Array.isArray(ovCfg.multiLevels) && ovCfg.multiLevels.length > 0
             ? ovCfg.multiLevels
-            : ['continental', 'nacional', 'regional', 'municipal'];
+            : ['continental', 'nacional', 'departamental', 'municipal'];
         const activeLevels = order.filter(k => chosen.includes(k));
-        if (activeLevels.length === 0) activeLevels.push('regional', 'municipal');
+        if (activeLevels.length === 0) activeLevels.push('departamental', 'municipal');
 
         if (!bounds) {
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.getBounds === 'function') {
@@ -49404,6 +49649,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         const sig = JSON.stringify({ activeLevels, layoutMode, basemapId, showLayers: ovCfg.showLayers !== false });
         const canReuse = window._ovMultiSignature === sig && activeLevels.every(l => window.layoutOverviewSubMaps?.[l]?.map);
+        const studySpanKm = _computeBoundsSpanKm(bounds);
 
         const _syncSubExtent = (sm, entry, z) => {
             if (!showBox || !bounds || !bounds.isValid()) {
@@ -49411,19 +49657,25 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (entry.dot && sm.hasLayer(entry.dot)) sm.removeLayer(entry.dot);
                 return;
             }
-            if (entry.rect) {
-                entry.rect.setBounds(bounds);
-                entry.rect.setStyle({ color: boxColor, fillColor: boxColor, fillOpacity: fillOp });
-                if (!sm.hasLayer(entry.rect)) entry.rect.addTo(sm);
-            } else {
-                entry.rect = L.rectangle(bounds, { color: boxColor, weight: 1.5, fillColor: boxColor, fillOpacity: fillOp }).addTo(sm);
+            const cardSpanKm = _computeBoundsSpanKm(sm.getBounds());
+            const overflowsCard = cardSpanKm > 0 && studySpanKm > cardSpanKm * 1.15;
+            if (!overflowsCard) {
+                if (entry.rect) {
+                    entry.rect.setBounds(bounds);
+                    entry.rect.setStyle({ color: boxColor, fillColor: boxColor, fillOpacity: fillOp });
+                    if (!sm.hasLayer(entry.rect)) entry.rect.addTo(sm);
+                } else {
+                    entry.rect = L.rectangle(bounds, { color: boxColor, weight: 1.5, fillColor: boxColor, fillOpacity: fillOp }).addTo(sm);
+                }
+            } else if (entry.rect && sm.hasLayer(entry.rect)) {
+                sm.removeLayer(entry.rect);
             }
-            // Mostrar marcador puntual siempre que el recuadro sea pequeño (<10px) o zoom <= 6
-            let boxTiny = z <= 6;
+
+            let boxTiny = z <= 6 || overflowsCard;
             try {
                 const pNW = sm.latLngToContainerPoint(bounds.getNorthWest());
                 const pSE = sm.latLngToContainerPoint(bounds.getSouthEast());
-                if (Math.abs(pSE.x - pNW.x) < 10 || Math.abs(pSE.y - pNW.y) < 10) boxTiny = true;
+                if (Math.abs(pSE.x - pNW.x) < 12 || Math.abs(pSE.y - pNW.y) < 12) boxTiny = true;
             } catch (_) {}
             if (boxTiny) {
                 if (entry.dot) {
@@ -49438,17 +49690,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         };
 
+        const adminMetaPromise = _fetchOverviewAdminMeta(center.lat, center.lng);
+
         if (canReuse) {
-            activeLevels.forEach((lvl) => {
-                const entry = window.layoutOverviewSubMaps[lvl];
-                const sm = entry.map;
-                const z = levelZoomMap[lvl] !== undefined ? levelZoomMap[lvl] : 6;
-                if (!sm._ovActiveBounds) sm.setView(center, z, { animate: false });
-                _highlightOverviewContext(sm, lvl, center, null, renderGen);
-                _syncSubExtent(sm, entry, z);
-                _renderOverviewCardOverlays(document.getElementById(`ov-multi-card-${lvl}`), sm, lvl, ovCfg);
+            adminMetaPromise.then((meta) => {
+                if (renderGen !== window._ovRenderGen) return;
+                activeLevels.forEach((lvl) => {
+                    const entry = window.layoutOverviewSubMaps[lvl];
+                    if (!entry) return;
+                    const sm = entry.map;
+                    const z = levelZoomMap[lvl] !== undefined ? levelZoomMap[lvl] : 6;
+                    if (!sm._ovActiveBounds) sm.setView(center, z, { animate: false });
+                    _highlightOverviewContext(sm, lvl, center, null, renderGen, meta).then(() => {
+                        if (renderGen !== window._ovRenderGen) return;
+                        _syncSubExtent(sm, entry, sm.getZoom());
+                        _renderOverviewCardOverlays(document.getElementById(`ov-multi-card-${lvl}`), sm, lvl, ovCfg);
+                        drawLayoutOverviewMultiConnectors(activeLevels, center);
+                    });
+                    _syncSubExtent(sm, entry, z);
+                    _renderOverviewCardOverlays(document.getElementById(`ov-multi-card-${lvl}`), sm, lvl, ovCfg);
+                });
+                drawLayoutOverviewMultiConnectors(activeLevels, center);
             });
-            drawLayoutOverviewMultiConnectors(activeLevels, center);
             return;
         }
 
@@ -49515,7 +49778,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             subMap.setView(center, z, { animate: false });
             const entry = { map: subMap, group: subGroup, rect: null, dot: null };
             window.layoutOverviewSubMaps[lvl] = entry;
-            _highlightOverviewContext(subMap, lvl, center, null, renderGen);
+            adminMetaPromise.then(meta => {
+                if (renderGen !== window._ovRenderGen) return;
+                _highlightOverviewContext(subMap, lvl, center, null, renderGen, meta).then(() => {
+                    if (renderGen !== window._ovRenderGen) return;
+                    _syncSubExtent(subMap, entry, subMap.getZoom());
+                    _renderOverviewCardOverlays(document.getElementById(`ov-multi-card-${lvl}`), subMap, lvl, ovCfg);
+                });
+            });
             _syncSubExtent(subMap, entry, z);
         });
 
@@ -49675,68 +49945,134 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         updateLayoutOverviewExtent();
     }
 
-    function updateLayoutOverviewExtent() {
-        if (!window.layoutOverviewMap) return;
-        const ovCfg = layoutConfig?.overview || {};
-        const level = ovCfg.level || 'regional';
+    function _syncOverviewPropsUI() {
+        const ovCfg = _ensureOverviewConfig();
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
+        const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
 
-        const levelSel = document.getElementById('overviewLevelSelect');
-        if (levelSel) levelSel.value = level;
+        setVal('overviewTitleInput', ovCfg.title || 'LOCALIZACIÓN');
+        setVal('overviewLevelSelect', ovCfg.level || 'auto');
         const multiPanel = document.getElementById('overviewMultiLevelPanel');
         if (multiPanel) {
-            multiPanel.classList.toggle('hidden', level !== 'multi');
-            multiPanel.classList.toggle('flex', level === 'multi');
+            multiPanel.classList.toggle('hidden', ovCfg.level !== 'multi');
+            multiPanel.classList.toggle('flex', ovCfg.level === 'multi');
         }
         if (Array.isArray(ovCfg.multiLevels)) {
             document.querySelectorAll('.ov-multi-lvl-chk').forEach(c => {
                 c.checked = ovCfg.multiLevels.includes(c.value);
             });
         }
-        const mLaySel = document.getElementById('overviewMultiLayoutSelect');
-        if (mLaySel && ovCfg.multiLayout) mLaySel.value = ovCfg.multiLayout;
-        const cStyleSel = document.getElementById('overviewConnectorStyleSelect');
-        if (cStyleSel && ovCfg.connectorStyle) cStyleSel.value = ovCfg.connectorStyle;
-        const cColInp = document.getElementById('overviewConnectorColorInput');
-        if (cColInp && ovCfg.connectorColor) cColInp.value = ovCfg.connectorColor;
+        if (ovCfg.multiLayout) setVal('overviewMultiLayoutSelect', ovCfg.multiLayout);
+        if (ovCfg.connectorStyle) setVal('overviewConnectorStyleSelect', ovCfg.connectorStyle);
+        if (ovCfg.connectorColor) setVal('overviewConnectorColorInput', ovCfg.connectorColor);
 
-        const bmSel = document.getElementById('overviewBasemapSelect');
-        if (bmSel) bmSel.value = ovCfg.basemap || 'light';
-        const showLChk = document.getElementById('overviewShowLayersChk');
-        if (showLChk) showLChk.checked = ovCfg.showLayers !== false;
-        const showBChk = document.getElementById('overviewShowBoxChk');
-        if (showBChk) showBChk.checked = ovCfg.showBox !== false;
-        const boxColInp = document.getElementById('overviewBoxColorInput');
-        if (boxColInp && ovCfg.boxColor) boxColInp.value = ovCfg.boxColor;
-        const hiOpInp = document.getElementById('overviewHighlightOpacityInput');
-        if (hiOpInp && Number.isFinite(ovCfg.highlightOpacity)) hiOpInp.value = ovCfg.highlightOpacity;
-        const bStyleSel = document.getElementById('overviewBadgeStyleSelect');
-        if (bStyleSel && ovCfg.badgeStyle) bStyleSel.value = ovCfg.badgeStyle;
-        const compChk = document.getElementById('overviewShowCompassChk');
-        if (compChk) compChk.checked = ovCfg.showCompass !== false;
-        const scaleChk = document.getElementById('overviewShowScaleChk');
-        if (scaleChk) scaleChk.checked = ovCfg.showScale !== false;
-        const gridChk = document.getElementById('overviewShowGridChk');
-        if (gridChk) gridChk.checked = !!ovCfg.showGrid;
-        const lblChk = document.getElementById('overviewShowLabelsChk');
-        if (lblChk) lblChk.checked = ovCfg.showPlaceNames !== false;
+        setChk('overviewShowParentChk', ovCfg.showParentContext !== false);
+        setChk('overviewSmartScaleChk', ovCfg.smartScaleUp !== false);
+        setChk('overviewShowLocationStripChk', ovCfg.showLocationStrip !== false);
+        setVal('overviewMarkerStyleSelect', ovCfg.markerStyle || 'box-dot');
+        const zOffEl = document.getElementById('ovZoomOffsetVal');
+        if (zOffEl) zOffEl.textContent = (ovCfg.zoomOffset > 0 ? `+${ovCfg.zoomOffset}` : String(ovCfg.zoomOffset || 0));
+
+        setVal('overviewBasemapSelect', ovCfg.basemap || 'light');
+        setChk('overviewShowLayersChk', ovCfg.showLayers !== false);
+        setChk('overviewShowBoxChk', ovCfg.showBox !== false);
+        if (ovCfg.boxColor) setVal('overviewBoxColorInput', ovCfg.boxColor);
+        if (Number.isFinite(ovCfg.highlightOpacity)) setVal('overviewHighlightOpacityInput', ovCfg.highlightOpacity);
+        if (ovCfg.badgeStyle) setVal('overviewBadgeStyleSelect', ovCfg.badgeStyle);
+        setChk('overviewShowCompassChk', ovCfg.showCompass !== false);
+        setChk('overviewShowScaleChk', ovCfg.showScale !== false);
+        setChk('overviewShowGridChk', !!ovCfg.showGrid);
+        setChk('overviewShowLabelsChk', ovCfg.showPlaceNames !== false);
         const lvlInputIds = { mundial: 'ovColorMundial', continental: 'ovColorContinental', nacional: 'ovColorNacional', regional: 'ovColorRegional', departamental: 'ovColorDepartamental', municipal: 'ovColorMunicipal' };
         Object.entries(lvlInputIds).forEach(([k, id]) => {
-            const el = document.getElementById(id);
-            if (el) el.value = ovCfg.levelColors?.[k] || _OV_LEVEL_DEFAULTS[k];
+            setVal(id, ovCfg.levelColors?.[k] || _OV_LEVEL_DEFAULTS[k]);
         });
+    }
 
-        const levelBadges = {
-            municipal: 'Municipal',
-            departamental: 'Departamental',
-            regional: 'Regional',
-            nacional: 'Nacional',
-            continental: 'Continental',
-            mundial: 'Mundial',
-            auto: 'Contexto',
-            multi: 'Multi-Escala'
+    function layoutStepOverviewZoom(delta, reset = false) {
+        const ovCfg = _ensureOverviewConfig();
+        ovCfg.zoomOffset = reset ? 0 : Math.max(-3, Math.min(3, (parseInt(ovCfg.zoomOffset || 0, 10) || 0) + delta));
+        updateLayoutOverviewExtent();
+    }
+
+    function _syncSingleOverviewIndicator(mapInst, bounds, center, ovCfg) {
+        if (!mapInst || !bounds || !bounds.isValid()) return;
+        const showBox = ovCfg.showBox !== false;
+        const boxColor = ovCfg.boxColor || '#dc2626';
+        const fillOp = ovCfg.showLayers !== false ? 0.08 : 0.25;
+        const markerStyle = ovCfg.markerStyle || 'box-dot';
+
+        const clearMarkers = () => {
+            if (window.layoutOverviewExtentRect && mapInst.hasLayer(window.layoutOverviewExtentRect)) mapInst.removeLayer(window.layoutOverviewExtentRect);
+            if (window.layoutOverviewCenterDot && mapInst.hasLayer(window.layoutOverviewCenterDot)) mapInst.removeLayer(window.layoutOverviewCenterDot);
+            if (window.layoutOverviewCustomMarker && mapInst.hasLayer(window.layoutOverviewCustomMarker)) mapInst.removeLayer(window.layoutOverviewCustomMarker);
         };
-        const badgeEl = document.getElementById('layoutOverviewLevelBadge');
-        if (badgeEl) badgeEl.textContent = levelBadges[level] || 'Contexto';
+
+        if (!showBox) {
+            clearMarkers();
+            return;
+        }
+
+        if (window.layoutOverviewExtentRect) {
+            window.layoutOverviewExtentRect.setBounds(bounds);
+            window.layoutOverviewExtentRect.setStyle({ color: boxColor, fillColor: boxColor, fillOpacity: fillOp, opacity: 1 });
+            if (!mapInst.hasLayer(window.layoutOverviewExtentRect)) window.layoutOverviewExtentRect.addTo(mapInst);
+            if (typeof window.layoutOverviewExtentRect.bringToFront === 'function') window.layoutOverviewExtentRect.bringToFront();
+        } else {
+            window.layoutOverviewExtentRect = L.rectangle(bounds, {
+                color: boxColor, weight: 1.8, fillColor: boxColor, fillOpacity: fillOp, interactive: false
+            }).addTo(mapInst);
+        }
+
+        let boxTiny = false;
+        try {
+            const pNW = mapInst.latLngToContainerPoint(bounds.getNorthWest());
+            const pSE = mapInst.latLngToContainerPoint(bounds.getSouthEast());
+            if (Math.abs(pSE.x - pNW.x) < 14 || Math.abs(pSE.y - pNW.y) < 14) boxTiny = true;
+        } catch (_) {
+            if (mapInst.getZoom() <= 5) boxTiny = true;
+        }
+
+        if (window.layoutOverviewCustomMarker && mapInst.hasLayer(window.layoutOverviewCustomMarker)) {
+            mapInst.removeLayer(window.layoutOverviewCustomMarker);
+            window.layoutOverviewCustomMarker = null;
+        }
+
+        if (markerStyle === 'crosshair') {
+            if (window.layoutOverviewCenterDot && mapInst.hasLayer(window.layoutOverviewCenterDot)) mapInst.removeLayer(window.layoutOverviewCenterDot);
+            const iconHtml = `<svg width="24" height="24" viewBox="0 0 24 24" style="display:block;overflow:visible;"><line x1="12" y1="0" x2="12" y2="8" stroke="#ffffff" stroke-width="2.6"/><line x1="12" y1="16" x2="12" y2="24" stroke="#ffffff" stroke-width="2.6"/><line x1="0" y1="12" x2="8" y2="12" stroke="#ffffff" stroke-width="2.6"/><line x1="16" y1="12" x2="24" y2="12" stroke="#ffffff" stroke-width="2.6"/><line x1="12" y1="0" x2="12" y2="8" stroke="${boxColor}" stroke-width="1.4"/><line x1="12" y1="16" x2="12" y2="24" stroke="${boxColor}" stroke-width="1.4"/><line x1="0" y1="12" x2="8" y2="12" stroke="${boxColor}" stroke-width="1.4"/><line x1="16" y1="12" x2="24" y2="12" stroke="${boxColor}" stroke-width="1.4"/><circle cx="12" cy="12" r="4" fill="none" stroke="#ffffff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="${boxColor}" fill-opacity="0.25" stroke="${boxColor}" stroke-width="1.4"/></svg>`;
+            window.layoutOverviewCustomMarker = L.marker(center, {
+                interactive: false,
+                icon: L.divIcon({ className: 'ov-crosshair-icon', html: iconHtml, iconSize: [24, 24], iconAnchor: [12, 12] })
+            }).addTo(mapInst);
+        } else if (markerStyle === 'pin') {
+            if (window.layoutOverviewCenterDot && mapInst.hasLayer(window.layoutOverviewCenterDot)) mapInst.removeLayer(window.layoutOverviewCenterDot);
+            const pinHtml = `<svg width="18" height="24" viewBox="0 0 18 24" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45));"><path d="M9 1C4.6 1 1 4.6 1 9c0 5.6 8 14 8 14s8-8.4 8-14c0-4.4-3.6-8-8-8z" fill="${boxColor}" stroke="#ffffff" stroke-width="1.8"/><circle cx="9" cy="9" r="3" fill="#ffffff"/></svg>`;
+            window.layoutOverviewCustomMarker = L.marker(center, {
+                interactive: false,
+                icon: L.divIcon({ className: 'ov-pin-icon', html: pinHtml, iconSize: [18, 24], iconAnchor: [9, 23] })
+            }).addTo(mapInst);
+        } else if (boxTiny) {
+            if (window.layoutOverviewCenterDot) {
+                window.layoutOverviewCenterDot.setLatLng(center);
+                window.layoutOverviewCenterDot.setStyle({ fillColor: boxColor });
+                if (!mapInst.hasLayer(window.layoutOverviewCenterDot)) window.layoutOverviewCenterDot.addTo(mapInst);
+            } else {
+                window.layoutOverviewCenterDot = L.circleMarker(center, {
+                    radius: 4.5, color: '#ffffff', weight: 1.8, fillColor: boxColor, fillOpacity: 1, interactive: false
+                }).addTo(mapInst);
+            }
+            if (typeof window.layoutOverviewCenterDot.bringToFront === 'function') window.layoutOverviewCenterDot.bringToFront();
+        } else if (window.layoutOverviewCenterDot && mapInst.hasLayer(window.layoutOverviewCenterDot)) {
+            mapInst.removeLayer(window.layoutOverviewCenterDot);
+        }
+    }
+
+    async function updateLayoutOverviewExtent() {
+        if (!window.layoutOverviewMap) return;
+        const ovCfg = _ensureOverviewConfig();
+        const level = ovCfg.level || 'auto';
+        _syncOverviewPropsUI();
 
         let bounds = null;
         let mainZoom = 9;
@@ -49752,6 +50088,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const multiHost = document.getElementById('layoutOverviewMultiHost');
 
         if (level === 'multi') {
+            const badgeEl = document.getElementById('layoutOverviewLevelBadge');
+            if (badgeEl) badgeEl.textContent = 'Multi-Escala';
             if (singleHost) singleHost.classList.add('hidden');
             if (multiHost) multiHost.classList.remove('hidden');
             if (window._ovMultiDebounceTimer) clearTimeout(window._ovMultiDebounceTimer);
@@ -49770,95 +50108,178 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _destroyOverviewSubMaps();
         window.layoutOverviewMap.invalidateSize({ animate: false });
 
+        let effectiveLevel = _resolveSmartOverviewLevel(level, bounds);
+        const badgeEl = document.getElementById('layoutOverviewLevelBadge');
+        if (badgeEl) {
+            badgeEl.textContent = level === 'auto'
+                ? `Auto · ${_OV_LEVEL_LABELS[effectiveLevel] || 'Contexto'}`
+                : (_OV_LEVEL_LABELS[effectiveLevel] || 'Contexto');
+        }
+
         const levelZoomMap = {
             municipal: 10,
-            departamental: 8,
+            departamental: 7.5,
             regional: 6,
             nacional: 5,
-            continental: 3,
-            mundial: 1,
-            auto: Math.max(1, mainZoom - 3)
+            continental: 2.5,
+            mundial: 1
         };
-        const targetZoom = levelZoomMap[level] !== undefined ? levelZoomMap[level] : 6;
+        const zOff = parseInt(ovCfg.zoomOffset || 0, 10) || 0;
+        const fallbackZoom = Math.max(1, Math.min(16, (levelZoomMap[effectiveLevel] || 6) + zOff));
 
-        if (bounds && bounds.isValid()) {
-            const center = bounds.getCenter();
-            window.layoutOverviewMap.setView(center, targetZoom, { animate: false });
-            if (window.layoutOverviewContextHighlight && window.layoutOverviewMap.hasLayer(window.layoutOverviewContextHighlight)) {
-                window.layoutOverviewMap.removeLayer(window.layoutOverviewContextHighlight);
+        if (!bounds || !bounds.isValid()) {
+            window.layoutOverviewMap.setView([4.5, -73.2], fallbackZoom, { animate: false });
+            return;
+        }
+
+        const center = bounds.getCenter();
+        const singleGen = ++window._ovSingleGen;
+
+        // Encuadre inicial inmediato antes de terminar red
+        window.layoutOverviewMap.setView(center, fallbackZoom, { animate: false });
+        _syncSingleOverviewIndicator(window.layoutOverviewMap, bounds, center, ovCfg);
+        _renderOverviewCardOverlays(singleHost, window.layoutOverviewMap, effectiveLevel, ovCfg);
+
+        try {
+            const meta = await _fetchOverviewAdminMeta(center.lat, center.lng);
+            if (singleGen !== window._ovSingleGen) return;
+
+            const pill = document.getElementById('ovDetectedPlacePill');
+            if (pill) {
+                const pillTxt = [meta.municipality, meta.state, meta.countryCode || meta.country].filter(Boolean).join(', ');
+                pill.textContent = pillTxt || meta.continent || 'Ubicación activa';
             }
-            _highlightOverviewContext(window.layoutOverviewMap, level, center, 'layoutOverviewContextHighlight');
-            _renderOverviewCardOverlays(singleHost, window.layoutOverviewMap, level, ovCfg);
 
-            const showBox = ovCfg.showBox !== false;
-            const boxColor = ovCfg.boxColor || '#dc2626';
-            const fillOp = ovCfg.showLayers !== false ? 0.08 : 0.25;
-            if (showBox) {
-                if (window.layoutOverviewExtentRect) {
-                    window.layoutOverviewExtentRect.setBounds(bounds);
-                    window.layoutOverviewExtentRect.setStyle({ color: boxColor, fillColor: boxColor, fillOpacity: fillOp, opacity: 1 });
-                    if (!window.layoutOverviewMap.hasLayer(window.layoutOverviewExtentRect)) {
-                        window.layoutOverviewExtentRect.addTo(window.layoutOverviewMap);
-                    }
-                    if (typeof window.layoutOverviewExtentRect.bringToFront === 'function') {
-                        window.layoutOverviewExtentRect.bringToFront();
-                    }
-                } else {
-                    window.layoutOverviewExtentRect = L.rectangle(bounds, {
-                        color: '#dc2626',
-                        weight: 1.8,
-                        fillColor: '#ef4444',
-                        fillOpacity: fillOp,
-                        dashArray: 'none'
-                    }).addTo(window.layoutOverviewMap);
-                }
+            // Cargar polígono del nivel objetivo y verificar smartScaleUp
+            let boundaryData = await _fetchOverviewBoundary(effectiveLevel, center, meta);
+            if (singleGen !== window._ovSingleGen) return;
 
-                if (targetZoom <= 4) {
-                    if (window.layoutOverviewCenterDot) {
-                        window.layoutOverviewCenterDot.setLatLng(center);
-                        if (!window.layoutOverviewMap.hasLayer(window.layoutOverviewCenterDot)) {
-                            window.layoutOverviewCenterDot.addTo(window.layoutOverviewMap);
+            const getFeatureBounds = (bd) => {
+                if (!bd) return null;
+                try {
+                    if (bd._isMulti) {
+                        return effectiveLevel === 'mundial'
+                            ? L.latLngBounds([[-55, -165], [72, 170]])
+                            : (bd.activeFeat ? L.geoJSON(bd.activeFeat).getBounds() : L.geoJSON(bd.fc).getBounds());
+                    }
+                    return L.geoJSON(bd).getBounds();
+                } catch (_) { return null; }
+            };
+
+            let targetBounds = getFeatureBounds(boundaryData);
+            const studySpanKm = _computeBoundsSpanKm(bounds);
+
+            if (ovCfg.smartScaleUp !== false && targetBounds && targetBounds.isValid() && effectiveLevel !== 'mundial') {
+                let guard = 0;
+                while (guard < 3 && effectiveLevel !== 'mundial' && targetBounds && targetBounds.isValid()) {
+                    const adminSpanKm = _computeBoundsSpanKm(targetBounds);
+                    if (adminSpanKm > 0 && (studySpanKm / adminSpanKm) > 0.68) {
+                        const nextLvl = _OV_PARENT_LEVEL[effectiveLevel];
+                        if (!nextLvl) break;
+                        const nextBd = await _fetchOverviewBoundary(nextLvl, center, meta);
+                        if (singleGen !== window._ovSingleGen) return;
+                        if (nextBd) {
+                            effectiveLevel = nextLvl;
+                            boundaryData = nextBd;
+                            targetBounds = getFeatureBounds(boundaryData);
+                        } else {
+                            break;
                         }
                     } else {
-                        window.layoutOverviewCenterDot = L.circleMarker(center, {
-                            radius: 4,
-                            color: '#ffffff',
-                            weight: 1.5,
-                            fillColor: '#dc2626',
-                            fillOpacity: 1
-                        }).addTo(window.layoutOverviewMap);
+                        break;
                     }
-                } else if (window.layoutOverviewCenterDot && window.layoutOverviewMap.hasLayer(window.layoutOverviewCenterDot)) {
-                    window.layoutOverviewMap.removeLayer(window.layoutOverviewCenterDot);
-                }
-            } else {
-                if (window.layoutOverviewExtentRect && window.layoutOverviewMap.hasLayer(window.layoutOverviewExtentRect)) {
-                    window.layoutOverviewMap.removeLayer(window.layoutOverviewExtentRect);
-                }
-                if (window.layoutOverviewCenterDot && window.layoutOverviewMap.hasLayer(window.layoutOverviewCenterDot)) {
-                    window.layoutOverviewMap.removeLayer(window.layoutOverviewCenterDot);
+                    guard++;
                 }
             }
-        } else {
-            window.layoutOverviewMap.setView([4.5, -73.2], targetZoom, { animate: false });
+
+            if (badgeEl) {
+                const placeHint = ovCfg.showPlaceNames !== false
+                    ? (effectiveLevel === 'municipal' ? meta.municipality : (effectiveLevel === 'departamental' ? meta.state : (effectiveLevel === 'nacional' ? meta.country : '')))
+                    : '';
+                const baseLbl = level === 'auto' ? `Auto · ${_OV_LEVEL_LABELS[effectiveLevel]}` : (_OV_LEVEL_LABELS[effectiveLevel] || 'Contexto');
+                badgeEl.textContent = placeHint ? `${baseLbl} · ${placeHint.slice(0, 16)}` : baseLbl;
+            }
+
+            // Contexto padre de fondo (para dar noción espacial real dentro de país/región)
+            const parentLevel = (ovCfg.showParentContext !== false) ? _OV_PARENT_LEVEL[effectiveLevel] : null;
+            let parentData = null;
+            let parentBounds = null;
+            if (parentLevel && parentLevel !== 'mundial') {
+                parentData = await _fetchOverviewBoundary(parentLevel, center, meta);
+                if (singleGen !== window._ovSingleGen) return;
+                if (parentData) {
+                    try {
+                        parentBounds = parentData._isMulti
+                            ? (parentData.activeFeat ? L.geoJSON(parentData.activeFeat).getBounds() : L.geoJSON(parentData.fc).getBounds())
+                            : L.geoJSON(parentData).getBounds();
+                    } catch (_) {}
+                }
+            }
+
+            // Limpiar capas contextuales anteriores
+            if (window.layoutOverviewParentHighlight && window.layoutOverviewMap.hasLayer(window.layoutOverviewParentHighlight)) {
+                window.layoutOverviewMap.removeLayer(window.layoutOverviewParentHighlight);
+                window.layoutOverviewParentHighlight = null;
+            }
+            if (window.layoutOverviewContextHighlight && window.layoutOverviewMap.hasLayer(window.layoutOverviewContextHighlight)) {
+                window.layoutOverviewMap.removeLayer(window.layoutOverviewContextHighlight);
+                window.layoutOverviewContextHighlight = null;
+            }
+
+            if (parentData && !parentData._isMulti) {
+                window.layoutOverviewParentHighlight = L.geoJSON(parentData, {
+                    style: { color: '#64748b', fillColor: '#e2e8f0', fillOpacity: 0.28, weight: 1.1, dashArray: '3,3' },
+                    interactive: false
+                }).addTo(window.layoutOverviewMap);
+                if (typeof window.layoutOverviewParentHighlight.bringToBack === 'function') {
+                    window.layoutOverviewParentHighlight.bringToBack();
+                }
+            }
+
+            if (boundaryData) {
+                const lvlStyle = _getOverviewLevelStyle(effectiveLevel);
+                const geoPayload = boundaryData._isMulti ? boundaryData.fc : boundaryData;
+                window.layoutOverviewContextHighlight = L.geoJSON(geoPayload, {
+                    style: (feat) => feat?.properties?._isBg ? { color: '#94a3b8', fillColor: '#cbd5e1', fillOpacity: 0.42, weight: 0.9 } : lvlStyle,
+                    interactive: false
+                }).addTo(window.layoutOverviewMap);
+                if (typeof window.layoutOverviewContextHighlight.bringToBack === 'function') {
+                    window.layoutOverviewContextHighlight.bringToBack();
+                }
+            }
+
+            // Encuadre inteligente: combina objetivo + estudio (+ aire del padre si es municipal)
+            let frameBounds = targetBounds && targetBounds.isValid() ? L.latLngBounds(targetBounds.getSouthWest(), targetBounds.getNorthEast()) : null;
+            if (frameBounds && bounds.isValid()) {
+                frameBounds.extend(bounds);
+            }
+            if (frameBounds && effectiveLevel === 'municipal' && parentBounds && parentBounds.isValid()) {
+                // Ampliar un poco hacia el contexto departamental sin perder el municipio
+                const padLat = (frameBounds.getNorth() - frameBounds.getSouth()) * 0.45;
+                const padLng = (frameBounds.getEast() - frameBounds.getWest()) * 0.45;
+                frameBounds = frameBounds.pad(Math.min(0.6, Math.max(0.2, (padLat + padLng) > 0 ? 0.35 : 0.25)));
+            }
+
+            if (frameBounds && frameBounds.isValid()) {
+                window.layoutOverviewMap.fitBounds(frameBounds, { padding: [10, 10], animate: false });
+                if (zOff !== 0) {
+                    const nextZ = Math.max(1, Math.min(16, window.layoutOverviewMap.getZoom() + zOff));
+                    window.layoutOverviewMap.setView(center, nextZ, { animate: false });
+                }
+            }
+
+            _syncSingleOverviewIndicator(window.layoutOverviewMap, bounds, center, ovCfg);
+            _renderOverviewCardOverlays(singleHost, window.layoutOverviewMap, effectiveLevel, ovCfg);
+            _renderOverviewLocationStrip(singleHost, meta, effectiveLevel, ovCfg);
+        } catch (_) {
+            _syncSingleOverviewIndicator(window.layoutOverviewMap, bounds, center, ovCfg);
+            _renderOverviewCardOverlays(singleHost, window.layoutOverviewMap, effectiveLevel, ovCfg);
         }
     }
 
     function layoutUpdateOverviewOption(prop, val) {
-        if (!layoutConfig.overview) {
-            layoutConfig.overview = {
-                title: 'LOCALIZACIÓN',
-                level: 'regional',
-                basemap: 'light',
-                showLayers: true,
-                showBox: true,
-                multiLevels: ['continental', 'nacional', 'regional', 'municipal'],
-                multiLayout: 'grid',
-                connectorStyle: 'curved',
-                connectorColor: '#dc2626'
-            };
-        }
-        layoutConfig.overview[prop] = val;
+        const ovCfg = _ensureOverviewConfig();
+        ovCfg[prop] = val;
         if (prop === 'basemap' && window.layoutOverviewMap) {
             const urls = _getOverviewBasemapUrls(val);
             if (window.layoutOverviewBaseLayer) window.layoutOverviewBaseLayer.setUrl(urls.base);
@@ -49882,9 +50303,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function layoutUpdateOverviewLevelColor(level, color) {
-        if (!layoutConfig.overview) layoutConfig.overview = {};
-        if (!layoutConfig.overview.levelColors) layoutConfig.overview.levelColors = {};
-        layoutConfig.overview.levelColors[level] = color;
+        const ovCfg = _ensureOverviewConfig();
+        if (!ovCfg.levelColors) ovCfg.levelColors = {};
+        ovCfg.levelColors[level] = color;
         if (window.layoutOverviewSubMaps?.[level]?.map) {
             window.layoutOverviewSubMaps[level].map._ovCacheKey = null;
         }
@@ -51282,6 +51703,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         } else if (key === 'legend') {
             if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
             if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+        } else if (key === 'overview') {
+            if (typeof _syncOverviewPropsUI === 'function') _syncOverviewPropsUI();
         }
     }
 
@@ -74243,7 +74666,36 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           titleProps: { top: '2mm', left: '10mm', width: '190mm', height: '8mm' },
           mapFrame: { top: '10mm', left: '10mm', width: '190mm', height: '180mm', visible: true },
           legend: { top: '195mm', left: '10mm', width: '116mm', height: '92mm' },
-          overview: { top: '195mm', left: '130mm', width: '70mm', height: '50mm' },
+          overview: {
+            top: '195mm',
+            left: '130mm',
+            width: '70mm',
+            height: '50mm',
+            title: 'LOCALIZACIÓN',
+            level: 'auto',
+            basemap: 'light',
+            showLayers: true,
+            showBox: true,
+            boxColor: '#dc2626',
+            showParentContext: true,
+            smartScaleUp: true,
+            showLocationStrip: true,
+            markerStyle: 'box-dot',
+            zoomOffset: 0,
+            locked: false,
+            lockedCenter: null,
+            lockedZoom: null,
+            showCompass: true,
+            showScale: true,
+            showGrid: false,
+            showPlaceNames: true,
+            badgeStyle: 'classic',
+            highlightOpacity: 0.45,
+            multiLevels: ['continental', 'nacional', 'departamental', 'municipal'],
+            multiLayout: 'grid',
+            connectorStyle: 'curved',
+            connectorColor: '#dc2626'
+        },
           metadata: { top: '248mm', left: '130mm', width: '70mm', height: '39mm' },
           scale: { top: '165mm', left: '14mm', width: '58mm', height: '16mm' },
           compass: { top: '132mm', left: '18mm', width: '22mm', height: '22mm' },
