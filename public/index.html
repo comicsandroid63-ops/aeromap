@@ -44283,13 +44283,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const isLine = state.drawMode === 'line';
       const isPoly = state.drawMode === 'polygon';
 
-      // 1. Try to find an active group for this geometry type
+      // 1. Only append to an existing group if the user explicitly selected that group
       let targetLayer = null;
       if (state.selectedLayerId) {
-          targetLayer = state.layers.find(l => l.id === state.selectedLayerId && (isPoly ? (l.isPolygonGroup || l.isPolygons) : (l.isLineGroup || l.isLines)));
+          targetLayer = state.layers.find(l => l.id === state.selectedLayerId && (isPoly ? l.isPolygonGroup : l.isLineGroup));
       }
-      if (!targetLayer) {
-          targetLayer = state.layers.find(l => isPoly ? (l.isPolygonGroup || l.isPolygons) : (l.isLineGroup || l.isLines));
+      if (!targetLayer && isPoly) {
+          targetLayer = state.layers.find(l => l.isPolygonGroup || l.isPolygons);
       }
 
       if (targetLayer) {
@@ -44362,8 +44362,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           return;
       }
 
-      // 2. No existing group: create new vector group layer with grupo & clase!
-      const gName = `${isLine ? 'Grupo de Líneas' : 'Grupo de Polígonos'} ${state.layers.length + 1}`;
+      // 2. No existing group: create individual Line layer (for isLine) or Polygon group
+      const lineIdx = state.layers.filter(l => l.isLines && !l.isLineGroup).length + 1;
+      const gName = isLine ? `Línea ${lineIdx}` : `Grupo de Polígonos ${state.layers.length + 1}`;
       const cName = 'Clase 1';
       const cColor = isPoly ? '#10b981' : '#3b82f6';
       const featId = (isLine ? 'line_' : 'poly_') + Date.now();
@@ -44387,9 +44388,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           id: featId,
           properties: {
             id: featId,
-            name: `${isLine ? 'Línea' : 'Polígono'} 1`,
-            grupo: gName,
-            clase: cName,
+            name: isLine ? `Línea ${lineIdx}` : `Polígono 1`,
+            ...(isPoly ? { grupo: gName, clase: cName } : {}),
             color: cColor,
             timestamp: new Date().toISOString()
           },
@@ -44404,21 +44404,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           isPolygons: isPoly,
           isPolygonGroup: isPoly,
           isLines: isLine,
-          isLineGroup: isLine,
+          isLineGroup: false,
           color: cColor,
           fillColor: cColor,
           fillOpacity: 0.35,
           strokeColor: cColor,
-          strokeWidth: 2
+          strokeWidth: 2.5
       }).then(l => {
           if (l) {
               l.isPolygonGroup = isPoly;
               l.isPolygons = isPoly;
-              l.isLineGroup = isLine;
+              l.isLineGroup = false;
               l.isLines = isLine;
-              l.classes = [initialClass];
-              l.pointClasses = l.classes;
-              l.activeClassId = initialClass.id;
+              if (isPoly) {
+                  l.classes = [initialClass];
+                  l.pointClasses = l.classes;
+                  l.activeClassId = initialClass.id;
+              }
               state.selectedLayerId = l.id;
               updateLayersSidebar();
           }
