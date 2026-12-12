@@ -1355,7 +1355,8 @@
     { name: 'Transformaciones Geométricas (Flip/Rotate/Shift)', cat: 'Raster', fn: () => window.openRasterToolModal?.('raster_geom_transform') },
     { name: 'Build VAT & Sample (Tabla de Atributos / CSV)', cat: 'Raster', fn: () => window.openRasterToolModal?.('build_vat_sample') },
     { name: 'Sistemas de Coordenadas del Mundo (Buscador EPSG)', cat: 'CRS', fn: () => window.openGlobalCrsModal?.() },
-    { name: 'Cargar Capas Demo de Varios Países (CRS Mundo)', cat: 'Capas', fn: () => window.loadCountryDemoLayers?.() }
+    { name: 'Cargar Capas Demo de Varios Países (CRS Mundo)', cat: 'Capas', fn: () => window.loadCountryDemoLayers?.() },
+    { name: 'Crear Map Story desde PDF / Word (.docx)', cat: 'Map Story', fn: () => window.openMHDocumentImportModal?.() }
   ];
 
   window.openCommandPalette = function () {
