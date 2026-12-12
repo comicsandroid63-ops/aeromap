@@ -7301,8 +7301,18 @@
         </button>
       </div>
 
+      <!-- Buscador rápido de herramientas vectoriales -->
+      <div class="px-6 py-3 border-b border-zinc-100 bg-white flex items-center gap-2">
+        <span class="material-symbols-outlined text-zinc-400 text-lg">search</span>
+        <input id="vectorAdvancedSearchInput" type="text" oninput="filterVectorAdvancedTools(this.value)" placeholder="Buscar herramienta vectorial (ej. clip, buffer, voronoi, disolver, red, reproyectar, kml, dxf)..." class="flex-1 text-xs font-medium text-zinc-800 placeholder:text-zinc-400 outline-none bg-transparent">
+        <span id="vectorAdvancedSearchCount" class="text-[10px] font-bold text-zinc-400"></span>
+        <button onclick="const el=document.getElementById('vectorAdvancedSearchInput'); if(el){el.value=''; filterVectorAdvancedTools(''); el.focus();}" class="w-6 h-6 rounded-full hover:bg-zinc-100 flex items-center justify-center text-zinc-400 hover:text-zinc-700" title="Limpiar búsqueda">
+          <span class="material-symbols-outlined text-sm">close</span>
+        </button>
+      </div>
+
       <!-- Modal Body (Scrollable) -->
-      <div class="p-6 overflow-y-auto custom-scrollbar space-y-6 max-h-[calc(90vh-100px)]">
+      <div id="vectorAdvancedBody" class="p-6 overflow-y-auto custom-scrollbar space-y-6 max-h-[calc(90vh-150px)]">
         <!-- 1. Superposición y Recorte -->
         <div class="space-y-3">
           <div class="flex items-center gap-2">
@@ -52859,8 +52869,39 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
         if (typeof updateMergeCount === 'function') updateMergeCount();
+        const vSearch = document.getElementById('vectorAdvancedSearchInput');
+        if (vSearch) { vSearch.value = ''; filterVectorAdvancedTools(''); }
         modal.style.display = 'flex';
     }
+
+    function filterVectorAdvancedTools(query) {
+        const body = document.getElementById('vectorAdvancedBody');
+        if (!body) return;
+        const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const q = norm(query).trim();
+        let visibleCount = 0;
+        const cards = body.querySelectorAll('.grid > button');
+        cards.forEach(btn => {
+            const match = !q || norm(btn.textContent).includes(q);
+            btn.style.display = match ? '' : 'none';
+            if (match) visibleCount++;
+        });
+        body.querySelectorAll(':scope > div').forEach(sec => {
+            const secBtns = Array.from(sec.querySelectorAll('.grid > button'));
+            if (secBtns.length > 0) {
+                const anyVis = secBtns.some(b => b.style.display !== 'none');
+                sec.style.display = anyVis ? '' : 'none';
+            } else if (q) {
+                const match = norm(sec.textContent).includes(q);
+                sec.style.display = match ? '' : 'none';
+            } else {
+                sec.style.display = '';
+            }
+        });
+        const cntEl = document.getElementById('vectorAdvancedSearchCount');
+        if (cntEl) cntEl.textContent = q ? `${visibleCount} resultado(s)` : '';
+    }
+    window.filterVectorAdvancedTools = filterVectorAdvancedTools;
 
     function closeVectorAdvancedModal() {
         const modal = document.getElementById('vectorAdvancedModal');
