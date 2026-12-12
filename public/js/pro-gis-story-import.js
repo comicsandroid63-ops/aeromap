@@ -249,23 +249,101 @@
     return kpis;
   }
 
+  const _SUMMARY_KEYWORDS = /\b(objetivo|conclusi[oó]n|recomendaci[oó]n|resultado|an[aá]lisis|cobertura|bosque|agua|riesgo|amenaza|vulnerabilidad|area|[aá]rea|hect[aá]rea|municipio|cuenca|impacto|cambio|incremento|disminuci[oó]n|total|importante|principal|estrategia|evaluaci[oó]n)\b/i;
+
+  function _summarizeParagraphs(paragraphs, maxChars) {
+    const rawText = (paragraphs || []).join(' ').replace(/\s+/g, ' ').trim();
+    if (!rawText) return [];
+    if (!maxChars || rawText.length <= maxChars) return paragraphs;
+
+    const sentences = rawText.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s.length > 15);
+    if (sentences.length <= 1) return [rawText.slice(0, maxChars - 1).trim() + '…'];
+
+    const scored = sentences.map((s, idx) => {
+      let score = idx === 0 ? 3.0 : (idx === sentences.length - 1 ? 1.5 : 0);
+      if (/\d/.test(s)) score += 2.2;
+      if (_SUMMARY_KEYWORDS.test(s)) score += 2.0;
+      if (s.length >= 45 && s.length <= 180) score += 1.0;
+      return { idx, s, score };
+    });
+
+    const chosen = [];
+    let curLen = 0;
+    scored.sort((a, b) => b.score - a.score).forEach(item => {
+      if (curLen + item.s.length + 1 <= maxChars || chosen.length === 0) {
+        chosen.push(item);
+        curLen += item.s.length + 1;
+      }
+    });
+    return chosen.sort((a, b) => a.idx - b.idx).map(i => i.s);
+  }
+
+  function _compactSections(sectionsRaw, mode = 'auto', maxChars = 480) {
+    const origCount = sectionsRaw.length;
+    let targetMax = origCount;
+    if (mode === 'executive') targetMax = 5;
+    else if (mode === 'balanced') targetMax = 9;
+    else if (mode === 'auto' && origCount > 8) targetMax = 7;
+
+    if (mode === 'full' || origCount <= targetMax) {
+      return {
+        summarized: false,
+        origCount,
+        sections: mode === 'full'
+          ? sectionsRaw
+          : sectionsRaw.map(s => ({ ...s, paragraphs: _summarizeParagraphs(s.paragraphs, maxChars) }))
+      };
+    }
+
+    // Score each section (keep first and last; pick highest-value informative ones in between)
+    const scored = sectionsRaw.map((s, idx) => {
+      const txt = `${s.title} ${s.paragraphs.join(' ')}`;
+      let score = (idx === 0 || idx === origCount - 1) ? 100 : 0;
+      if (s.imageUrl) score += 2.5;
+      if (/\d/.test(txt)) score += 2.5;
+      if (_SUMMARY_KEYWORDS.test(txt)) score += 2.5;
+      score += Math.min(3, s.paragraphs.join(' ').length / 200);
+      return { idx, s, score };
+    });
+
+    const picked = scored
+      .slice()
+      .sort((a, b) => b.score - a.score)
+      .slice(0, targetMax)
+      .sort((a, b) => a.idx - b.idx)
+      .map(item => ({
+        ...item.s,
+        paragraphs: _summarizeParagraphs(item.s.paragraphs, maxChars)
+      }));
+
+    return { summarized: true, origCount, sections: picked };
+  }
+
   function _buildStoryFromParsed(filename, sectionsRaw, opts = {}) {
+    const sumMode = opts.summaryMode || 'auto';
+    const maxChars = parseInt(opts.maxChars || '480', 10) || 480;
+    const compacted = _compactSections(sectionsRaw, sumMode, maxChars);
+    const workingSections = compacted.sections;
+
     const themeId = opts.theme || 'midcentury';
     const themes = (typeof mhThemes !== 'undefined') ? mhThemes : {};
     const t = themes[themeId] || { bg: '#0f0f0f', text: '#ffffff', accent: '#38bdf8' };
-    const baseTitle = (sectionsRaw[0]?.title && sectionsRaw[0].title.length <= 70)
-      ? sectionsRaw[0].title
+    const baseTitle = (workingSections[0]?.title && workingSections[0].title.length <= 70)
+      ? workingSections[0].title
       : filename.replace(/\.(pdf|docx|doc|txt|md)$/i, '').replace(/[_-]+/g, ' ');
 
     const builtSections = [];
     const firstImg = sectionsRaw.find(s => s.imageUrl)?.imageUrl || null;
-    const firstBody = sectionsRaw[0]?.paragraphs?.slice(0, 2).join(' ') || `Historia interactiva generada desde ${filename}`;
+    const summaryBadge = compacted.summarized
+      ? `Resumen automático (${compacted.origCount} → ${workingSections.length} secciones clave). `
+      : '';
+    const firstBody = summaryBadge + (workingSections[0]?.paragraphs?.slice(0, 2).join(' ') || `Historia interactiva generada desde ${filename}`);
 
     builtSections.push({
       id: 'sec_0',
       type: 'cover',
       title: baseTitle,
-      body: firstBody.slice(0, 240),
+      body: firstBody.slice(0, 260),
       bgColor: t.bg,
       textColor: t.text,
       accentColor: t.accent,
@@ -273,11 +351,11 @@
       layout: 'center'
     });
 
-    const startIdx = (sectionsRaw.length > 1 && sectionsRaw[0].title === baseTitle && sectionsRaw[0].paragraphs.length <= 2) ? 1 : 0;
+    const startIdx = (workingSections.length > 1 && workingSections[0].title === baseTitle && workingSections[0].paragraphs.length <= 2) ? 1 : 0;
     const layouts = ['left', 'right', 'center'];
 
-    for (let i = startIdx; i < sectionsRaw.length; i++) {
-      const sr = sectionsRaw[i];
+    for (let i = startIdx; i < workingSections.length; i++) {
+      const sr = workingSections[i];
       const bodyHtml = sr.paragraphs.map(p => `<p style="margin-bottom:8px;">${_esc(p)}</p>`).join('');
       builtSections.push({
         id: 'sec_' + builtSections.length,
@@ -347,6 +425,40 @@
     return story;
   };
 
+  window.summarizeCurrentMapStory = function (maxSections = 5) {
+    if (typeof mhData === 'undefined' || !Array.isArray(mhData.sections) || mhData.sections.length <= 2) {
+      return _toast('La historia actual ya es breve.', 'info');
+    }
+    const cover = mhData.sections.find(s => s.type === 'cover');
+    const metrics = mhData.sections.find(s => s.type === 'metrics');
+    const bodySecs = mhData.sections.filter(s => s.type !== 'cover' && s.type !== 'metrics' && s.type !== 'separator');
+    const rawList = bodySecs.map(s => ({
+      title: s.title || 'Sección',
+      paragraphs: [String(s.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean),
+      imageUrl: s.imageUrl || null,
+      origSec: s
+    }));
+    const comp = _compactSections(rawList, 'executive', 340);
+    const newSecs = [];
+    if (cover) newSecs.push(cover);
+    comp.sections.slice(0, maxSections).forEach((cs, idx) => {
+      const base = cs.origSec || {};
+      newSecs.push({
+        ...base,
+        id: 'sec_' + newSecs.length,
+        body: cs.paragraphs.map(p => `<p style="margin-bottom:8px;">${_esc(p)}</p>`).join('') || base.body
+      });
+    });
+    if (metrics) newSecs.push({ ...metrics, id: 'sec_' + newSecs.length });
+    const prevN = mhData.sections.length;
+    mhData.sections = newSecs;
+    mhSelectedSection = newSecs[0]?.id;
+    if (typeof renderMHSectionList === 'function') renderMHSectionList();
+    if (typeof renderMHPreview === 'function') renderMHPreview();
+    if (typeof renderMHEditor === 'function') renderMHEditor();
+    _toast(`Historia resumida: ${prevN} → ${newSecs.length} secciones`, 'success');
+  };
+
   window.openMHDocumentImportModal = function () {
     let modal = document.getElementById('mhDocImportModal');
     if (!modal) {
@@ -374,6 +486,26 @@
               <div class="text-[10px] text-zinc-400">Detecta títulos, párrafos, imágenes incrustadas e indicadores</div>
               <input id="mhDocFileInput" type="file" accept=".pdf,.docx,.txt,.md" class="hidden">
             </label>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[9px] font-black uppercase text-zinc-500 mb-1">Extensión / Resumen</label>
+                <select id="mhDocSummaryMode" class="w-full bg-zinc-100 rounded-xl px-3 py-2 text-xs font-bold text-zinc-800 outline-none">
+                  <option value="auto" selected>Automático (Resume si &gt; 8 págs.)</option>
+                  <option value="executive">Resumen Ejecutivo (4–6 págs.)</option>
+                  <option value="balanced">Resumen Medio (8–10 págs.)</option>
+                  <option value="full">Documento Completo (Sin resumir)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[9px] font-black uppercase text-zinc-500 mb-1">Detalle por Sección</label>
+                <select id="mhDocMaxChars" class="w-full bg-zinc-100 rounded-xl px-3 py-2 text-xs font-bold text-zinc-800 outline-none">
+                  <option value="280">Corto (~280 caracteres)</option>
+                  <option value="480" selected>Medio (~480 caracteres)</option>
+                  <option value="1400">Detallado (~1400 caracteres)</option>
+                </select>
+              </div>
+            </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
@@ -440,6 +572,8 @@
         try {
           await window.importDocumentToMapStory(f, {
             theme: document.getElementById('mhDocThemeSelect')?.value || 'midcentury',
+            summaryMode: document.getElementById('mhDocSummaryMode')?.value || 'auto',
+            maxChars: parseInt(document.getElementById('mhDocMaxChars')?.value || '480', 10),
             includeImages: !!document.getElementById('mhDocIncludeImages')?.checked,
             extractMetrics: !!document.getElementById('mhDocExtractMetrics')?.checked
           });
