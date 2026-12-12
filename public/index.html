@@ -31733,8 +31733,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             : `<polygon points="12,2 21,20 3,20" fill="${col}" stroke="#ffffff" stroke-width="1.5"/>`));
 
       const addHead = (pFrom, pTo) => {
-        // 0 deg = North (+lat), 90 deg = East (+lng)
-        const angDeg = Math.atan2(pTo[0] - pFrom[0], pTo[1] - pFrom[1]) * 180 / Math.PI;
+        // Compute exact screen-pixel tangent so the arrowhead aligns 100% flush with straight or curved lines
+        let angDeg;
+        if (typeof state !== 'undefined' && state.map && typeof state.map.latLngToLayerPoint === 'function') {
+          const ptA = state.map.latLngToLayerPoint([pFrom[1], pFrom[0]]);
+          const ptB = state.map.latLngToLayerPoint([pTo[1], pTo[0]]);
+          angDeg = Math.atan2(ptB.x - ptA.x, -(ptB.y - ptA.y)) * 180 / Math.PI;
+        } else {
+          const cosLat = Math.cos(((pFrom[1] + pTo[1]) / 2) * Math.PI / 180) || 1;
+          angDeg = Math.atan2((pTo[0] - pFrom[0]) * cosLat, pTo[1] - pFrom[1]) * 180 / Math.PI;
+        }
         const icon = L.divIcon({
           className: 'line-arrow-head',
           html: `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" style="transform:rotate(${angDeg.toFixed(1)}deg);overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));">${shapeSvg}</svg>`,
@@ -31743,9 +31751,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
         L.marker([pTo[1], pTo[0]], { icon, interactive: false, zIndexOffset: 600 }).addTo(grp);
       };
-      // Use original un-curved geometry for arrow bearing so curving the line never rotates the arrowhead
-      const arrowSource = layer._origLineGeoJson || layer.geoJson;
-      const feats = Array.isArray(arrowSource) ? (arrowSource[0]?.features || []) : (arrowSource?.features || (arrowSource?.type === 'Feature' ? [arrowSource] : []));
+      // Always use current layer.geoJson so the arrowhead rotates to stay aligned with the curved tangent
+      const feats = Array.isArray(layer.geoJson) ? (layer.geoJson[0]?.features || []) : (layer.geoJson?.features || (layer.geoJson?.type === 'Feature' ? [layer.geoJson] : []));
       feats.forEach(f => {
         const gt = f.geometry?.type;
         const lines = gt === 'LineString' ? [f.geometry.coordinates] : (gt === 'MultiLineString' ? f.geometry.coordinates : []);
