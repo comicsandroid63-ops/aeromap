@@ -5342,6 +5342,16 @@
             <input type="color" id="fvArrowColor" value="#0f172a" oninput="setFloatingArrowOptions()" class="w-full h-7 rounded-lg border border-zinc-200 cursor-pointer p-0.5 bg-white">
           </div>
         </div>
+        <div class="grid grid-cols-2 gap-2 items-center">
+          <div>
+            <label class="text-[8px] font-bold uppercase text-zinc-400">Color Contorno</label>
+            <input type="color" id="fvArrowStrokeColor" value="#ffffff" oninput="setFloatingArrowOptions()" class="w-full h-7 rounded-lg border border-zinc-200 cursor-pointer p-0.5 bg-white">
+          </div>
+          <div>
+            <div class="flex justify-between text-[8px] font-bold uppercase text-zinc-400 mb-1"><span>Grosor Contorno</span><span id="fvArrowStrokeWVal" class="text-indigo-600 font-mono">1.5px</span></div>
+            <input type="range" id="fvArrowStrokeWidth" min="0" max="4" step="0.5" value="1.5" oninput="setFloatingArrowOptions()" class="w-full accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+          </div>
+        </div>
       </div>
 
       <!-- SECCIÓN 3: PUNTOS / MARCADORES (Condicional) -->
@@ -30898,6 +30908,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           const szEl = document.getElementById('fvArrowSize'); if (szEl) szEl.value = sz;
           const szV = document.getElementById('fvArrowSizeVal'); if (szV) szV.textContent = sz + ' px';
           const acEl = document.getElementById('fvArrowColor'); if (acEl) acEl.value = layer.arrowColor || layer.strokeColor || '#0f172a';
+          const ascEl = document.getElementById('fvArrowStrokeColor'); if (ascEl) ascEl.value = layer.arrowStrokeColor || '#ffffff';
+          const asw = layer.arrowStrokeWidth ?? 1.5;
+          const aswEl = document.getElementById('fvArrowStrokeWidth'); if (aswEl) aswEl.value = asw;
+          const aswV = document.getElementById('fvArrowStrokeWVal'); if (aswV) aswV.textContent = asw + 'px';
         }
       }
       const pointRow = document.getElementById('fvPointRadiusRow');
@@ -31710,8 +31724,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.lineArrow = document.getElementById('fvArrowDir')?.value || 'end';
       layer.arrowSize = parseInt(document.getElementById('fvArrowSize')?.value || '18', 10);
       layer.arrowColor = document.getElementById('fvArrowColor')?.value || '#0f172a';
+      layer.arrowStrokeColor = document.getElementById('fvArrowStrokeColor')?.value || '#ffffff';
+      const swRaw = parseFloat(document.getElementById('fvArrowStrokeWidth')?.value);
+      layer.arrowStrokeWidth = Number.isFinite(swRaw) ? swRaw : 1.5;
       const szV = document.getElementById('fvArrowSizeVal');
       if (szV) szV.textContent = layer.arrowSize + ' px';
+      const swV = document.getElementById('fvArrowStrokeWVal');
+      if (swV) swV.textContent = layer.arrowStrokeWidth + 'px';
       syncLineArrowsOnMap(layer);
       renderFloatingStylePreview(layer);
       if (typeof debouncedSave === 'function') debouncedSave(layer);
@@ -31722,15 +31741,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (!layer?.lineArrow || !layer?.geoJson?.features?.length) return null;
       const grp = L.featureGroup();
       const col = layer.arrowColor || layer.strokeColor || layer.color || '#0f172a';
+      const sCol = layer.arrowStrokeColor || '#ffffff';
+      const sW = layer.arrowStrokeWidth ?? 1.5;
       const sz = layer.arrowSize || Math.max(14, Math.min(28, 12 + (layer.strokeWidth || 2) * 2));
       const aStyle = layer.arrowStyle || 'triangle';
       const shapeSvg = aStyle === 'chevron'
         ? `<polyline points="3,19 12,3 21,19" fill="none" stroke="${col}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`
         : (aStyle === 'diamond'
-          ? `<polygon points="12,2 20,12 12,22 4,12" fill="${col}" stroke="#ffffff" stroke-width="1.5"/>`
+          ? `<polygon points="12,2 20,12 12,22 4,12" fill="${col}" stroke="${sCol}" stroke-width="${sW}"/>`
           : (aStyle === 'stealth'
-            ? `<polygon points="12,2 22,20 12,15 2,20" fill="${col}" stroke="#ffffff" stroke-width="1.5"/>`
-            : `<polygon points="12,2 21,20 3,20" fill="${col}" stroke="#ffffff" stroke-width="1.5"/>`));
+            ? `<polygon points="12,2 22,20 12,15 2,20" fill="${col}" stroke="${sCol}" stroke-width="${sW}"/>`
+            : `<polygon points="12,2 21,20 3,20" fill="${col}" stroke="${sCol}" stroke-width="${sW}"/>`));
 
       const addHead = (pFrom, pTo) => {
         // Compute exact screen-pixel tangent so the arrowhead aligns 100% flush with straight or curved lines
