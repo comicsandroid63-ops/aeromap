@@ -29490,6 +29490,33 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         pointIcon: opts.pointIcon || '',
         dashArray: opts.dashArray || null,
         fillPattern: opts.fillPattern || null,
+        patternSize: opts.patternSize || 12,
+        pointChart: opts.pointChart || null,
+        lineArrow: opts.lineArrow || null,
+        arrowStyle: opts.arrowStyle || 'triangle',
+        arrowSize: opts.arrowSize || null,
+        arrowColor: opts.arrowColor || null,
+        arrowStrokeColor: opts.arrowStrokeColor || '#ffffff',
+        arrowStrokeWidth: opts.arrowStrokeWidth ?? 1.5,
+        lineCurve: opts.lineCurve || 0,
+        graduatedClasses: opts.graduatedClasses || null,
+        graduatedRange: opts.graduatedRange || null,
+        graduatedColorStart: opts.graduatedColorStart || null,
+        graduatedColorEnd: opts.graduatedColorEnd || null,
+        proportionalConfig: opts.proportionalConfig || null,
+        bivariateConfig: opts.bivariateConfig || null,
+        dotDensityConfig: opts.dotDensityConfig || null,
+        heatmapConfig: opts.heatmapConfig || null,
+        invertedConfig: opts.invertedConfig || null,
+        minZoomVis: opts.minZoomVis ?? 0,
+        maxZoomVis: opts.maxZoomVis ?? 22,
+        varyOpacityField: opts.varyOpacityField || '',
+        varyRotationField: opts.varyRotationField || '',
+        pointArrange: opts.pointArrange || 'none',
+        drawEffect: opts.drawEffect || 'none',
+        blendMode: opts.blendMode || 'normal',
+        isLines: opts.isLines || false,
+        isLineGroup: opts.isLineGroup || false,
       };
 
 
@@ -29740,7 +29767,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (layer.visible) {
           layer.mapLayer.addTo(state.map);
           syncLayerOrder();
-
+      }
+      if (layer.pointChart && layer.pointChart.type && layer.pointChart.type !== 'none' && typeof applyPointChartStyle === 'function') {
+          applyPointChartStyle(layer);
+      }
+      if (layer.lineArrow && typeof syncLineArrowsOnMap === 'function') {
+          syncLineArrowsOnMap(layer);
+      }
+      if ((layer.blendMode || layer.drawEffect || layer.varyRotationField || layer.pointArrange !== 'none') && typeof applyAdvancedLayerRendering === 'function') {
+          applyAdvancedLayerRendering(layer);
       }
       
       // PERSISTIR EN BD / CLOUDFLARE R2
@@ -29781,7 +29816,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           user_id: usrId,
           storage_url: layer.storageUrl || (layer.isWMS ? (layer.wmsUrl + '#' + layer.wmsLayerName) : layer.wmsUrl),
           config: {
-             geoJson: (layer.type === 'vector' && layer.geoJson && !layer.storageUrl && JSON.stringify(layer.geoJson).length < 200000) ? layer.geoJson : undefined,
+             geoJson: (layer.type === 'vector' && layer.geoJson && (!layer.storageUrl || layer._geoJsonModified) && JSON.stringify(layer.geoJson).length < 200000) ? layer.geoJson : undefined,
              visible: layer.visible, // Persistence of visibility
              color: layer.color,
              strokeColor: layer.strokeColor,
@@ -29789,6 +29824,36 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              opacity: layer.opacity,
              fillOpacity: layer.fillOpacity,
              strokeOpacity: layer.strokeOpacity,
+             dashArray: layer.dashArray,
+             fillPattern: layer.fillPattern,
+             patternSize: layer.patternSize,
+             pointSize: layer.pointSize,
+             pointChart: layer.pointChart,
+             lineArrow: layer.lineArrow,
+             arrowStyle: layer.arrowStyle,
+             arrowSize: layer.arrowSize,
+             arrowColor: layer.arrowColor,
+             arrowStrokeColor: layer.arrowStrokeColor,
+             arrowStrokeWidth: layer.arrowStrokeWidth,
+             lineCurve: layer.lineCurve,
+             graduatedClasses: layer.graduatedClasses,
+             graduatedRange: layer.graduatedRange,
+             graduatedColorStart: layer.graduatedColorStart,
+             graduatedColorEnd: layer.graduatedColorEnd,
+             proportionalConfig: layer.proportionalConfig,
+             bivariateConfig: layer.bivariateConfig,
+             dotDensityConfig: layer.dotDensityConfig,
+             heatmapConfig: layer.heatmapConfig,
+             invertedConfig: layer.invertedConfig,
+             rules: layer.rules,
+             minZoomVis: layer.minZoomVis,
+             maxZoomVis: layer.maxZoomVis,
+             varyOpacityField: layer.varyOpacityField,
+             varyRotationField: layer.varyRotationField,
+             pointArrange: layer.pointArrange,
+             drawEffect: layer.drawEffect,
+             isLines: layer.isLines,
+             isLineGroup: layer.isLineGroup,
              showLabels: layer.showLabels,
              labelField: layer.labelField,
              labelSize: layer.labelSize,
@@ -31716,6 +31781,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
       }
       layer.geoJson = base;
+      layer._geoJsonModified = true;
 
       const wasOn = layer.mapLayer && state?.map?.hasLayer(layer.mapLayer);
       if (layer.mapLayer && state?.map) { try { state.map.removeLayer(layer.mapLayer); } catch (_) {} }
@@ -31938,6 +32004,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
 
       layer.geoJson = newFc;
+      layer._geoJsonModified = true;
       layer.lineArrow = null;
       syncLineArrowsOnMap(layer);
       const newType = outFeats[0].geometry?.type || '';
