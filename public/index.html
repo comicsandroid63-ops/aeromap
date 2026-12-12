@@ -13218,7 +13218,7 @@
             <!-- Caja 1: Leyenda (Abajo Izquierda - ~60% ancho) -->
             <div id="layoutLegendContainer" onclick="layoutSelectElement('legend')" class="absolute cursor-move group z-20 flex flex-col p-3 bg-white border-[1.5px] border-black shadow-none overflow-hidden" style="width: 116mm; height: 92mm; top: 195mm; left: 10mm; border-radius: 0px !important;">
                 <div id="layoutLegend" class="flex flex-col gap-2 w-full h-full">
-                    <span contenteditable="true" spellcheck="false" id="layoutLegendTitle" class="text-[10px] font-black uppercase tracking-wider text-black border-b border-black pb-1 outline-none cursor-text">Leyenda</span>
+                    <span contenteditable="true" spellcheck="false" id="layoutLegendTitle" oninput="if (typeof _ensureLegendSettings === 'function') { _ensureLegendSettings().title = this.textContent; const inp = document.getElementById('legendTitleInput'); if (inp && document.activeElement !== inp) inp.value = this.textContent; }" class="text-[10px] font-black uppercase tracking-wider text-black border-b border-black pb-1 outline-none cursor-text">Leyenda</span>
                     <div id="layoutLegendList" class="flex-1 overflow-y-auto custom-scrollbar pr-1 grid grid-cols-2 gap-x-4 gap-y-2 text-[8px] font-sans">
                         <!-- Legend items injected here -->
                     </div>
@@ -14457,10 +14457,44 @@
             </div>
 
             <!-- 5. LEYENDA PROPS -->
-            <div id="props-legend" class="hidden flex-col gap-4">
-                <div class="flex flex-col gap-1.5">
+            <div id="props-legend" class="hidden flex-col gap-3.5">
+                <!-- Título y Encabezado -->
+                <div class="flex flex-col gap-2 p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
+                    <div class="flex items-center justify-between">
+                        <label class="text-[9px] font-black uppercase tracking-wider text-zinc-700">Título y Encabezado</label>
+                        <label class="flex items-center gap-1.5 text-[9px] font-bold text-zinc-600 cursor-pointer">
+                            <input type="checkbox" id="legendShowTitleChk" checked onchange="legendUpdateSetting('showTitle', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                            <span>Mostrar</span>
+                        </label>
+                    </div>
+                    <input type="text" id="legendTitleInput" value="Leyenda" oninput="legendUpdateSetting('title', this.value)" placeholder="Título de la leyenda..." class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-800 outline-none focus:ring-1 focus:ring-black">
+                    <div class="grid grid-cols-2 gap-2 items-center">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[8px] font-bold uppercase text-zinc-500">Tam:</span>
+                            <input type="number" id="legendTitleSizeNum" value="10" min="7" max="28" oninput="legendUpdateSetting('titleFontSize', parseFloat(this.value) || 10)" class="w-14 bg-white border border-zinc-200 rounded-lg p-1 text-xs font-bold text-center text-zinc-800 outline-none">
+                        </div>
+                        <div class="flex items-center justify-end gap-1">
+                            <button type="button" onclick="legendUpdateSetting('titleAlign', 'left')" id="legend-align-left" class="w-7 h-7 rounded-lg bg-white border border-zinc-200 hover:bg-zinc-100 flex items-center justify-center text-zinc-700" title="Alinear título a la izquierda">
+                                <span class="material-symbols-outlined text-[14px]">format_align_left</span>
+                            </button>
+                            <button type="button" onclick="legendUpdateSetting('titleAlign', 'center')" id="legend-align-center" class="w-7 h-7 rounded-lg bg-white border border-zinc-200 hover:bg-zinc-100 flex items-center justify-center text-zinc-700" title="Centrar título">
+                                <span class="material-symbols-outlined text-[14px]">format_align_center</span>
+                            </button>
+                            <button type="button" onclick="legendUpdateSetting('titleAlign', 'right')" id="legend-align-right" class="w-7 h-7 rounded-lg bg-white border border-zinc-200 hover:bg-zinc-100 flex items-center justify-center text-zinc-700" title="Alinear título a la derecha">
+                                <span class="material-symbols-outlined text-[14px]">format_align_right</span>
+                            </button>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-1.5 text-[9px] font-bold text-zinc-600 cursor-pointer pt-0.5">
+                        <input type="checkbox" id="legendTitleDividerChk" checked onchange="legendUpdateSetting('showTitleDivider', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                        <span>Línea separadora bajo título</span>
+                    </label>
+                </div>
+
+                <!-- Diseño, Columnas y Espaciado -->
+                <div class="flex flex-col gap-2">
                     <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Diseño de Leyenda</label>
-                    <select onchange="layoutUpdateLegendStyle(this.value)" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-bold text-zinc-800 outline-none">
+                    <select id="legendDesignSelect" onchange="layoutUpdateLegendStyle(this.value)" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-800 outline-none">
                         <option value="classic">Estándar (Vertical)</option>
                         <option value="modern-card">Tarjetas Modernas</option>
                         <option value="row-horizontal">Fila Horizontal</option>
@@ -14472,43 +14506,139 @@
                         <option value="geometric-round">Geométrico (Circular)</option>
                         <option value="bold-outline">Etiquetas Gruesas</option>
                     </select>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Tamaño (px)</label>
-                    <div class="flex items-center gap-2">
-                        <input type="range" min="7" max="24" value="9" oninput="document.getElementById('legend-size-num').value = this.value; layoutUpdateStyle('legend', 'fontSize', this.value)" class="flex-1 accent-black cursor-pointer">
-                        <input type="number" id="legend-size-num" value="9" min="7" max="24" oninput="layoutUpdateStyle('legend', 'fontSize', this.value)" class="w-14 bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-xs font-bold text-center text-zinc-800 outline-none">
+
+                    <div class="flex flex-col gap-1 pt-1">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Columnas</label>
+                            <button type="button" onclick="legendFitContentHeight()" class="text-[8px] font-black uppercase px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-700" title="Ajustar altura de caja al contenido">Ajustar alto</button>
+                        </div>
+                        <div class="grid grid-cols-5 gap-1">
+                            <button type="button" onclick="legendUpdateSetting('columns', 'auto')" data-legend-col="auto" class="py-1.5 rounded-lg text-[9px] font-bold border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700">Auto</button>
+                            <button type="button" onclick="legendUpdateSetting('columns', 1)" data-legend-col="1" class="py-1.5 rounded-lg text-[9px] font-bold border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700">1</button>
+                            <button type="button" onclick="legendUpdateSetting('columns', 2)" data-legend-col="2" class="py-1.5 rounded-lg text-[9px] font-bold border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700">2</button>
+                            <button type="button" onclick="legendUpdateSetting('columns', 3)" data-legend-col="3" class="py-1.5 rounded-lg text-[9px] font-bold border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700">3</button>
+                            <button type="button" onclick="legendUpdateSetting('columns', 4)" data-legend-col="4" class="py-1.5 rounded-lg text-[9px] font-bold border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700">4</button>
+                        </div>
                     </div>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Color</label>
-                    <div class="flex items-center gap-2">
-                        <input type="color" value="#000000" oninput="layoutUpdateStyle('legend', 'color', this.value)" class="w-8 h-8 rounded-lg border border-zinc-200 cursor-pointer p-0 bg-transparent">
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#000000')" class="w-4 h-4 rounded-full bg-black border border-zinc-300 hover:scale-125 transition-transform" title="Negro"></button>
-                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#ef4444')" class="w-4 h-4 rounded-full bg-red-500 border border-zinc-300 hover:scale-125 transition-transform" title="Rojo"></button>
-                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#2563eb')" class="w-4 h-4 rounded-full bg-blue-600 border border-zinc-300 hover:scale-125 transition-transform" title="Azul"></button>
-                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#ffffff')" class="w-4 h-4 rounded-full bg-white border border-zinc-400 hover:scale-125 transition-transform" title="Blanco"></button>
+
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center justify-between text-[8px] font-black uppercase text-zinc-500">
+                                <span>Espaciado</span><span id="legendGapVal">8px</span>
+                            </div>
+                            <input type="range" id="legendGapRange" min="2" max="20" value="8" oninput="legendUpdateSetting('itemGap', parseInt(this.value, 10))" class="w-full accent-black cursor-pointer">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center justify-between text-[8px] font-black uppercase text-zinc-500">
+                                <span>Margen Int.</span><span id="legendPadVal">12px</span>
+                            </div>
+                            <input type="range" id="legendPadRange" min="4" max="28" value="12" oninput="legendUpdateSetting('containerPadding', parseInt(this.value, 10))" class="w-full accent-black cursor-pointer">
                         </div>
                     </div>
                 </div>
-                <div class="flex flex-col gap-1.5">
-                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Estilos</label>
-                    <div class="flex items-center gap-1">
-                        <button onclick="layoutToggleFormat('legend', 'bold')" id="fmt-legend-bold" class="w-8 h-8 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition-colors" title="Negrita">
-                            <span class="material-symbols-outlined text-[16px]">format_bold</span>
-                        </button>
-                        <button onclick="layoutToggleFormat('legend', 'italic')" id="fmt-legend-italic" class="w-8 h-8 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition-colors" title="Cursiva">
-                            <span class="material-symbols-outlined text-[16px]">format_italic</span>
-                        </button>
-                        <button onclick="layoutToggleFormat('legend', 'underline')" id="fmt-legend-underline" class="w-8 h-8 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition-colors" title="Subrayado">
-                            <span class="material-symbols-outlined text-[16px]">format_underlined</span>
-                        </button>
+
+                <!-- Símbolos / Muestras -->
+                <div class="flex flex-col gap-2 p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
+                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-700">Símbolos y Muestras</label>
+                    <select id="legendSwatchShapeSelect" onchange="legendUpdateSetting('swatchShape', this.value)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[11px] font-bold text-zinc-800 outline-none">
+                        <option value="auto">Automático (según geometría)</option>
+                        <option value="rect">Rectángulo</option>
+                        <option value="square">Cuadrado</option>
+                        <option value="rounded">Bordes Redondeados</option>
+                        <option value="circle">Círculo</option>
+                    </select>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center justify-between text-[8px] font-black uppercase text-zinc-500">
+                                <span>Ancho</span><span id="legendSwatchWVal">16px</span>
+                            </div>
+                            <input type="range" id="legendSwatchWRange" min="8" max="36" value="16" oninput="legendUpdateSetting('swatchWidth', parseInt(this.value, 10))" class="w-full accent-black cursor-pointer">
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center justify-between text-[8px] font-black uppercase text-zinc-500">
+                                <span>Alto</span><span id="legendSwatchHVal">11px</span>
+                            </div>
+                            <input type="range" id="legendSwatchHRange" min="6" max="24" value="11" oninput="legendUpdateSetting('swatchHeight', parseInt(this.value, 10))" class="w-full accent-black cursor-pointer">
+                        </div>
                     </div>
                 </div>
-                            <div class="flex flex-col gap-2 pt-2 border-t border-zinc-200">
-                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Capas Visibles en Leyenda</label>
-                    <div class="space-y-2 max-h-48 overflow-y-auto custom-scrollbar p-1" id="layoutLegendToggles">
+
+                <!-- Tipografía y Color -->
+                <div class="flex flex-col gap-2">
+                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Tipografía y Color</label>
+                    <select id="legendFontSelect" onchange="layoutUpdateStyle('legend', 'fontFamily', this.value)" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-800 outline-none">
+                        <option value="Inter">Inter (SIG Moderno)</option>
+                        <option value="Montserrat">Montserrat</option>
+                        <option value="Roboto">Roboto</option>
+                        <option value="Playfair Display">Playfair Display (Clásico)</option>
+                        <option value="Georgia">Georgia (Editorial)</option>
+                        <option value="Courier New">Courier New (Técnico)</option>
+                    </select>
+                    <div class="flex items-center gap-2">
+                        <input type="range" id="legend-size-range" min="6" max="24" value="9" oninput="document.getElementById('legend-size-num').value = this.value; layoutUpdateStyle('legend', 'fontSize', this.value)" class="flex-1 accent-black cursor-pointer">
+                        <input type="number" id="legend-size-num" value="9" min="6" max="24" oninput="document.getElementById('legend-size-range').value = this.value; layoutUpdateStyle('legend', 'fontSize', this.value)" class="w-14 bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-xs font-bold text-center text-zinc-800 outline-none">
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <input type="color" id="legendColorInput" value="#000000" oninput="layoutUpdateStyle('legend', 'color', this.value)" class="w-7 h-7 rounded-lg border border-zinc-200 cursor-pointer p-0 bg-transparent">
+                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#000000')" class="w-4 h-4 rounded-full bg-black border border-zinc-300 hover:scale-125 transition-transform" title="Negro"></button>
+                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#334155')" class="w-4 h-4 rounded-full bg-slate-700 border border-zinc-300 hover:scale-125 transition-transform" title="Gris Pizarra"></button>
+                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#2563eb')" class="w-4 h-4 rounded-full bg-blue-600 border border-zinc-300 hover:scale-125 transition-transform" title="Azul"></button>
+                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#15803d')" class="w-4 h-4 rounded-full bg-green-700 border border-zinc-300 hover:scale-125 transition-transform" title="Verde"></button>
+                            <button type="button" onclick="layoutUpdateStyle('legend', 'color', '#ffffff')" class="w-4 h-4 rounded-full bg-white border border-zinc-400 hover:scale-125 transition-transform" title="Blanco"></button>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button type="button" onclick="layoutToggleFormat('legend', 'bold')" id="fmt-legend-bold" class="w-7 h-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition-colors" title="Negrita">
+                                <span class="material-symbols-outlined text-[15px]">format_bold</span>
+                            </button>
+                            <button type="button" onclick="layoutToggleFormat('legend', 'italic')" id="fmt-legend-italic" class="w-7 h-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition-colors" title="Cursiva">
+                                <span class="material-symbols-outlined text-[15px]">format_italic</span>
+                            </button>
+                            <button type="button" onclick="layoutToggleFormat('legend', 'underline')" id="fmt-legend-underline" class="w-7 h-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 transition-colors" title="Subrayado">
+                                <span class="material-symbols-outlined text-[15px]">format_underlined</span>
+                            </button>
+                            <button type="button" onclick="legendToggleUppercase()" id="fmt-legend-upper" class="w-7 h-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-800 text-[9px] font-black transition-colors" title="Mayúsculas">AA</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Opciones de Contenido -->
+                <div class="flex flex-col gap-1.5 p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
+                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-700 mb-0.5">Contenido Cartográfico</label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Solo capas visibles en mapa</span>
+                        <input type="checkbox" id="legendOnlyMapVisibleChk" checked onchange="legendUpdateSetting('onlyMapVisible', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Encabezado de capa en clases</span>
+                        <input type="checkbox" id="legendShowHeadersChk" checked onchange="legendUpdateSetting('showLayerHeaders', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Conteo de elementos (N)</span>
+                        <input type="checkbox" id="legendShowCountChk" onchange="legendUpdateSetting('showFeatureCount', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Clases / Rampa en rásters</span>
+                        <input type="checkbox" id="legendShowRasterClassesChk" checked onchange="legendUpdateSetting('showRasterClasses', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Incluir trazos dibujados</span>
+                        <input type="checkbox" id="legendIncludeDrawnChk" onchange="legendUpdateSetting('includeDrawnItems', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                </div>
+
+                <!-- Gestor de Capas Visibles en Leyenda -->
+                <div class="flex flex-col gap-2 pt-2 border-t border-zinc-200">
+                    <div class="flex items-center justify-between gap-1">
+                        <label class="text-[9px] font-black uppercase tracking-wider text-zinc-600">Capas Visibles en Leyenda</label>
+                        <div class="flex items-center gap-1">
+                            <button type="button" onclick="legendToggleAllLayers(true)" class="px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-[8px] font-black uppercase text-zinc-700" title="Mostrar todas en leyenda">Todas</button>
+                            <button type="button" onclick="legendToggleAllLayers(false)" class="px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-[8px] font-black uppercase text-zinc-700" title="Ocultar todas de la leyenda">Ninguna</button>
+                            <button type="button" onclick="legendResetLayersOrderAndNames()" class="px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-[8px] font-black uppercase text-zinc-700" title="Restablecer orden y nombres">Reset</button>
+                        </div>
+                    </div>
+                    <input type="text" id="legendLayersSearchInput" oninput="legendFilterTogglesList(this.value)" placeholder="Filtrar capa..." class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-semibold text-zinc-700 outline-none focus:ring-1 focus:ring-black">
+                    <div class="space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar p-1" id="layoutLegendToggles">
                         <!-- Auto-generated toggles -->
                     </div>
                 </div>
@@ -41132,6 +41262,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) {
         renderLayoutRasterChart();
       }
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
       if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
@@ -41153,6 +41284,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) {
           renderLayoutRasterChart();
         }
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
         if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
       }, 60);
     }
@@ -41163,6 +41295,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (layer.rendererParams) layer.rendererParams.customColors = null;
       renderRasterClassColorsUI(layer);
       rebuildRasterLayer(layer);
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
       if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
@@ -44697,6 +44830,27 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         titleProps: { top: '2mm', left: '10mm', width: '190mm', height: '8mm' },
         metadata: { top: '248mm', left: '130mm', width: '70mm', height: '39mm' },
         legend: { top: '195mm', left: '10mm', width: '116mm', height: '92mm' },
+        legendSettings: {
+            title: 'Leyenda',
+            showTitle: true,
+            titleAlign: 'left',
+            titleFontSize: 10,
+            showTitleDivider: true,
+            columns: 'auto',
+            itemGap: 8,
+            containerPadding: 12,
+            swatchWidth: 16,
+            swatchHeight: 11,
+            swatchShape: 'auto',
+            onlyMapVisible: true,
+            showLayerHeaders: true,
+            showFeatureCount: false,
+            showRasterClasses: true,
+            includeDrawnItems: false,
+            uppercaseLabels: true,
+            layerOrder: [],
+            layerStates: {}
+        },
         overview: { top: '195mm', left: '130mm', width: '70mm', height: '50mm' },
         rasterChart: { top: '135mm', left: '118mm', width: '78mm', height: '52mm', chartType: 'bar', layerId: 'auto', title: 'Distribución de Clases (%)', showValues: true },
         scale: { top: '165mm', left: '14mm', width: '58mm', height: '16mm' },
@@ -46854,155 +47008,619 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof layoutRefreshElementsList === 'function') layoutRefreshElementsList();
     }
 
-    function layoutUpdateLegend() {
-        const legendList = document.getElementById('layoutLegendList');
-        const toggles = document.getElementById('layoutLegendToggles');
-        
-        legendList.innerHTML = '';
-        toggles.innerHTML = '';
-        const design = layoutConfig.styles.legend.design;
+    function _ensureLegendSettings() {
+        if (!layoutConfig.styles) layoutConfig.styles = {};
+        if (!layoutConfig.styles.legend) {
+            layoutConfig.styles.legend = { fontSize: 8.5, color: '#000000', fontFamily: 'Inter', bold: false, italic: false, underline: false, design: 'classic' };
+        }
+        const defaults = {
+            title: 'Leyenda',
+            showTitle: true,
+            titleAlign: 'left',
+            titleFontSize: 10,
+            showTitleDivider: true,
+            columns: 'auto',
+            itemGap: 8,
+            containerPadding: 12,
+            swatchWidth: 16,
+            swatchHeight: 11,
+            swatchShape: 'auto',
+            onlyMapVisible: true,
+            showLayerHeaders: true,
+            showFeatureCount: false,
+            showRasterClasses: true,
+            includeDrawnItems: false,
+            uppercaseLabels: true,
+            layerOrder: [],
+            layerStates: {}
+        };
+        if (!layoutConfig.legendSettings || typeof layoutConfig.legendSettings !== 'object') {
+            layoutConfig.legendSettings = JSON.parse(JSON.stringify(defaults));
+        } else {
+            Object.keys(defaults).forEach(k => {
+                if (layoutConfig.legendSettings[k] === undefined) {
+                    layoutConfig.legendSettings[k] = Array.isArray(defaults[k]) ? [] : (typeof defaults[k] === 'object' && defaults[k] !== null ? {} : defaults[k]);
+                }
+            });
+        }
+        return layoutConfig.legendSettings;
+    }
+    window._ensureLegendSettings = _ensureLegendSettings;
 
-        // Apply grid/flex styles based on design
-        legendList.className = 'flex flex-wrap gap-x-6 gap-y-3'; // Reset
-        if (design === 'grid-compact') legendList.className = 'grid grid-cols-2 gap-4';
-        else if (design === 'row-horizontal') legendList.className = 'flex flex-row gap-8 items-center';
+    function _escLegendHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
-        const visibleLayers = (state.layers || []).filter(l => l.visible !== false);
-        if (visibleLayers.length === 0) {
-            let hasDrawn = false;
-            if (state.drawnItems && typeof state.drawnItems.eachLayer === 'function') {
-                state.drawnItems.eachLayer(() => { hasDrawn = true; });
+    function _getLegendLayerGeomKind(l) {
+        if (!l) return 'polygon';
+        if (l.type === 'raster') return 'raster';
+        if (l.isPoints || l.isPointGroup) return 'point';
+        const feats = l.geoJson?.features || [];
+        for (let i = 0; i < Math.min(feats.length, 5); i++) {
+            const gt = String(feats[i]?.geometry?.type || '').toLowerCase();
+            if (gt.includes('line')) return 'line';
+            if (gt.includes('point')) return 'point';
+            if (gt.includes('polygon')) return 'polygon';
+        }
+        return 'polygon';
+    }
+
+    function _getLegendCandidateLayers() {
+        const ls = _ensureLegendSettings();
+        const hasLockedSnap = !!(layoutConfig?.viewLocked && Array.isArray(layoutConfig?.lockedLayersSnapshot));
+        const hasLockedIds = !!(layoutConfig?.viewLocked && Array.isArray(layoutConfig?.lockedLayerIds));
+        let sourceList = hasLockedSnap ? layoutConfig.lockedLayersSnapshot : (state.layers || []);
+        if (!Array.isArray(sourceList)) sourceList = [];
+
+        let candidates = sourceList.filter(l => {
+            if (!l) return false;
+            if (!ls.onlyMapVisible) return true;
+            if (hasLockedSnap) return true;
+            if (hasLockedIds) return layoutConfig.lockedLayerIds.includes(l.id);
+            return l.visible !== false;
+        });
+
+        const order = Array.isArray(ls.layerOrder) ? ls.layerOrder.map(String) : [];
+        const byKey = new Map();
+        candidates.forEach(l => byKey.set(String(l.id), l));
+
+        const ordered = [];
+        order.forEach(k => {
+            if (byKey.has(k)) {
+                ordered.push(byKey.get(k));
+                byKey.delete(k);
             }
-            if (!hasDrawn) {
-                const emptyItem = document.createElement('div');
-                emptyItem.className = 'text-[9px] text-zinc-400 italic py-1';
-                emptyItem.textContent = 'Mapa Base / Sin capas adicionales';
-                legendList.appendChild(emptyItem);
-                return;
+        });
+        candidates.forEach(l => {
+            const k = String(l.id);
+            if (byKey.has(k)) {
+                ordered.push(l);
+                byKey.delete(k);
+            }
+        });
+        ls.layerOrder = ordered.map(l => String(l.id));
+        return ordered;
+    }
+
+    function _renderLegendSwatchHtml(l, ls, design, iconClass, customFill, customStroke) {
+        const sw = Math.max(8, parseInt(ls.swatchWidth || 16, 10));
+        const sh = Math.max(6, parseInt(ls.swatchHeight || 11, 10));
+        const shape = ls.swatchShape || 'auto';
+        const kind = _getLayerGeometryKindForLegend(l);
+
+        if (kind === 'raster' && shape === 'auto') {
+            if (l.renderer === 'pseudocolor' || l.rendererParams?.colormap) {
+                const cols = (typeof _getEffectiveClassColors === 'function' && l.renderer === 'pseudocolor')
+                    ? _getEffectiveClassColors(l)
+                    : (typeof _sampleRampHex === 'function'
+                        ? [0, 0.25, 0.5, 0.75, 1].map(t => _sampleRampHex(l.rendererParams?.colormap || 'viridis', t, !!l.rendererParams?.invert))
+                        : ['#440154', '#31688e', '#35b779', '#fde725']);
+                return `<span style="width:${sw}px;height:${sh}px;background:linear-gradient(to right, ${cols.join(',')});border:1px solid rgba(0,0,0,0.3);border-radius:2px;display:inline-block;flex-shrink:0;"></span>`;
+            }
+            if (l.renderer === 'single_gray') {
+                const g = l.rendererParams?.invert ? '#ffffff, #000000' : '#000000, #ffffff';
+                return `<span style="width:${sw}px;height:${sh}px;background:linear-gradient(to right, ${g});border:1px solid rgba(0,0,0,0.3);border-radius:2px;display:inline-block;flex-shrink:0;"></span>`;
+            }
+            return `<span style="width:${sw}px;height:${sh}px;display:inline-flex;overflow:hidden;border:1px solid rgba(0,0,0,0.35);border-radius:2px;flex-shrink:0;"><i style="flex:1;background:#ef4444;display:block;"></i><i style="flex:1;background:#22c55e;display:block;"></i><i style="flex:1;background:#3b82f6;display:block;"></i></span>`;
+        }
+
+        if (kind === 'line' && shape === 'auto') {
+            const w = Math.max(sw, 18);
+            const h = Math.max(sh, 10);
+            const col = customStroke || l.strokeColor || l.color || '#000000';
+            const lw = Math.min(4.5, Math.max(1.5, Number(l.strokeWidth || 2)));
+            const dash = (l.dashArray && l.dashArray !== 'none') ? `stroke-dasharray="${_escLegendHtml(l.dashArray)}"` : '';
+            const cy = (h / 2).toFixed(1);
+            const x1 = l.lineArrow === 'start' || l.lineArrow === 'both' ? 5 : 1;
+            const x2 = l.lineArrow === 'end' || l.lineArrow === 'both' ? w - 5 : w - 1;
+            let arrows = '';
+            if (l.lineArrow) {
+                const aCol = l.arrowColor || col;
+                const aOut = l.arrowOutlineColor || 'none';
+                const midY = h / 2;
+                if (l.lineArrow === 'end' || l.lineArrow === 'both') {
+                    arrows += `<polygon points="${w - 1},${midY} ${w - 7},${Math.max(1, midY - 3.5)} ${w - 7},${Math.min(h - 1, midY + 3.5)}" fill="${aCol}" stroke="${aOut}" stroke-width="0.7"/>`;
+                }
+                if (l.lineArrow === 'start' || l.lineArrow === 'both') {
+                    arrows += `<polygon points="1,${midY} 7,${Math.max(1, midY - 3.5)} 7,${Math.min(h - 1, midY + 3.5)}" fill="${aCol}" stroke="${aOut}" stroke-width="0.7"/>`;
+                }
+            }
+            return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:inline-block;flex-shrink:0;overflow:visible;"><line x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" stroke="${col}" stroke-width="${lw}" ${dash} stroke-linecap="round"/>${arrows}</svg>`;
+        }
+
+        if (kind === 'point' && shape === 'auto') {
+            const size = Math.max(10, Math.min(24, Math.max(sw, sh)));
+            const fill = customFill || l.color || '#38bdf8';
+            const stroke = customStroke || l.strokeColor || '#1e293b';
+            const pShape = l.pointShape || (design === 'dot-minimal' || design === 'geometric-round' ? 'circle' : 'circle');
+            let sym = `<circle cx="9" cy="9" r="5.5" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+            if (pShape === 'square') sym = `<rect x="3.5" y="3.5" width="11" height="11" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+            else if (pShape === 'diamond') sym = `<polygon points="9,2.5 15.5,9 9,15.5 2.5,9" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+            else if (pShape === 'triangle') sym = `<polygon points="9,2.5 15.5,15 2.5,15" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+            else if (pShape === 'star') sym = `<polygon points="9,2 11.1,6.5 16,7.1 12.4,10.5 13.3,15.4 9,13 4.7,15.4 5.6,10.5 2,7.1 6.9,6.5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`;
+            else if (pShape === 'cross') sym = `<path d="M9,3 V15 M3,9 H15" stroke="${fill}" stroke-width="3" stroke-linecap="round"/>`;
+            return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" style="display:inline-block;flex-shrink:0;">${sym}</svg>`;
+        }
+
+        const fillCol = customFill || (l.type === 'vector' ? (l.color || '#38bdf8') : '#64748b');
+        const borderCol = customStroke || (l.type === 'vector' ? (l.strokeColor || 'rgba(0,0,0,0.45)') : 'rgba(0,0,0,0.35)');
+        const borderW = l.type === 'vector' ? Math.min(2.5, Math.max(1, Number(l.strokeWidth || 1))) : 1;
+        const fillOp = (l.fillOpacity !== undefined && customFill === undefined) ? Math.max(0.25, Number(l.fillOpacity)) : 1;
+
+        let rad = '2px';
+        let boxW = sw;
+        let boxH = sh;
+        if (shape === 'square' || design === 'bordered-icon') { boxW = sh; rad = '2px'; }
+        else if (shape === 'rounded' || design === 'glass') rad = '5px';
+        else if (shape === 'circle' || design === 'geometric-round' || design === 'dot-minimal') { boxW = sh; rad = '9999px'; }
+        else if (shape === 'rect') rad = '1px';
+
+        let bgCss = fillCol;
+        if (l.fillPattern && l.fillPattern.type && !['none', 'solid', 'transparent'].includes(l.fillPattern.type)) {
+            const pCol = l.fillPattern.patternColor || fillCol;
+            if (l.fillPattern.type === 'diagonal' || l.fillPattern.type === 'cross') {
+                bgCss = `repeating-linear-gradient(45deg, ${pCol}, ${pCol} 2px, rgba(255,255,255,0.25) 2px, rgba(255,255,255,0.25) 5px)`;
+            } else if (l.fillPattern.type === 'horizontal') {
+                bgCss = `repeating-linear-gradient(0deg, ${pCol}, ${pCol} 2px, rgba(255,255,255,0.25) 2px, rgba(255,255,255,0.25) 5px)`;
+            } else if (l.fillPattern.type === 'vertical') {
+                bgCss = `repeating-linear-gradient(90deg, ${pCol}, ${pCol} 2px, rgba(255,255,255,0.25) 2px, rgba(255,255,255,0.25) 5px)`;
             }
         }
 
-        state.layers.forEach(l => {
-            if (!l.visible) return;
+        const extraClass = design === 'bordered-icon' ? 'ring-1 ring-zinc-300 shadow-sm' : '';
+        return `<span class="${extraClass}" style="width:${boxW}px;height:${boxH}px;background:${bgCss};opacity:${fillOp};border:${borderW}px solid ${borderCol};border-radius:${rad};display:inline-block;flex-shrink:0;"></span>`;
+    }
 
-            // List item
-            const item = document.createElement('div');
-            
-            // Stylize based on design
-            let itemClass = 'flex items-center gap-2';
-            let iconClass = 'w-2.5 h-2.5 rounded-sm';
-            
-            if (design === 'modern-card') {
-                itemClass = 'flex items-center gap-3 p-2 bg-zinc-50 border border-zinc-100 rounded-lg shadow-sm';
-            } else if (design === 'glass') {
-                itemClass = 'flex items-center gap-2 px-3 py-1.5 bg-white/50 backdrop-blur-md border border-white rounded-full shadow-sm';
-                iconClass = 'w-2 h-2 rounded-full ring-2 ring-white';
-            } else if (design === 'dot-minimal') {
-                iconClass = 'w-1.5 h-1.5 rounded-full';
-            } else if (design === 'bordered-icon') {
-                iconClass = 'w-4 h-4 rounded-md border-2 border-white shadow-sm ring-1 ring-zinc-200';
-            } else if (design === 'geometric-round') {
-                iconClass = 'w-4 h-4 rounded-full border border-black/10';
-            } else if (design === 'stripe') {
-                itemClass = 'flex items-center gap-4 py-2 border-l-4 pl-4 border-zinc-200 w-full';
-            } else if (design === 'bold-outline') {
-                itemClass = 'flex flex-col items-center gap-1 min-w-[60px] text-center';
-                iconClass = 'w-8 h-1 my-1 rounded-full';
-            }
+    function _getLayerGeometryKindForLegend(l) {
+        return _getLegendLayerGeomKind(l);
+    }
 
-            if (l.pointChart && l.pointChart.type && l.pointChart.type !== 'none' && Array.isArray(l.pointChart.fields) && l.pointChart.fields.length > 0) {
-                const grp = document.createElement('div');
-                grp.className = 'w-full flex flex-col gap-1.5 my-1';
-                grp.innerHTML = '<span contenteditable="true" spellcheck="false" class="text-[9px] font-black uppercase text-zinc-600 tracking-wider border-b border-zinc-200/70 pb-0.5 outline-none">' + l.name + '</span>';
-                const catsContainer = document.createElement('div');
-                catsContainer.className = 'flex flex-wrap gap-x-4 gap-y-1.5';
-                l.pointChart.fields.forEach(fld => {
-                    const catEl = document.createElement('div');
-                    catEl.className = 'flex items-center gap-1.5';
-                    catEl.innerHTML = '<span style="width:10px;height:10px;background:' + (fld.color || '#3b82f6') + ';border:1px solid ' + (l.pointChart.borderColor || 'rgba(0,0,0,0.25)') + ';display:inline-block;border-radius:2px;flex-shrink:0;"></span><span contenteditable="true" spellcheck="false" class="text-[8.5px] font-bold text-zinc-800 uppercase tracking-tight outline-none">' + fld.name + '</span>';
-                    catsContainer.appendChild(catEl);
-                });
-                grp.appendChild(catsContainer);
-                legendList.appendChild(grp);
-            } else if (l.symbologyType === 'bivariate' && l.bivariateConfig) {
-                const bc = l.bivariateConfig;
-                const grp = document.createElement('div');
-                grp.className = 'w-full flex flex-col gap-1 my-1';
-                grp.innerHTML = `<span class="text-[9px] font-black uppercase text-zinc-500 border-b border-zinc-200/50 pb-0.5">${l.name} (${bc.fX} × ${bc.fY})</span>`
-                    + `<div class="grid grid-cols-3 gap-0.5 w-12">${[2,1,0].map(iy => [0,1,2].map(ix => `<span style="background:${bc.matrix[iy][ix]};height:10px;display:block;"></span>`).join('')).join('')}</div>`;
-                legendList.appendChild(grp);
-            } else if (l.symbologyType === 'graduated' && Array.isArray(l.graduatedClasses) && l.graduatedClasses.length > 0) {
-                const grp = document.createElement('div');
-                grp.className = 'w-full flex flex-col gap-1.5 my-1';
-                grp.innerHTML = '<span class="text-[9px] font-black uppercase text-zinc-500 tracking-wider border-b border-zinc-200/50 pb-0.5">' + l.name + ' (' + (l.symbologyField || '') + ')</span>';
-                const clsBox = document.createElement('div');
-                clsBox.className = 'flex flex-wrap gap-x-4 gap-y-1.5';
-                l.graduatedClasses.forEach(c => {
-                    const cEl = document.createElement('div');
-                    cEl.className = 'flex items-center gap-1.5';
-                    cEl.innerHTML = '<span style="width:12px;height:8px;background:' + c.color + ';border:1px solid rgba(0,0,0,0.3);display:inline-block;border-radius:1px;flex-shrink:0;"></span><span class="text-[8.5px] font-bold text-zinc-800">' + c.min.toFixed(1) + ' – ' + c.max.toFixed(1) + '</span>';
-                    clsBox.appendChild(cEl);
-                });
-                grp.appendChild(clsBox);
-                legendList.appendChild(grp);
-            } else if (l.symbologyType === 'categorized' && l.symbologyMap && Object.keys(l.symbologyMap).length > 0) {
-                const grp = document.createElement('div');
-                grp.className = 'w-full flex flex-col gap-1.5 my-1';
-                grp.innerHTML = '<span class="text-[9px] font-black uppercase text-zinc-500 tracking-wider border-b border-zinc-200/50 pb-0.5">' + l.name + '</span>';
-                const catsContainer = document.createElement('div');
-                catsContainer.className = 'flex flex-wrap gap-x-4 gap-y-1.5';
-                
-                Object.entries(l.symbologyMap).forEach(([val, cat]) => {
-                    if (cat.visible === false) return;
-                    const catEl = document.createElement('div');
-                    catEl.className = 'flex items-center gap-1.5';
-                    catEl.innerHTML = '<span style="width:12px;height:8px;background:' + (cat.color || '#888') + ';border:1px solid ' + (cat.strokeColor || 'rgba(0,0,0,0.3)') + ';display:inline-block;border-radius:1px;shrink:0;"></span><span class="text-[8.5px] font-bold text-zinc-800 uppercase tracking-tight">' + (cat.label || val) + '</span>';
-                    catsContainer.appendChild(catEl);
-                });
-                grp.appendChild(catsContainer);
-                legendList.appendChild(grp);
-            } else if (l.rules && Array.isArray(l.rules) && l.rules.length > 0) {
-                const grp = document.createElement('div');
-                grp.className = 'w-full flex flex-col gap-1.5 my-1';
-                grp.innerHTML = '<span class="text-[9px] font-black uppercase text-zinc-500 tracking-wider border-b border-zinc-200/50 pb-0.5">' + l.name + '</span>';
-                const rulesContainer = document.createElement('div');
-                rulesContainer.className = 'flex flex-wrap gap-x-4 gap-y-1.5';
-                
-                l.rules.forEach(r => {
-                    if (r.visible === false) return;
-                    const rEl = document.createElement('div');
-                    rEl.className = 'flex items-center gap-1.5';
-                    rEl.innerHTML = '<span style="width:12px;height:8px;background:' + (r.color || '#888') + ';border:1px solid ' + (r.strokeColor || 'rgba(0,0,0,0.3)') + ';display:inline-block;border-radius:1px;shrink:0;"></span><span class="text-[8.5px] font-bold text-zinc-800 uppercase tracking-tight">' + (r.label || r.filter || 'Regla') + '</span>';
-                    rulesContainer.appendChild(rEl);
-                });
-                grp.appendChild(rulesContainer);
-                legendList.appendChild(grp);
-            } else {
-                item.className = itemClass;
-                const style = layoutConfig.styles.legend;
-                const textStyle = `font-family: ${style.fontFamily}; font-size: ${style.fontSize}px; color: ${style.color}; font-weight: ${style.bold ? '700' : '400'}; font-style: ${style.italic ? 'italic' : 'normal'}; text-decoration: ${style.underline ? 'underline' : 'none'};`;
+    function legendUpdateSetting(prop, value) {
+        const ls = _ensureLegendSettings();
+        ls[prop] = value;
+        if (prop === 'title') {
+            const titleEl = document.getElementById('layoutLegendTitle');
+            if (titleEl && titleEl.textContent !== value) titleEl.textContent = value;
+        }
+        layoutUpdateLegend();
+        if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+    }
 
-                item.innerHTML = `
-                    <div class="${iconClass}" style="background: ${l.type === 'vector' ? (l.color || '#555') : '#555'}"></div>
-                    <span contenteditable="true" spellcheck="false" class="uppercase tracking-tight outline-none hover:bg-black/5 focus:bg-white focus:ring-1 focus:ring-blue-400 rounded px-1 cursor-text transition-all" style="${textStyle}">${l.name}</span>
-                `;
-                legendList.appendChild(item);
-            }
+    function legendToggleUppercase() {
+        const ls = _ensureLegendSettings();
+        ls.uppercaseLabels = !ls.uppercaseLabels;
+        layoutUpdateLegend();
+        if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+    }
 
-            // Logic to keep the existing toggle item generation
-            const t = document.createElement('div');
-            t.className = 'flex items-center justify-between p-2 bg-zinc-50 rounded-lg border border-zinc-100';
-            t.innerHTML = `
-                <span class="text-[8px] font-bold text-zinc-500 uppercase">${l.name}</span>
-                <input type="checkbox" checked class="w-3 h-3 accent-black rounded">
-            `;
-            toggles.appendChild(t);
+    function legendToggleLayerVisibility(layerKey, isVisible) {
+        const ls = _ensureLegendSettings();
+        const k = String(layerKey);
+        if (!ls.layerStates[k]) ls.layerStates[k] = { visible: true, customLabel: '' };
+        ls.layerStates[k].visible = !!isVisible;
+        layoutUpdateLegend();
+    }
+
+    function legendSetLayerLabel(layerKey, label) {
+        const ls = _ensureLegendSettings();
+        const k = String(layerKey);
+        if (!ls.layerStates[k]) ls.layerStates[k] = { visible: true, customLabel: '' };
+        ls.layerStates[k].customLabel = String(label || '').trim();
+        layoutUpdateLegend(true); // skip rebuilding toggles while typing
+    }
+
+    function legendMoveLayerOrder(layerKey, dir) {
+        const ls = _ensureLegendSettings();
+        const candidates = _getLegendCandidateLayers();
+        const order = candidates.map(l => String(l.id));
+        const idx = order.indexOf(String(layerKey));
+        if (idx === -1) return;
+        const targetIdx = idx + (dir < 0 ? -1 : 1);
+        if (targetIdx < 0 || targetIdx >= order.length) return;
+        const tmp = order[idx];
+        order[idx] = order[targetIdx];
+        order[targetIdx] = tmp;
+        ls.layerOrder = order;
+        layoutUpdateLegend();
+    }
+
+    function legendToggleAllLayers(showAll) {
+        const ls = _ensureLegendSettings();
+        const candidates = _getLegendCandidateLayers();
+        candidates.forEach(l => {
+            const k = String(l.id);
+            if (!ls.layerStates[k]) ls.layerStates[k] = { visible: true, customLabel: '' };
+            ls.layerStates[k].visible = !!showAll;
+        });
+        layoutUpdateLegend();
+    }
+
+    function legendResetLayersOrderAndNames() {
+        const ls = _ensureLegendSettings();
+        ls.layerOrder = [];
+        ls.layerStates = {};
+        const searchInp = document.getElementById('legendLayersSearchInput');
+        if (searchInp) searchInp.value = '';
+        layoutUpdateLegend();
+        toast('Orden y etiquetas de leyenda restablecidos.', 'info');
+    }
+
+    function legendFilterTogglesList(query) {
+        const q = String(query || '').trim().toLowerCase();
+        const container = document.getElementById('layoutLegendToggles');
+        if (!container) return;
+        container.querySelectorAll('[data-legend-toggle-row]').forEach(row => {
+            const name = String(row.getAttribute('data-layer-name') || '').toLowerCase();
+            row.style.display = (!q || name.includes(q)) ? 'flex' : 'none';
         });
     }
 
+    function legendFitContentHeight() {
+        const container = document.getElementById('layoutLegendContainer');
+        const legendInner = document.getElementById('layoutLegend');
+        const list = document.getElementById('layoutLegendList');
+        if (!container || !legendInner || !list) return;
+        const prevMaxH = list.style.maxHeight;
+        list.style.overflow = 'visible';
+        const pxHeight = Math.max(60, Math.ceil(legendInner.scrollHeight + (parseFloat(container.style.padding) || 12) * 2 + 8));
+        list.style.overflow = '';
+        list.style.maxHeight = prevMaxH;
+        const mmH = Math.round((pxHeight / 3.7795275591) * 10) / 10;
+        const clampedMm = Math.max(24, Math.min(260, mmH));
+        container.style.height = clampedMm + 'mm';
+        if (!layoutConfig.legend) layoutConfig.legend = {};
+        layoutConfig.legend.height = clampedMm + 'mm';
+        toast(`Altura de leyenda ajustada (${clampedMm} mm).`, 'success');
+    }
+
+    function _syncLegendPropsUI() {
+        const ls = _ensureLegendSettings();
+        const st = layoutConfig.styles?.legend || {};
+
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
+        const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+        setChk('legendShowTitleChk', ls.showTitle !== false);
+        setVal('legendTitleInput', ls.title ?? 'Leyenda');
+        setVal('legendTitleSizeNum', ls.titleFontSize || 10);
+        setChk('legendTitleDividerChk', ls.showTitleDivider !== false);
+
+        ['left', 'center', 'right'].forEach(al => {
+            const b = document.getElementById(`legend-align-${al}`);
+            if (b) {
+                const active = (ls.titleAlign || 'left') === al;
+                b.classList.toggle('bg-black', active);
+                b.classList.toggle('text-white', active);
+                b.classList.toggle('bg-white', !active);
+                b.classList.toggle('text-zinc-700', !active);
+            }
+        });
+
+        setVal('legendDesignSelect', st.design || 'classic');
+        document.querySelectorAll('[data-legend-col]').forEach(btn => {
+            const c = btn.getAttribute('data-legend-col');
+            const active = String(ls.columns ?? 'auto') === String(c);
+            btn.classList.toggle('bg-black', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('border-black', active);
+            btn.classList.toggle('bg-zinc-50', !active);
+            btn.classList.toggle('text-zinc-700', !active);
+        });
+
+        setVal('legendGapRange', ls.itemGap ?? 8);
+        setTxt('legendGapVal', (ls.itemGap ?? 8) + 'px');
+        setVal('legendPadRange', ls.containerPadding ?? 12);
+        setTxt('legendPadVal', (ls.containerPadding ?? 12) + 'px');
+
+        setVal('legendSwatchShapeSelect', ls.swatchShape || 'auto');
+        setVal('legendSwatchWRange', ls.swatchWidth ?? 16);
+        setTxt('legendSwatchWVal', (ls.swatchWidth ?? 16) + 'px');
+        setVal('legendSwatchHRange', ls.swatchHeight ?? 11);
+        setTxt('legendSwatchHVal', (ls.swatchHeight ?? 11) + 'px');
+
+        setVal('legendFontSelect', st.fontFamily || 'Inter');
+        setVal('legend-size-num', st.fontSize || 8.5);
+        setVal('legend-size-range', st.fontSize || 8.5);
+        setVal('legendColorInput', st.color || '#000000');
+
+        [['bold', st.bold], ['italic', st.italic], ['underline', st.underline]].forEach(([f, on]) => {
+            const btn = document.getElementById(`fmt-legend-${f}`);
+            if (btn) {
+                btn.classList.toggle('bg-black', !!on);
+                btn.classList.toggle('text-white', !!on);
+            }
+        });
+        const upperBtn = document.getElementById('fmt-legend-upper');
+        if (upperBtn) {
+            upperBtn.classList.toggle('bg-black', ls.uppercaseLabels !== false);
+            upperBtn.classList.toggle('text-white', ls.uppercaseLabels !== false);
+        }
+
+        setChk('legendOnlyMapVisibleChk', ls.onlyMapVisible !== false);
+        setChk('legendShowHeadersChk', ls.showLayerHeaders !== false);
+        setChk('legendShowCountChk', !!ls.showFeatureCount);
+        setChk('legendShowRasterClassesChk', ls.showRasterClasses !== false);
+        setChk('legendIncludeDrawnChk', !!ls.includeDrawnItems);
+    }
+
+    function layoutUpdateLegend(skipTogglesRebuild = false) {
+        const legendContainer = document.getElementById('layoutLegendContainer');
+        const legendTitleEl = document.getElementById('layoutLegendTitle');
+        const legendList = document.getElementById('layoutLegendList');
+        const toggles = document.getElementById('layoutLegendToggles');
+        if (!legendList) return;
+
+        const ls = _ensureLegendSettings();
+        const style = layoutConfig.styles.legend;
+        const design = style.design || 'classic';
+
+        if (legendContainer && ls.containerPadding !== undefined) {
+            legendContainer.style.padding = `${parseInt(ls.containerPadding, 10) || 12}px`;
+        }
+
+        if (legendTitleEl) {
+            legendTitleEl.style.display = ls.showTitle === false ? 'none' : 'block';
+            if (ls.title && document.activeElement !== legendTitleEl) {
+                legendTitleEl.textContent = ls.title;
+            }
+            legendTitleEl.style.fontFamily = style.fontFamily || 'Inter';
+            legendTitleEl.style.fontSize = `${parseFloat(ls.titleFontSize) || 10}px`;
+            legendTitleEl.style.color = style.color || '#000000';
+            legendTitleEl.style.textAlign = ls.titleAlign || 'left';
+            legendTitleEl.style.borderBottom = ls.showTitleDivider === false ? 'none' : `1px solid ${style.color || '#000000'}`;
+            legendTitleEl.style.textTransform = ls.uppercaseLabels === false ? 'none' : 'uppercase';
+        }
+
+        const textTransformCss = ls.uppercaseLabels === false ? 'none' : 'uppercase';
+        const baseFontSize = parseFloat(style.fontSize) || 8.5;
+        const headerFontSize = Math.max(7, baseFontSize + 0.5);
+        const labelTextStyle = `font-family:${style.fontFamily || 'Inter'};font-size:${baseFontSize}px;color:${style.color || '#000000'};font-weight:${style.bold ? '700' : '500'};font-style:${style.italic ? 'italic' : 'normal'};text-decoration:${style.underline ? 'underline' : 'none'};text-transform:${textTransformCss};line-height:1.25;`;
+        const headerTextStyle = `font-family:${style.fontFamily || 'Inter'};font-size:${headerFontSize}px;color:${style.color || '#000000'};font-weight:800;font-style:${style.italic ? 'italic' : 'normal'};text-transform:${textTransformCss};opacity:0.82;letter-spacing:0.04em;`;
+
+        const gapPx = Math.max(2, parseInt(ls.itemGap ?? 8, 10));
+        const colSetting = ls.columns ?? 'auto';
+        legendList.style.gap = `${gapPx}px`;
+        legendList.style.gridTemplateColumns = '';
+
+        if (colSetting !== 'auto') {
+            const cols = Math.max(1, Math.min(4, parseInt(colSetting, 10) || 1));
+            legendList.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+            legendList.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        } else if (design === 'grid-compact') {
+            legendList.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid grid-cols-2 items-start';
+        } else if (design === 'row-horizontal') {
+            legendList.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 flex flex-row flex-wrap items-center';
+        } else {
+            legendList.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 flex flex-col';
+        }
+
+        legendList.innerHTML = '';
+        if (!skipTogglesRebuild && toggles) toggles.innerHTML = '';
+
+        const candidates = _getLegendCandidateLayers();
+        const searchQuery = document.getElementById('legendLayersSearchInput')?.value?.trim().toLowerCase() || '';
+
+        let drawnCount = 0;
+        if (state.drawnItems && typeof state.drawnItems.eachLayer === 'function') {
+            state.drawnItems.eachLayer(() => { drawnCount++; });
+        }
+
+        let renderedCount = 0;
+
+        candidates.forEach((l, idx) => {
+            const key = String(l.id);
+            const stEntry = ls.layerStates[key] || { visible: true, customLabel: '' };
+            const isLegendVisible = stEntry.visible !== false;
+            const displayName = (stEntry.customLabel && stEntry.customLabel.trim()) ? stEntry.customLabel.trim() : (l.name || `Capa ${idx + 1}`);
+            const featCount = l.type === 'vector' ? (l.geoJson?.features?.length || 0) : null;
+            const countBadge = (ls.showFeatureCount && featCount !== null) ? ` <span style="opacity:0.65;font-weight:600;">(${featCount})</span>` : '';
+
+            // Rebuild interactive toggle row (always shown even if unchecked in legend!)
+            if (!skipTogglesRebuild && toggles) {
+                const isMapHidden = l.visible === false;
+                const miniSwatch = _renderLegendSwatchHtml(l, { ...ls, swatchWidth: 16, swatchHeight: 11, swatchShape: 'auto' }, 'classic', '');
+                const row = document.createElement('div');
+                row.setAttribute('data-legend-toggle-row', key);
+                row.setAttribute('data-layer-name', `${l.name || ''} ${displayName}`);
+                row.className = 'flex items-center justify-between gap-1.5 p-1.5 bg-zinc-50 hover:bg-zinc-100/80 rounded-lg border border-zinc-200/70 transition-colors';
+                if (searchQuery && !`${l.name || ''} ${displayName}`.toLowerCase().includes(searchQuery)) {
+                    row.style.display = 'none';
+                }
+                row.innerHTML = `
+                    <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                        <input type="checkbox" ${isLegendVisible ? 'checked' : ''} onchange="legendToggleLayerVisibility('${key}', this.checked)" class="w-3.5 h-3.5 accent-black rounded cursor-pointer shrink-0" title="Mostrar u ocultar en leyenda">
+                        ${miniSwatch}
+                        <input type="text" value="${_escLegendHtml(displayName)}" oninput="legendSetLayerLabel('${key}', this.value)" title="Nombre visible en leyenda (original: ${_escLegendHtml(l.name || '')})" class="min-w-0 flex-1 bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-zinc-300 rounded px-1 py-0.5 text-[9.5px] font-bold text-zinc-700 outline-none truncate">
+                        ${isMapHidden ? '<span class="text-[7px] font-black uppercase px-1 py-0.5 rounded bg-amber-100 text-amber-700 shrink-0" title="Oculta en el mapa">Oculta</span>' : ''}
+                    </div>
+                    <div class="flex items-center gap-0.5 shrink-0">
+                        <button type="button" onclick="legendMoveLayerOrder('${key}', -1)" ${idx === 0 ? 'disabled' : ''} class="w-5 h-5 rounded hover:bg-zinc-200 disabled:opacity-25 flex items-center justify-center text-zinc-600 text-[9px] font-black" title="Subir en leyenda">▲</button>
+                        <button type="button" onclick="legendMoveLayerOrder('${key}', 1)" ${idx === candidates.length - 1 ? 'disabled' : ''} class="w-5 h-5 rounded hover:bg-zinc-200 disabled:opacity-25 flex items-center justify-center text-zinc-600 text-[9px] font-black" title="Bajar en leyenda">▼</button>
+                    </div>
+                `;
+                toggles.appendChild(row);
+            }
+
+            if (!isLegendVisible) return;
+            renderedCount++;
+
+            // Design card/row wrapper classes
+            let itemClass = 'flex items-center gap-2';
+            if (design === 'modern-card') {
+                itemClass = 'flex items-center gap-2.5 p-1.5 bg-zinc-50 border border-zinc-200/70 rounded-lg shadow-sm';
+            } else if (design === 'glass') {
+                itemClass = 'flex items-center gap-2 px-2.5 py-1 bg-white/60 backdrop-blur-md border border-zinc-200/80 rounded-full shadow-sm';
+            } else if (design === 'stripe') {
+                itemClass = 'flex items-center gap-3 py-1 border-l-4 pl-2.5 border-zinc-300';
+            } else if (design === 'bold-outline') {
+                itemClass = 'flex flex-col items-start gap-1 border border-zinc-200 rounded px-2 py-1';
+            }
+
+            const makeGroup = (innerHtml, colSpan = true) => {
+                const grp = document.createElement('div');
+                grp.className = 'flex flex-col gap-1';
+                if (colSpan && colSetting !== 'auto' && parseInt(colSetting, 10) > 1) {
+                    grp.style.gridColumn = '1 / -1';
+                }
+                const hdr = ls.showLayerHeaders !== false
+                    ? `<span contenteditable="true" spellcheck="false" class="border-b border-zinc-300/60 pb-0.5 outline-none cursor-text" style="${headerTextStyle}">${_escLegendHtml(displayName)}${countBadge}</span>`
+                    : '';
+                grp.innerHTML = hdr + innerHtml;
+                legendList.appendChild(grp);
+            };
+
+            if (l.pointChart && l.pointChart.type && l.pointChart.type !== 'none' && Array.isArray(l.pointChart.fields) && l.pointChart.fields.length > 0) {
+                const itemsHtml = l.pointChart.fields.map(fld => `
+                    <div class="flex items-center gap-1.5">
+                        ${_renderLegendSwatchHtml(l, ls, design, '', fld.color || '#3b82f6', l.pointChart.borderColor || 'rgba(0,0,0,0.25)')}
+                        <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(fld.name)}</span>
+                    </div>
+                `).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else if ((l.isPoints || l.isPointGroup) && Array.isArray(l.pointClasses) && l.pointClasses.length > 0) {
+                const itemsHtml = l.pointClasses.filter(c => c.visible !== false).map(c => `
+                    <div class="flex items-center gap-1.5">
+                        ${_renderLegendSwatchHtml(l, ls, design, '', c.color || '#3b82f6', '#ffffff')}
+                        <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(c.name || 'Clase')}</span>
+                    </div>
+                `).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else if (Array.isArray(l.classes) && l.classes.length > 0 && (l.type === 'vector' || ls.showRasterClasses !== false)) {
+                const itemsHtml = l.classes.filter(c => c.visible !== false).map(c => {
+                    const extra = (ls.showFeatureCount && c.pixelCount) ? ` (${Number(c.pixelCount).toLocaleString()})` : '';
+                    return `
+                        <div class="flex items-center gap-1.5">
+                            ${_renderLegendSwatchHtml({ ...l, type: 'vector', color: c.color, strokeColor: 'rgba(0,0,0,0.35)' }, ls, design, '', c.color || '#22c55e', 'rgba(0,0,0,0.35)')}
+                            <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml((c.name || 'Clase') + extra)}</span>
+                        </div>
+                    `;
+                }).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else if (l.symbologyType === 'bivariate' && l.bivariateConfig) {
+                const bc = l.bivariateConfig;
+                const matHtml = `<div class="grid grid-cols-3 gap-0.5 w-12 mt-0.5">${[2,1,0].map(iy => [0,1,2].map(ix => `<span style="background:${bc.matrix[iy][ix]};height:10px;display:block;"></span>`).join('')).join('')}</div>`;
+                makeGroup(`${matHtml}<span style="${labelTextStyle}opacity:0.75;">${_escLegendHtml(bc.fX)} × ${_escLegendHtml(bc.fY)}</span>`, false);
+            } else if (l.symbologyType === 'graduated' && Array.isArray(l.graduatedClasses) && l.graduatedClasses.length > 0) {
+                const itemsHtml = l.graduatedClasses.map(c => `
+                    <div class="flex items-center gap-1.5">
+                        ${_renderLegendSwatchHtml(l, ls, design, '', c.color, 'rgba(0,0,0,0.3)')}
+                        <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${Number(c.min).toFixed(1)} – ${Number(c.max).toFixed(1)}</span>
+                    </div>
+                `).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else if (l.symbologyType === 'categorized' && l.symbologyMap && Object.keys(l.symbologyMap).length > 0) {
+                const itemsHtml = Object.entries(l.symbologyMap).filter(([, cat]) => cat && cat.visible !== false).map(([val, cat]) => {
+                    const col = typeof cat === 'string' ? cat : (cat.color || '#888');
+                    const sCol = (typeof cat === 'object' && cat.strokeColor) ? cat.strokeColor : 'rgba(0,0,0,0.3)';
+                    const lbl = (typeof cat === 'object' && cat.label) ? cat.label : val;
+                    return `
+                        <div class="flex items-center gap-1.5">
+                            ${_renderLegendSwatchHtml(l, ls, design, '', col, sCol)}
+                            <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(lbl)}</span>
+                        </div>
+                    `;
+                }).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else if (l.rules && Array.isArray(l.rules) && l.rules.length > 0) {
+                const itemsHtml = l.rules.filter(r => r.visible !== false).map(r => `
+                    <div class="flex items-center gap-1.5">
+                        ${_renderLegendSwatchHtml(l, ls, design, '', r.color || '#888', r.strokeColor || 'rgba(0,0,0,0.3)')}
+                        <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(r.label || r.filter || 'Regla')}</span>
+                    </div>
+                `).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else if (l.type === 'raster' && ls.showRasterClasses !== false && l.renderer === 'pseudocolor' && typeof _getEffectiveClassColors === 'function') {
+                const colors = _getEffectiveClassColors(l);
+                const cNames = Array.isArray(l.rendererParams?.classNames) ? l.rendererParams.classNames : [];
+                const bStat = Array.isArray(l._bandStats) ? l._bandStats[(l.rendererParams?.bands?.[0] || 0)] : null;
+                const minV = bStat?.min;
+                const maxV = bStat?.max;
+                const hasRange = Number.isFinite(minV) && Number.isFinite(maxV) && maxV > minV;
+                const step = hasRange ? (maxV - minV) / colors.length : 0;
+                const itemsHtml = colors.map((hex, ci) => {
+                    const customN = (cNames[ci] && String(cNames[ci]).trim()) ? cNames[ci].trim() : null;
+                    const lbl = customN || (hasRange ? `${(minV + ci * step).toFixed(2)} – ${(minV + (ci + 1) * step).toFixed(2)}` : `Clase ${ci + 1}`);
+                    return `
+                        <div class="flex items-center gap-1.5">
+                            ${_renderLegendSwatchHtml({ type: 'vector', color: hex, strokeColor: 'rgba(0,0,0,0.3)' }, ls, design, '', hex, 'rgba(0,0,0,0.3)')}
+                            <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(lbl)}</span>
+                        </div>
+                    `;
+                }).join('');
+                makeGroup(`<div class="flex flex-wrap gap-x-3.5 gap-y-1">${itemsHtml}</div>`);
+            } else {
+                const item = document.createElement('div');
+                item.className = itemClass;
+                const swatchHtml = _renderLegendSwatchHtml(l, ls, design, '');
+                let extraInfo = countBadge;
+                if (!extraInfo && l.type === 'raster' && ls.showFeatureCount && l.bands) {
+                    extraInfo = ` <span style="opacity:0.65;font-weight:600;">(${l.bands}B)</span>`;
+                }
+                item.innerHTML = `
+                    ${swatchHtml}
+                    <span contenteditable="true" spellcheck="false" class="outline-none hover:bg-black/5 focus:bg-white focus:ring-1 focus:ring-blue-400 rounded px-0.5 cursor-text transition-all" style="${labelTextStyle}">${_escLegendHtml(displayName)}${extraInfo}</span>
+                `;
+                legendList.appendChild(item);
+            }
+        });
+
+        if (ls.includeDrawnItems && drawnCount > 0) {
+            renderedCount++;
+            const drawnItem = document.createElement('div');
+            drawnItem.className = 'flex items-center gap-2';
+            const cnt = ls.showFeatureCount ? ` (${drawnCount})` : '';
+            drawnItem.innerHTML = `
+                <span style="width:${ls.swatchWidth || 16}px;height:${ls.swatchHeight || 11}px;background:#38bdf8;border:1.5px solid #0284c7;border-radius:2px;display:inline-block;flex-shrink:0;"></span>
+                <span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">Trazos Dibujados${cnt}</span>
+            `;
+            legendList.appendChild(drawnItem);
+        }
+
+        if (renderedCount === 0) {
+            const emptyItem = document.createElement('div');
+            emptyItem.className = 'text-[9px] text-zinc-400 italic py-1';
+            emptyItem.textContent = candidates.length > 0
+                ? 'Capas ocultas en leyenda (actívalas en Propiedades)'
+                : 'Mapa Base / Sin capas adicionales';
+            legendList.appendChild(emptyItem);
+        }
+
+        if (!skipTogglesRebuild && toggles && candidates.length === 0) {
+            toggles.innerHTML = `<div class="text-[9px] text-zinc-400 italic text-center py-2">${ls.onlyMapVisible ? 'No hay capas visibles en el mapa. Desmarca "Solo capas visibles en mapa" para ver todas.' : 'No hay capas cargadas en el proyecto.'}</div>`;
+        }
+        if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+    }
+
     function layoutUpdateLegendStyle(design) {
+        _ensureLegendSettings();
         layoutConfig.styles.legend.design = design;
         layoutUpdateLegend();
+        if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
         toast(`Estilo de leyenda cambiado a: ${design.toUpperCase()}`, 'info');
     }
 
@@ -47345,6 +47963,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (typeof toast === 'function') toast('Vista del mapa desbloqueada.', 'info');
         }
         _syncLayoutViewLockUI();
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
         if (typeof renderLayoutTabsBar === 'function' && window.layoutTabs?.length) renderLayoutTabsBar();
     }
 
@@ -50312,6 +50931,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const n = document.getElementById('compass-rot-val');
             if (s) s.value = rot;
             if (n) n.value = rot;
+        } else if (key === 'legend') {
+            if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+            if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
         }
     }
 
@@ -50337,7 +50959,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         
         // Update UI button
         const btn = document.getElementById(`fmt-${key}-${fmt}`);
-        if (btn) btn.classList.toggle('bg-zinc-700');
+        if (btn && key !== 'legend') btn.classList.toggle('bg-zinc-700');
 
         layoutApplyStyle(key, fmt, layoutConfig.styles[key][fmt]);
     }
@@ -50352,7 +50974,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         let targets = [];
         if (key === 'title') targets = [document.getElementById('layoutTitleDisplay')];
         else if (key === 'metadata') targets = [document.getElementById('layoutMetadataDisplay')];
-        else if (key === 'legend') targets = Array.from(document.getElementById('layoutLegend').querySelectorAll('span'));
+        else if (key === 'legend') {
+            if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+            if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+            return;
+        }
         else if (key === 'scale') targets = [document.getElementById('layoutScaleDisplay')];
         else if (key === 'compass') {
             if (prop === 'rotation' || prop === 'color') {
