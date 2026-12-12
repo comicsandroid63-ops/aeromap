@@ -5291,6 +5291,20 @@
         </div>
       </div>
 
+      <!-- SECCIÓN 2A: CURVATURA DE LÍNEA (Solo Líneas / Flechas) -->
+      <div id="fvLineCurveSection" style="display: none" class="space-y-2 pt-2 border-t border-zinc-200/80">
+        <div class="flex items-center justify-between">
+          <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[14px] text-sky-600">gesture</span>
+            Curvar / Suavizar Línea
+          </span>
+          <span id="fvLineCurveVal" class="text-[9px] font-mono font-bold text-sky-600">0%</span>
+        </div>
+        <input type="range" id="fvLineCurveSlider" min="0" max="100" step="5" value="0"
+          oninput="setFloatingLineCurve(this.value)"
+          class="w-full accent-sky-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+      </div>
+
       <!-- SECCIÓN 2B: FORMATO DE FLECHA (Solo Líneas convertidas a Flecha) -->
       <div id="fvArrowOptionsSection" style="display: none" class="space-y-2.5 pt-2 border-t border-zinc-200/80">
         <div class="flex items-center justify-between">
@@ -5405,6 +5419,7 @@
           <option value="">-- Elegir conversión --</option>
           <option value="line_to_arrow">Línea → Flecha (Punta al final)</option>
           <option value="line_to_double_arrow">Línea → Doble Flecha (Inicio y fin)</option>
+          <option value="line_to_curve">Línea → Curva Suave (Spline)</option>
           <option value="arrow_to_line">Flecha → Línea normal</option>
           <option value="line_to_poly">Línea → Polígono (Cerrar)</option>
           <option value="line_to_buffer">Línea → Polígono (Buffer 50 m)</option>
@@ -30863,6 +30878,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const fillSec = document.getElementById('fvFillPatternSection');
       if (fillSec) fillSec.style.display = isPolyLayer ? 'block' : 'none';
 
+      const curveSec = document.getElementById('fvLineCurveSection');
+      if (curveSec) {
+        curveSec.style.display = isLineLayer ? 'block' : 'none';
+        if (isLineLayer) {
+          const cv = layer.lineCurve || 0;
+          const cvSl = document.getElementById('fvLineCurveSlider'); if (cvSl) cvSl.value = cv;
+          const cvV = document.getElementById('fvLineCurveVal'); if (cvV) cvV.textContent = cv + '%';
+        }
+      }
+
       const arrowSec = document.getElementById('fvArrowOptionsSection');
       if (arrowSec) {
         arrowSec.style.display = (isLineLayer && !!layer.lineArrow) ? 'block' : 'none';
@@ -31610,6 +31635,77 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.loadDemoChartPointsLayer = loadDemoChartPointsLayer;
     window.applyPointChartStyle = applyPointChartStyle;
 
+    function _curveLineCoords(coords, pct) {
+      if (!coords || coords.length < 2 || pct <= 0) return coords;
+      const tScale = pct / 100;
+      if (coords.length === 2) {
+        // 2-point quadratic arc
+        const [x0, y0] = coords[0], [x1, y1] = coords[1];
+        const dx = x1 - x0, dy = y1 - y0;
+        const cx = (x0 + x1) / 2 - dy * 0.35 * tScale;
+        const cy = (y0 + y1) / 2 + dx * 0.35 * tScale;
+        const out = [];
+        for (let i = 0; i <= 24; i++) {
+          const t = i / 24, mt = 1 - t;
+          out.push([mt * mt * x0 + 2 * mt * t * cx + t * t * x1, mt * mt * y0 + 2 * mt * t * cy + t * t * y1]);
+        }
+        return out;
+      }
+      // 3+ points: Catmull-Rom spline with configurable tension
+      const alpha = 0.5 * tScale;
+      const out = [];
+      const steps = 14;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const p0 = coords[Math.max(0, i - 1)];
+        const p1 = coords[i];
+        const p2 = coords[i + 1];
+        const p3 = coords[Math.min(coords.length - 1, i + 2)];
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps, t2 = t * t, t3 = t2 * t;
+          const x = p1[0] + alpha * ((-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
+            + (1 - 2 * alpha) * (p2[0] - p1[0]) * t * 0;
+          // Blend linearly toward Catmull-Rom based on tScale
+          const crX = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+          const crY = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+          const linX = p1[0] + (p2[0] - p1[0]) * t;
+          const linY = p1[1] + (p2[1] - p1[1]) * t;
+          out.push([linX + (crX - linX) * tScale, linY + (crY - linY) * tScale]);
+        }
+      }
+      out.push(coords[coords.length - 1]);
+      return out;
+    }
+
+    function setFloatingLineCurve(val) {
+      const layer = getActiveFloatingLayer();
+      if (!layer || !layer.geoJson) return;
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      layer.lineCurve = pct;
+      const cvV = document.getElementById('fvLineCurveVal');
+      if (cvV) cvV.textContent = pct + '%';
+
+      if (!layer._origLineGeoJson) {
+        layer._origLineGeoJson = JSON.parse(JSON.stringify(layer.geoJson));
+      }
+      const base = JSON.parse(JSON.stringify(layer._origLineGeoJson));
+      if (pct > 0) {
+        (base.features || []).forEach(f => {
+          if (f.geometry?.type === 'LineString') f.geometry.coordinates = _curveLineCoords(f.geometry.coordinates, pct);
+          else if (f.geometry?.type === 'MultiLineString') f.geometry.coordinates = f.geometry.coordinates.map(c => _curveLineCoords(c, pct));
+        });
+      }
+      layer.geoJson = base;
+
+      const wasOn = layer.mapLayer && state?.map?.hasLayer(layer.mapLayer);
+      if (layer.mapLayer && state?.map) { try { state.map.removeLayer(layer.mapLayer); } catch (_) {} }
+      layer.mapLayer = L.geoJSON(layer.geoJson, { style: f => getVectorFeatureStyle(layer, f) });
+      if ((wasOn || layer.visible !== false) && state?.map) layer.mapLayer.addTo(state.map);
+      if (layer.lineArrow) syncLineArrowsOnMap(layer);
+      if (typeof layoutSyncMapLayers === 'function' && window.layoutLeafletMap) layoutSyncMapLayers();
+      if (typeof debouncedSave === 'function') debouncedSave(layer);
+    }
+    window.setFloatingLineCurve = setFloatingLineCurve;
+
     function setFloatingArrowOptions() {
       const layer = getActiveFloatingLayer();
       if (!layer) return;
@@ -31698,6 +31794,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const asNew = !!document.getElementById('fvGeomAsNewLayer')?.checked;
       const feats = Array.isArray(layer.geoJson) ? (layer.geoJson[0]?.features || []) : (layer.geoJson?.features || (layer.geoJson?.type === 'Feature' ? [layer.geoJson] : []));
       if (!feats.length) return;
+
+      if (mode === 'line_to_curve') {
+        setFloatingLineCurve(80);
+        const cvSl = document.getElementById('fvLineCurveSlider'); if (cvSl) cvSl.value = 80;
+        if (typeof toast === 'function') toast('Línea suavizada en curva (80%)', 'success');
+        return;
+      }
 
       if (mode === 'line_to_arrow' || mode === 'line_to_double_arrow' || mode === 'arrow_to_line') {
         const hasLines = feats.some(f => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
