@@ -13256,7 +13256,7 @@
                     <span contenteditable="true" spellcheck="false" id="layoutOverviewTitle" class="text-[9px] font-black uppercase tracking-wider text-black outline-none cursor-text">Localización</span>
                     <span id="layoutOverviewLevelBadge" class="text-[7.5px] font-mono font-bold text-zinc-500 uppercase">Regional</span>
                 </div>
-                <div id="layoutOverviewMapFrame" class="w-full flex-1 relative bg-white flex flex-col min-h-0 overflow-hidden" style="padding: 14px 28px 14px 28px;">
+                <div id="layoutOverviewMapFrame" class="w-full flex-1 relative bg-white flex flex-col min-h-0 overflow-hidden" style="padding: 16px 28px 16px 28px;">
                     <div id="layoutOverviewGridHost" class="relative w-full h-full flex-1 flex flex-col" style="overflow: visible;">
                         <div id="layoutOverviewMap" onclick="event.stopPropagation(); layoutSelectElement('overviewMap');" class="w-full flex-1 relative bg-zinc-100 overflow-hidden" style="z-index: 1; border: 1px solid #000000; box-sizing: border-box;">
                             <div id="layoutOverviewLockedBadge" class="hidden absolute top-1 right-1 bg-amber-500 text-zinc-950 px-1 py-0.5 text-[7px] font-black uppercase tracking-wider items-center gap-0.5 shadow-sm pointer-events-none" style="z-index: 1200;">
@@ -50045,15 +50045,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 labelBorderWidth: 0,
                 labelRadius: 2,
                 fontColor: '#0f172a',
-                fontSize: 6,
+                fontSize: 6.5,
                 fontFamily: 'Inter',
                 subdivisions: 0,
-                labelOffset: 0,
+                labelOffset: -2,
                 centerCross: false,
                 skipCorners: false,
                 labelShadow: false,
                 crossSize: 5,
-                tickLength: 3,
+                tickLength: 2.5,
                 zebraSize: 4,
                 decimals: 0,
                 orientLat: 'horizontal',
@@ -50522,7 +50522,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
             const ovMapEl = document.getElementById('layoutOverviewMap');
             const gridEnabled = ovCfg.grid ? (ovCfg.grid.enabled !== false) : showGrid;
-            const targetPad = gridEnabled ? '14px 28px 14px 28px' : '0px';
+            const targetPad = gridEnabled ? '16px 28px 16px 28px' : '0px';
             if (ovFrameWrap) {
                 if (ovFrameWrap.style.padding !== targetPad) {
                     ovFrameWrap.style.padding = targetPad;
@@ -50532,6 +50532,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (ovMapEl) {
                 ovMapEl.style.border = gridEnabled ? '1px solid #000000' : 'none';
                 ovMapEl.style.boxSizing = 'border-box';
+            }
+            if (ovCfg.grid && ovCfg.grid.auto !== false && typeof _autoAdjustOverviewGridIntervals === 'function') {
+                _autoAdjustOverviewGridIntervals(mapInst, ovCfg.grid);
             }
             if (typeof _drawGridOnFrame === 'function') {
                 const gridHost = document.getElementById('layoutOverviewGridHost');
@@ -54879,6 +54882,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layoutDrawGrid();
     }
 
+    function _autoAdjustOverviewGridIntervals(mapInst, gridCfg) {
+        if (!mapInst || !gridCfg || gridCfg.auto === false) return;
+        try {
+            const b = mapInst.getBounds();
+            if (!b || !b.isValid()) return;
+            const spanLat = Math.max(0.01, b.getNorth() - b.getSouth());
+            const spanLng = Math.max(0.01, b.getEast() - b.getWest());
+            const niceDegs = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 45];
+            const pick = (target) => niceDegs.reduce((p, c) => Math.abs(c - target) < Math.abs(p - target) ? c : p, niceDegs[0]);
+            gridCfg.intervalLat = pick(spanLat / 2.6);
+            gridCfg.intervalLng = pick(spanLng / 3.4);
+        } catch (_) {}
+    }
+
     function layoutDrawGrid(customScale = null) {
         if (customScale) {
             _drawGridOnFrame(
@@ -54908,9 +54925,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ovCfg.showGrid = Boolean(t.grid?.enabled);
             const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
             const ovMapEl = document.getElementById('layoutOverviewMap');
-            if (ovFrameWrap) ovFrameWrap.style.padding = ovCfg.showGrid ? '14px 28px 14px 28px' : '0px';
+            if (ovFrameWrap) ovFrameWrap.style.padding = ovCfg.showGrid ? '16px 28px 16px 28px' : '0px';
             if (ovMapEl) ovMapEl.style.border = ovCfg.showGrid ? '1px solid #000000' : 'none';
             if (t.map && typeof t.map.invalidateSize === 'function') t.map.invalidateSize({ animate: false });
+            if (t.grid?.auto !== false) _autoAdjustOverviewGridIntervals(t.map, t.grid);
             _drawGridOnFrame(t.frameEl, t.containerEl, t.canvasId, t.map, t.grid, null);
             return;
         }
