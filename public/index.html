@@ -13256,11 +13256,13 @@
                     <span contenteditable="true" spellcheck="false" id="layoutOverviewTitle" class="text-[9px] font-black uppercase tracking-wider text-black outline-none cursor-text">Localización</span>
                     <span id="layoutOverviewLevelBadge" class="text-[7.5px] font-mono font-bold text-zinc-500 uppercase">Regional</span>
                 </div>
-                <div id="layoutOverviewMap" class="w-full flex-1 relative bg-zinc-100 overflow-hidden" style="z-index: 1;">
-                    <div id="layoutOverviewLockedBadge" class="hidden absolute top-1 right-1 bg-amber-500 text-zinc-950 px-1 py-0.5 text-[7px] font-black uppercase tracking-wider items-center gap-0.5 shadow-sm pointer-events-none" style="z-index: 1200;">
-                        <span class="material-symbols-outlined text-[10px]">lock</span> Fija
+                <div id="layoutOverviewMapFrame" class="w-full flex-1 relative bg-white flex flex-col min-h-0" style="padding: 11px 22px 12px 22px;">
+                    <div id="layoutOverviewMap" class="w-full flex-1 relative bg-zinc-100 overflow-hidden border border-black/75" style="z-index: 1;">
+                        <div id="layoutOverviewLockedBadge" class="hidden absolute top-1 right-1 bg-amber-500 text-zinc-950 px-1 py-0.5 text-[7px] font-black uppercase tracking-wider items-center gap-0.5 shadow-sm pointer-events-none" style="z-index: 1200;">
+                            <span class="material-symbols-outlined text-[10px]">lock</span> Fija
+                        </div>
+                        <!-- Leaflet overview inset map injected here -->
                     </div>
-                    <!-- Leaflet overview inset map injected here -->
                 </div>
                 <div id="layoutOverviewResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
                 <div id="layoutOverviewResizeW" class="absolute top-0 -right-1 w-1 h-full cursor-ew-resize z-40 hidden group-hover:block"></div>
@@ -50453,6 +50455,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const ovOuterContainer = (cardEl.id === 'layoutOverviewSingleHost') ? document.getElementById('layoutOverviewContainer') : null;
         if (ovOuterContainer) {
             ovOuterContainer.querySelectorAll(':scope > .ov-mini-coords-overlay').forEach(n => n.remove());
+            const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
+            const ovMapEl = document.getElementById('layoutOverviewMap');
+            const targetPad = showGrid ? '11px 22px 12px 22px' : '0px';
+            if (ovFrameWrap && ovFrameWrap.style.padding !== targetPad) {
+                ovFrameWrap.style.padding = targetPad;
+                if (ovMapEl) ovMapEl.style.borderWidth = showGrid ? '1px' : '0px';
+                if (typeof mapInst.invalidateSize === 'function') mapInst.invalidateSize({ animate: false });
+            }
         }
 
         if (showGrid) {
@@ -50483,8 +50493,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const svg = document.createElementNS(svgNs, 'svg');
                 svg.setAttribute('class', 'ov-mini-coords-overlay absolute pointer-events-none');
                 const ovMapBox = document.getElementById('layoutOverviewMap');
-                const topOff = (ovOuterContainer && ovMapBox) ? ovMapBox.offsetTop : 0;
-                const leftOff = (ovOuterContainer && ovMapBox) ? ovMapBox.offsetLeft : 0;
+                const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
+                const topOff = (ovOuterContainer && ovFrameWrap && ovMapBox) ? (ovFrameWrap.offsetTop + ovMapBox.offsetTop) : 0;
+                const leftOff = (ovOuterContainer && ovFrameWrap && ovMapBox) ? (ovFrameWrap.offsetLeft + ovMapBox.offsetLeft) : 0;
                 svg.style.cssText = `top:${topOff}px;left:${leftOff}px;width:${wPx}px;height:${hPx}px;overflow:visible;z-index:950;`;
                 svg.setAttribute('viewBox', `0 0 ${wPx} ${hPx}`);
 
@@ -50502,13 +50513,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     t.setAttribute('x', x); t.setAttribute('y', y);
                     t.setAttribute('text-anchor', anchor);
                     t.setAttribute('dominant-baseline', baseline);
-                    t.setAttribute('font-size', '6.5');
+                    t.setAttribute('font-size', '5.8');
                     t.setAttribute('font-weight', '700');
                     t.setAttribute('font-family', 'Inter, monospace');
                     t.setAttribute('fill', '#0f172a');
-                    t.setAttribute('stroke', '#ffffff');
-                    t.setAttribute('stroke-width', '2.2');
-                    t.setAttribute('paint-order', 'stroke');
                     t.textContent = txt;
                     svg.appendChild(t);
                 };
@@ -50516,14 +50524,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const startLat = Math.ceil(s / stepLat) * stepLat;
                 for (let lat = startLat; lat <= n - stepLat * 0.05; lat += stepLat) {
                     const pt = mapInst.latLngToContainerPoint([lat, (w + e) / 2]);
-                    if (pt.y > 8 && pt.y < hPx - 8) {
+                    if (pt.y > 6 && pt.y < hPx - 6) {
                         const yStr = pt.y.toFixed(1);
                         addLine(0, yStr, wPx, yStr, 0.32, 0.55);
                         if (ovOuterContainer) {
-                            addLine(-3, yStr, 0, yStr, 0.9, 1);
-                            addLine(wPx, yStr, wPx + 3, yStr, 0.9, 1);
-                            addText(-4.5, yStr, fmtDeg(lat, true), 'end', 'middle');
-                            addText(wPx + 4.5, yStr, fmtDeg(lat, true), 'start', 'middle');
+                            addLine(-2.5, yStr, 0, yStr, 0.9, 0.9);
+                            addLine(wPx, yStr, wPx + 2.5, yStr, 0.9, 0.9);
+                            addText(-3.5, yStr, fmtDeg(lat, true), 'end', 'middle');
+                            addText(wPx + 3.5, yStr, fmtDeg(lat, true), 'start', 'middle');
                         } else {
                             addLine(0, yStr, 3, yStr, 0.85, 1);
                             addText(4.5, yStr, fmtDeg(lat, true), 'start', 'middle');
@@ -50533,14 +50541,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const startLng = Math.ceil(w / stepLng) * stepLng;
                 for (let lng = startLng; lng <= e - stepLng * 0.05; lng += stepLng) {
                     const pt = mapInst.latLngToContainerPoint([(s + n) / 2, lng]);
-                    if (pt.x > 12 && pt.x < wPx - 12) {
+                    if (pt.x > 10 && pt.x < wPx - 10) {
                         const xStr = pt.x.toFixed(1);
                         addLine(xStr, 0, xStr, hPx, 0.32, 0.55);
                         if (ovOuterContainer) {
-                            addLine(xStr, -topOff - 2, xStr, -topOff, 0.9, 1);
-                            addLine(xStr, hPx, xStr, hPx + 3, 0.9, 1);
-                            addText(xStr, -(topOff + 4), fmtDeg(lng, false), 'middle', 'auto');
-                            addText(xStr, hPx + 4.5, fmtDeg(lng, false), 'middle', 'hanging');
+                            addLine(xStr, -2.5, xStr, 0, 0.9, 0.9);
+                            addLine(xStr, hPx, xStr, hPx + 2.5, 0.9, 0.9);
+                            addText(xStr, -3.5, fmtDeg(lng, false), 'middle', 'auto');
+                            addText(xStr, hPx + 3.5, fmtDeg(lng, false), 'middle', 'hanging');
                         } else {
                             addLine(xStr, 0, xStr, 3, 0.85, 1);
                             addText(xStr, 7, fmtDeg(lng, false), 'middle', 'hanging');
