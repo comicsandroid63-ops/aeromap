@@ -50545,6 +50545,41 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             return;
         }
 
+        // Sub-mapas en Multi-Escala: cada tarjeta dibuja su propio marco interno y sus coordenadas exteriores
+        if (cardEl.id && cardEl.id.startsWith('ov-multi-card-') && typeof _drawGridOnFrame === 'function') {
+            const subFrame = cardEl.querySelector('.ov-sub-frame');
+            const subGridHost = document.getElementById(`ov-multi-gridhost-${level}`);
+            const subMapEl = document.getElementById(`ov-multi-map-${level}`);
+            const gridEnabled = ovCfg.grid ? (ovCfg.grid.enabled !== false) : showGrid;
+            const targetPad = gridEnabled ? '11px 20px 11px 20px' : '0px';
+            if (subFrame && subFrame.style.padding !== targetPad) {
+                subFrame.style.padding = targetPad;
+                if (typeof mapInst.invalidateSize === 'function') mapInst.invalidateSize({ animate: false });
+            }
+            if (subMapEl) {
+                subMapEl.style.border = gridEnabled ? '1px solid #000000' : 'none';
+                subMapEl.style.boxSizing = 'border-box';
+            }
+            if (subGridHost && subMapEl) {
+                const baseG = ovCfg.grid || {};
+                const subGridCfg = {
+                    ...baseG,
+                    enabled: gridEnabled,
+                    auto: true,
+                    fontSize: Math.min(5.5, Number(baseG.fontSize || 5.5)),
+                    labelOffset: -4,
+                    tickLength: 2,
+                    lineWidth: 0.55,
+                    opacity: Number(baseG.opacity ?? 0.35)
+                };
+                if (typeof _autoAdjustOverviewGridIntervals === 'function') {
+                    _autoAdjustOverviewGridIntervals(mapInst, subGridCfg, 2.2, 2.8);
+                }
+                _drawGridOnFrame(subGridHost, subMapEl, `layoutGridCanvas-ov-${level}`, mapInst, subGridCfg, null);
+            }
+            return;
+        }
+
         if (showGrid) {
             try {
                 const b = mapInst.getBounds();
@@ -50924,6 +50959,43 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return applyGeo(fetched, null, fetched.properties?.shortName || fetched.properties?.name);
     }
 
+    function _getOverviewAvailableLevels(meta, center) {
+        const hasCont = Boolean(meta?.continent && meta.continent !== 'Mundo');
+        return {
+            mundial: true,
+            continental: hasCont,
+            nacional: Boolean(meta?.country),
+            regional: Boolean(meta?.region || meta?.state),
+            departamental: Boolean(meta?.state),
+            municipal: Boolean(meta?.municipality)
+        };
+    }
+
+    function _syncOverviewMultiLevelAvailability(meta, center) {
+        const avail = _getOverviewAvailableLevels(meta, center);
+        window._ovLastAvailableLevels = avail;
+        document.querySelectorAll('.ov-multi-lvl-chk').forEach(c => {
+            const ok = avail[c.value] !== false;
+            c.disabled = !ok;
+            if (!ok) c.checked = false;
+            const lbl = c.closest('label');
+            if (lbl) {
+                lbl.classList.toggle('opacity-40', !ok);
+                lbl.classList.toggle('cursor-not-allowed', !ok);
+                lbl.title = ok ? '' : 'Este lugar no dispone de este nivel administrativo';
+            }
+        });
+        const sel = document.getElementById('overviewLevelSelect');
+        if (sel) {
+            Array.from(sel.options).forEach(opt => {
+                if (opt.value === 'auto' || opt.value === 'multi') return;
+                const ok = avail[opt.value] !== false;
+                opt.disabled = !ok;
+            });
+        }
+        return avail;
+    }
+
     async function renderLayoutOverviewMultiMaps(bounds, mainZoom) {
         const multiHost = document.getElementById('layoutOverviewMultiHost');
         const gridEl = document.getElementById('layoutOverviewMultiGrid');
@@ -50934,8 +51006,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const chosen = Array.isArray(ovCfg.multiLevels) && ovCfg.multiLevels.length > 0
             ? ovCfg.multiLevels
             : ['continental', 'nacional', 'departamental', 'municipal'];
-        const activeLevels = order.filter(k => chosen.includes(k));
-        if (activeLevels.length === 0) activeLevels.push('departamental', 'municipal');
 
         if (!bounds) {
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.getBounds === 'function') {
@@ -50947,6 +51017,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
         const center = (bounds && bounds.isValid()) ? bounds.getCenter() : L.latLng(4.5, -73.2);
+        const renderGen = ++window._ovRenderGen;
+        const meta = await _fetchOverviewAdminMeta(center.lat, center.lng);
+        if (renderGen !== window._ovRenderGen) return;
+
+        const avail = _syncOverviewMultiLevelAvailability(meta, center);
+        let activeLevels = order.filter(k => chosen.includes(k) && avail[k] !== false);
+        if (activeLevels.length === 0) {
+            activeLevels = ['continental', 'mundial'].filter(k => avail[k] !== false);
+            if (activeLevels.length === 0) activeLevels = ['mundial'];
+        }
         const mz = Number.isFinite(mainZoom) ? mainZoom : 10;
         const levelZoomMap = {
             municipal:     Math.min(11, Math.max(6, mz - 2)),
@@ -50970,11 +51050,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const showBox = ovCfg.showBox !== false;
         const boxColor = ovCfg.boxColor || '#dc2626';
         const fillOp = ovCfg.showLayers === true ? 0.08 : 0.25;
-        const renderGen = ++window._ovRenderGen;
         window._ovActiveLevels = activeLevels;
         window._ovLastCenter = center;
 
-        const sig = JSON.stringify({ activeLevels, layoutMode, basemapId, showLayers: ovCfg.showLayers === true });
+        const sig = JSON.stringify({ activeLevels, layoutMode, basemapId, showLayers: ovCfg.showLayers === true, showGrid: ovCfg.grid ? ovCfg.grid.enabled !== false : ovCfg.showGrid !== false });
         const canReuse = window._ovMultiSignature === sig && activeLevels.every(l => window.layoutOverviewSubMaps?.[l]?.map);
         const studySpanKm = _computeBoundsSpanKm(bounds);
 
@@ -51067,12 +51146,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 extraStyle = `position:absolute; left:${leftPct}%; top:${topPct}%; width:${wPct}%; height:${hPct}%; z-index:${10 + idx * 5};`;
             }
             const baseTxt = `${idx + 1}. ${levelShort[lvl] || lvl}`;
+            const subGridOn = ovCfg.grid ? (ovCfg.grid.enabled !== false) : (ovCfg.showGrid !== false);
             return `
-                <div id="ov-multi-card-${lvl}" data-lvl="${lvl}" data-idx="${idx}" class="ov-submap-card relative border border-black bg-white overflow-hidden shadow-sm" style="${extraStyle}">
+                <div id="ov-multi-card-${lvl}" data-lvl="${lvl}" data-idx="${idx}" class="ov-submap-card relative border border-black bg-white overflow-hidden shadow-sm flex flex-col" style="${extraStyle}">
+                    <div class="ov-sub-frame w-full flex-1 relative bg-white flex flex-col min-h-0 overflow-hidden" style="padding: ${subGridOn ? '11px 20px 11px 20px' : '0px'};">
+                        <div id="ov-multi-gridhost-${lvl}" class="relative w-full h-full flex-1 flex flex-col" style="overflow: visible;">
+                            <div id="ov-multi-map-${lvl}" class="w-full flex-1 relative bg-zinc-100 overflow-hidden" style="z-index: 1; border: ${subGridOn ? '1px solid #000000' : 'none'}; box-sizing: border-box;"></div>
+                        </div>
+                    </div>
                     <div class="ov-card-badge absolute top-0.5 left-0.5 bg-white/95 border border-black px-1 py-[0.5px] font-black uppercase text-black leading-none pointer-events-none truncate max-w-[92%]" data-base="${baseTxt}" style="font-size:5.5px; z-index:1000;">
                         ${baseTxt}
                     </div>
-                    <div id="ov-multi-map-${lvl}" class="w-full h-full"></div>
                 </div>`;
         }).join('');
 
@@ -51266,9 +51350,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function layoutOverviewSelectAllMultiLevels() {
         if (!layoutConfig.overview) layoutConfig.overview = {};
-        const allLvls = ['mundial', 'continental', 'nacional', 'regional', 'departamental', 'municipal'];
-        layoutConfig.overview.multiLevels = allLvls;
-        document.querySelectorAll('.ov-multi-lvl-chk').forEach(c => { c.checked = true; });
+        const selected = [];
+        document.querySelectorAll('.ov-multi-lvl-chk').forEach(c => {
+            if (!c.disabled) {
+                c.checked = true;
+                selected.push(c.value);
+            }
+        });
+        layoutConfig.overview.multiLevels = selected.length > 0 ? selected : ['continental', 'mundial'];
         updateLayoutOverviewExtent();
     }
 
@@ -51415,6 +51504,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const multiHost = document.getElementById('layoutOverviewMultiHost');
 
         if (level === 'multi') {
+            const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
+            const ovMapEl = document.getElementById('layoutOverviewMap');
+            if (ovFrameWrap) ovFrameWrap.style.padding = '0px';
+            if (ovMapEl) ovMapEl.style.border = 'none';
+            const oldSingleCanvas = document.getElementById('layoutGridCanvas-overview');
+            if (oldSingleCanvas) oldSingleCanvas.remove();
             const badgeEl = document.getElementById('layoutOverviewLevelBadge');
             if (badgeEl) badgeEl.textContent = 'Multi-Escala';
             if (singleHost) singleHost.classList.add('hidden');
@@ -51470,6 +51565,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         try {
             const meta = await _fetchOverviewAdminMeta(center.lat, center.lng);
             if (singleGen !== window._ovSingleGen) return;
+            _syncOverviewMultiLevelAvailability(meta, center);
 
             const pill = document.getElementById('ovDetectedPlacePill');
             if (pill) {
@@ -54882,7 +54978,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layoutDrawGrid();
     }
 
-    function _autoAdjustOverviewGridIntervals(mapInst, gridCfg) {
+    function _autoAdjustOverviewGridIntervals(mapInst, gridCfg, divLat = 2.6, divLng = 3.4) {
         if (!mapInst || !gridCfg || gridCfg.auto === false) return;
         try {
             const b = mapInst.getBounds();
@@ -54891,8 +54987,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const spanLng = Math.max(0.01, b.getEast() - b.getWest());
             const niceDegs = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 45];
             const pick = (target) => niceDegs.reduce((p, c) => Math.abs(c - target) < Math.abs(p - target) ? c : p, niceDegs[0]);
-            gridCfg.intervalLat = pick(spanLat / 2.6);
-            gridCfg.intervalLng = pick(spanLng / 3.4);
+            gridCfg.intervalLat = pick(spanLat / divLat);
+            gridCfg.intervalLng = pick(spanLng / divLng);
         } catch (_) {}
     }
 
