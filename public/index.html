@@ -13627,7 +13627,7 @@
                     </div>
                     <div class="flex items-center justify-between pt-1 border-t border-zinc-200/60">
                         <span class="text-[8.5px] font-bold text-zinc-600 uppercase">Cuadrícula (Coordenadas)</span>
-                        <input type="checkbox" id="overviewShowGridChk" onchange="layoutUpdateOverviewOption('showGrid', this.checked)" class="w-4 h-4 accent-black rounded cursor-pointer">
+                        <input type="checkbox" id="overviewShowGridChk" checked onchange="layoutUpdateOverviewOption('showGrid', this.checked)" class="w-4 h-4 accent-black rounded cursor-pointer">
                     </div>
                     <div class="flex items-center justify-between pt-1 border-t border-zinc-200/60">
                         <span class="text-[8.5px] font-bold text-zinc-600 uppercase">Nombre de Lugar en Etiqueta</span>
@@ -45216,7 +45216,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             lockedZoom: null,
             showCompass: true,
             showScale: true,
-            showGrid: false,
+            showGrid: true,
             showPlaceNames: true,
             badgeStyle: 'classic',
             highlightOpacity: 0.45,
@@ -49980,7 +49980,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             zoomOffset: 0,
             showCompass: true,
             showScale: true,
-            showGrid: false,
+            showGrid: true,
             showPlaceNames: true,
             badgeStyle: 'classic',
             highlightOpacity: 0.45,
@@ -50053,6 +50053,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             window.layoutOverviewLayersGroup = L.layerGroup().addTo(window.layoutOverviewMap);
 
             window.layoutOverviewMap.on('moveend zoomend', () => {
+                if (typeof _renderOverviewCardOverlays === 'function') {
+                    const sh = document.getElementById('layoutOverviewSingleHost');
+                    if (sh) _renderOverviewCardOverlays(sh, window.layoutOverviewMap, window._ovCurrentLevel || 'regional', _ensureOverviewConfig());
+                }
                 if (window._ovProgrammaticMove) return;
                 const cfg = _ensureOverviewConfig();
                 if (!cfg.locked && window._overviewMapMode === 'content') {
@@ -50368,64 +50372,161 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
 
-        // Compass rose (N▲)
+        // Compass rose: hereda automáticamente el diseño, color y rotación de la brújula del marco de mapa
         let compassEl = cardEl.querySelector('.ov-mini-compass');
         if (showCompass) {
             if (!compassEl) {
                 compassEl = document.createElement('div');
-                compassEl.className = 'ov-mini-compass absolute pointer-events-none flex flex-col items-center leading-none bg-white/90 border border-zinc-800/70 rounded px-1 py-[1px] shadow-2xs';
-                compassEl.style.cssText = 'top:3px;right:3px;z-index:1000;';
-                compassEl.innerHTML = '<span style="font-size:5px;font-weight:900;color:#000;">N</span><svg width="8" height="9" viewBox="0 0 10 12"><polygon points="5,0 9,11 5,8 1,11" fill="#18181b"/></svg>';
+                compassEl.className = 'ov-mini-compass absolute pointer-events-none flex items-center justify-center bg-white/85 border border-zinc-800/40 rounded-xs p-[1.5px] shadow-2xs';
+                compassEl.style.cssText = 'top:4px;right:4px;width:20px;height:20px;z-index:1000;';
                 cardEl.appendChild(compassEl);
+            }
+            const mainCompass = document.getElementById('layoutCompassContainer');
+            const cStyle = layoutConfig?.styles?.compass || { color: '#000000', rotation: 0, design: 'modern' };
+            const rot = parseFloat(cStyle.rotation || 0) || 0;
+            const cColor = cStyle.color || '#000000';
+            if (mainCompass && mainCompass.innerHTML.trim()) {
+                compassEl.innerHTML = `<div style="width:100%;height:100%;transform:rotate(${rot}deg);display:flex;align-items:center;justify-content:center;">${mainCompass.innerHTML}</div>`;
+            } else {
+                compassEl.innerHTML = `<svg viewBox="0 0 100 100" style="width:100%;height:100%;transform:rotate(${rot}deg);" xmlns="http://www.w3.org/2000/svg"><path d="M50 10 L65 50 L50 40 L35 50 Z" fill="${cColor}"/><path d="M50 90 L35 50 L50 60 L65 50 Z" fill="#e5e7eb"/><text x="50" y="30" text-anchor="middle" font-size="14" font-family="Inter" font-weight="900" fill="${cColor}">N</text></svg>`;
             }
             compassEl.style.display = 'flex';
         } else if (compassEl) {
             compassEl.style.display = 'none';
         }
 
-        // Compact dynamic scale bar
+        // Dynamic scale bar: hereda automáticamente el mismo diseño y color de escala del marco de mapa
         let scaleEl = cardEl.querySelector('.ov-mini-scale');
         if (showScale) {
             let label = '—';
+            let barPx = 28;
             try {
                 const b = mapInst.getBounds();
                 const midLat = b.getCenter().lat;
                 const p1 = L.latLng(midLat, b.getWest());
                 const p2 = L.latLng(midLat, b.getEast());
                 const widthM = p1.distanceTo(p2);
+                const mapPxW = mapInst.getSize()?.x || cardEl.clientWidth || 120;
                 const targetM = widthM * 0.28;
                 const niceSteps = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000];
                 const chosenM = niceSteps.reduce((prev, cur) => Math.abs(cur - targetM) < Math.abs(prev - targetM) ? cur : prev, niceSteps[0]);
                 label = chosenM >= 1000 ? `${chosenM / 1000} km` : `${chosenM} m`;
+                if (widthM > 0) barPx = Math.max(20, Math.min(44, Math.round((chosenM / widthM) * mapPxW)));
             } catch (_) {}
             if (!scaleEl) {
                 scaleEl = document.createElement('div');
-                scaleEl.className = 'ov-mini-scale absolute pointer-events-none flex flex-col bg-white/90 border border-zinc-800/70 px-1 py-[1px] rounded-xs';
-                scaleEl.style.cssText = 'bottom:3px;left:3px;z-index:1000;';
+                scaleEl.className = 'ov-mini-scale absolute pointer-events-none flex flex-col items-start bg-white/88 border border-zinc-800/40 px-1 py-[2px] rounded-xs';
+                scaleEl.style.cssText = 'bottom:4px;left:4px;z-index:1000;';
                 cardEl.appendChild(scaleEl);
             }
-            scaleEl.innerHTML = `<div style="width:24px;height:3px;border-left:1.2px solid #000;border-right:1.2px solid #000;border-bottom:1.2px solid #000;margin-bottom:1px;"></div><span style="font-size:5px;font-weight:900;color:#000;line-height:1;">${label}</span>`;
+            const sStyle = layoutConfig?.styles?.scale || { design: 'classic', color: '#111115' };
+            const sDesign = sStyle.design || 'classic';
+            const sColor = sStyle.color || '#111115';
+            let barHtml = '';
+            if (sDesign === 'classic' || sDesign === 'modern' || sDesign === 'zebra') {
+                barHtml = `<div style="width:${barPx}px;height:3.5px;display:flex;border:0.8px solid ${sColor};margin-bottom:1.5px;">
+                    <div style="flex:1;background:${sColor};"></div><div style="flex:1;background:#fff;"></div><div style="flex:1;background:${sColor};"></div><div style="flex:1;background:#fff;"></div>
+                </div>`;
+            } else if (sDesign === 'classic-simple') {
+                barHtml = `<div style="width:${barPx}px;height:3.5px;display:flex;border-left:1px solid ${sColor};border-right:1px solid ${sColor};border-bottom:1px solid ${sColor};margin-bottom:1.5px;">
+                    <div style="flex:1;background:${sColor};"></div><div style="flex:1;background:#fff;"></div><div style="flex:1;background:${sColor};"></div>
+                </div>`;
+            } else if (sDesign === 'blocks') {
+                barHtml = `<div style="width:${barPx}px;height:3.5px;display:flex;gap:1.5px;margin-bottom:1.5px;">
+                    <div style="flex:1;background:${sColor};"></div><div style="flex:1;background:${sColor};"></div><div style="flex:1;background:${sColor};"></div>
+                </div>`;
+            } else {
+                barHtml = `<div style="width:${barPx}px;height:2.5px;border-left:1.2px solid ${sColor};border-right:1.2px solid ${sColor};border-bottom:1.2px solid ${sColor};margin-bottom:1.5px;"></div>`;
+            }
+            scaleEl.innerHTML = `${barHtml}<span style="font-size:5.5px;font-weight:900;color:${sColor};line-height:1;">0 — ${label}</span>`;
             scaleEl.style.display = 'flex';
         } else if (scaleEl) {
             scaleEl.style.display = 'none';
         }
 
-        // Coordinate graticule grid
+        // Coordinate graticule grid + edge coordinate labels (estilo Marco de Mapa)
         if (mapInst._ovGridLayer && mapInst.hasLayer(mapInst._ovGridLayer)) {
             mapInst.removeLayer(mapInst._ovGridLayer);
         }
+        const prevGridOverlay = cardEl.querySelector('.ov-mini-coords-overlay');
+        if (prevGridOverlay) prevGridOverlay.remove();
+
         if (showGrid) {
             try {
                 const b = mapInst.getBounds();
-                const grp = L.layerGroup();
+                const sz = mapInst.getSize();
+                const wPx = sz?.x || cardEl.clientWidth || 150;
+                const hPx = sz?.y || cardEl.clientHeight || 120;
                 const s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
-                const stepLat = (n - s) / 3, stepLng = (e - w) / 3;
-                for (let k = 1; k <= 2; k++) {
-                    grp.addLayer(L.polyline([[s + stepLat * k, w], [s + stepLat * k, e]], { color: '#475569', weight: 0.6, dashArray: '2,2', opacity: 0.6, interactive: false }));
-                    grp.addLayer(L.polyline([[s, w + stepLng * k], [n, w + stepLng * k]], { color: '#475569', weight: 0.6, dashArray: '2,2', opacity: 0.6, interactive: false }));
+                const spanLat = Math.max(0.01, n - s);
+                const spanLng = Math.max(0.01, e - w);
+                const niceDegs = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 45];
+                const pickStep = (span) => {
+                    const target = span / 2.6;
+                    return niceDegs.reduce((prev, cur) => Math.abs(cur - target) < Math.abs(prev - target) ? cur : prev, niceDegs[0]);
+                };
+                const stepLat = pickStep(spanLat);
+                const stepLng = pickStep(spanLng);
+                const fmtDeg = (val, isLat) => {
+                    const dir = isLat ? (val >= 0 ? 'N' : 'S') : (val >= 0 ? 'E' : 'W');
+                    const abs = Math.abs(val);
+                    const str = (stepLat < 1 || stepLng < 1) ? abs.toFixed(1).replace(/\.0$/, '') : Math.round(abs).toString();
+                    return `${str}°${dir}`;
+                };
+
+                const gColor = layoutConfig?.grid?.color || '#334155';
+                const svgNs = 'http://www.w3.org/2000/svg';
+                const svg = document.createElementNS(svgNs, 'svg');
+                svg.setAttribute('class', 'ov-mini-coords-overlay absolute inset-0 w-full h-full pointer-events-none');
+                svg.style.zIndex = '950';
+                svg.setAttribute('viewBox', `0 0 ${wPx} ${hPx}`);
+
+                const addLine = (x1, y1, x2, y2, op = 0.35, wStroke = 0.6) => {
+                    const ln = document.createElementNS(svgNs, 'line');
+                    ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
+                    ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
+                    ln.setAttribute('stroke', gColor);
+                    ln.setAttribute('stroke-width', String(wStroke));
+                    ln.setAttribute('stroke-opacity', String(op));
+                    svg.appendChild(ln);
+                };
+                const addText = (x, y, txt, anchor = 'middle', baseline = 'middle') => {
+                    const t = document.createElementNS(svgNs, 'text');
+                    t.setAttribute('x', x); t.setAttribute('y', y);
+                    t.setAttribute('text-anchor', anchor);
+                    t.setAttribute('dominant-baseline', baseline);
+                    t.setAttribute('font-size', '6.5');
+                    t.setAttribute('font-weight', '700');
+                    t.setAttribute('font-family', 'Inter, monospace');
+                    t.setAttribute('fill', '#0f172a');
+                    t.setAttribute('stroke', '#ffffff');
+                    t.setAttribute('stroke-width', '2.2');
+                    t.setAttribute('paint-order', 'stroke');
+                    t.textContent = txt;
+                    svg.appendChild(t);
+                };
+
+                const startLat = Math.ceil(s / stepLat) * stepLat;
+                for (let lat = startLat; lat <= n - stepLat * 0.05; lat += stepLat) {
+                    const pt = mapInst.latLngToContainerPoint([lat, (w + e) / 2]);
+                    if (pt.y > 10 && pt.y < hPx - 10) {
+                        addLine(0, pt.y.toFixed(1), wPx, pt.y.toFixed(1), 0.32, 0.55);
+                        addLine(0, pt.y.toFixed(1), 4, pt.y.toFixed(1), 0.85, 1);
+                        addLine(wPx - 4, pt.y.toFixed(1), wPx, pt.y.toFixed(1), 0.85, 1);
+                        addText(5.5, pt.y.toFixed(1), fmtDeg(lat, true), 'start', 'middle');
+                    }
                 }
-                grp.addTo(mapInst);
-                mapInst._ovGridLayer = grp;
+                const startLng = Math.ceil(w / stepLng) * stepLng;
+                for (let lng = startLng; lng <= e - stepLng * 0.05; lng += stepLng) {
+                    const pt = mapInst.latLngToContainerPoint([(s + n) / 2, lng]);
+                    if (pt.x > 16 && pt.x < wPx - 18) {
+                        addLine(pt.x.toFixed(1), 0, pt.x.toFixed(1), hPx, 0.32, 0.55);
+                        addLine(pt.x.toFixed(1), 0, pt.x.toFixed(1), 4, 0.85, 1);
+                        addLine(pt.x.toFixed(1), hPx - 4, pt.x.toFixed(1), hPx, 0.85, 1);
+                        addText(pt.x.toFixed(1), 8, fmtDeg(lng, false), 'middle', 'hanging');
+                    }
+                }
+                cardEl.appendChild(svg);
             } catch (_) {}
         }
     }
@@ -51404,10 +51505,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
 
+            window._ovCurrentLevel = effectiveLevel;
             _syncSingleOverviewIndicator(window.layoutOverviewMap, bounds, center, ovCfg);
             _renderOverviewCardOverlays(singleHost, window.layoutOverviewMap, effectiveLevel, ovCfg);
             _renderOverviewLocationStrip(singleHost, meta, effectiveLevel, ovCfg);
         } catch (_) {
+            window._ovCurrentLevel = effectiveLevel;
             _syncSingleOverviewIndicator(window.layoutOverviewMap, bounds, center, ovCfg);
             _renderOverviewCardOverlays(singleHost, window.layoutOverviewMap, effectiveLevel, ovCfg);
         }
@@ -53288,6 +53391,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 <div class="absolute left-0 top-0 h-2 w-px" style="background: ${color}"></div>
                 <div class="absolute right-0 top-0 h-2 w-px" style="background: ${color}"></div>`;
         }
+        if (window.layoutOverviewMap && typeof _renderOverviewCardOverlays === 'function') {
+            const sh = document.getElementById('layoutOverviewSingleHost');
+            if (sh) _renderOverviewCardOverlays(sh, window.layoutOverviewMap, window._ovCurrentLevel || 'regional', _ensureOverviewConfig());
+        }
     }
 
     function layoutUpdateCompassStyle(design) {
@@ -53489,6 +53596,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         
         container.innerHTML = svg;
+        if (window.layoutOverviewMap && typeof _renderOverviewCardOverlays === 'function') {
+            const sh = document.getElementById('layoutOverviewSingleHost');
+            if (sh) _renderOverviewCardOverlays(sh, window.layoutOverviewMap, window._ovCurrentLevel || 'regional', _ensureOverviewConfig());
+        }
     }
 
     function layoutUpdateElementUI(key) {
@@ -76125,7 +76236,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             lockedZoom: null,
             showCompass: true,
             showScale: true,
-            showGrid: false,
+            showGrid: true,
             showPlaceNames: true,
             badgeStyle: 'classic',
             highlightOpacity: 0.45,
