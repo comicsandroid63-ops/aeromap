@@ -47949,11 +47949,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             _writeLayoutBoxMm('layoutReferencesContainer', 'references', target);
 
             // Desplazar cajas en la misma columna (arriba de Referencias) para evitar solapamientos
+            const sameCol = (b) => b && !(b.left + b.width <= target.left + 1 || target.left + target.width <= b.left + 1);
             const colSibs = [
+                { domId: 'layoutLegendContainer', cfgKey: 'legend', box: legBox, minH: 28 },
                 { domId: 'layoutOverviewContainer', cfgKey: 'overview', box: ovBox, minH: 30 },
                 { domId: 'layoutMetadataContainer', cfgKey: 'metadata', box: metaBox, minH: 24 },
                 { domId: 'layoutChartContainer', cfgKey: 'rasterChart', box: chartBox, minH: 30 }
-            ].filter(s => s.box && !(s.box.left + s.box.width <= target.left + 1 || target.left + target.width <= s.box.left + 1));
+            ].filter(s => sameCol(s.box));
 
             let cursorBottom = target.top - gap;
             let pushedTop = target.top;
@@ -47977,8 +47979,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             });
 
-            // Verificar colisión con la leyenda (si se solapan horizontalmente)
-            if (legBox && _rectsOverlapMm(target, legBox, gap)) {
+            // Verificar colisión con la leyenda (solo si está en otra columna lateral)
+            if (legBox && !sameCol(legBox) && _rectsOverlapMm(target, legBox, gap)) {
                 const availLeftW = target.left - gap - margin;
                 if (availLeftW >= 55 && legBox.left < target.left) {
                     legBox.width = availLeftW;
@@ -48444,17 +48446,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     });
                 }
             } else {
-                // MODO VERTICAL (A4/Carta): Mapa arriba con margen real de grilla, banda inferior limpia con Leyenda + Localización + Metadatos
+                // MODO VERTICAL (A4/Carta): Mapa arriba con margen real de grilla, banda inferior balanceada sin huecos vacíos
                 const fullW = dims.w - 2 * margin;
-                const hasRight = rightBoxesMeta.length > 0;
-                const legWStd = hasRight ? Math.round((fullW - gap) * 0.57) : fullW;
+                const hasRightAny = rightBoxesMeta.length > 0;
+                const legWStd = hasRightAny ? Math.round((fullW - gap) * 0.57) : fullW;
                 const rightW = fullW - legWStd - gap;
                 const rightLeft = margin + legWStd + gap;
 
-                const rightNeedH = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0) + Math.max(0, rightBoxesMeta.length - 1) * gap;
                 const legMeasure = measureColsAndH(legWStd);
+                const refsLeftH = hasRefs ? _measureReferencesNeededMm(legWStd) : 0;
+                const rightWithoutRefsMeta = rightBoxesMeta.filter(b => b.cfgKey !== 'references');
+                const rightWithoutRefsNeedH = rightWithoutRefsMeta.reduce((acc, b) => acc + b.prefH, 0) + Math.max(0, rightWithoutRefsMeta.length - 1) * gap;
+                const rightWithRefsNeedH = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0) + Math.max(0, rightBoxesMeta.length - 1) * gap;
+
+                const leftStackedH = (hasLegend && hasRefs) ? (legMeasure.h + gap + refsLeftH) : legMeasure.h;
+                const placeRefsUnderLegend = Boolean(hasLegend && hasRefs && rightWithoutRefsMeta.length > 0 && leftStackedH <= Math.max(rightWithoutRefsNeedH + 14, rightWithRefsNeedH - 6));
+
+                const activeRightMeta = placeRefsUnderLegend ? rightWithoutRefsMeta : rightBoxesMeta;
+                const activeRightNeedH = placeRefsUnderLegend ? rightWithoutRefsNeedH : rightWithRefsNeedH;
+                const activeLeftNeedH = placeRefsUnderLegend ? leftStackedH : legMeasure.h;
+
                 const maxBottomH = (dims.h - margin) - workTop - 72 - gap - gPad.bottom;
-                const bottomH = Math.max(58, Math.min(Math.max(rightNeedH, legMeasure.h), Math.max(64, maxBottomH)));
+                const bottomH = Math.max(58, Math.min(Math.max(activeRightNeedH, activeLeftNeedH), Math.max(64, maxBottomH)));
                 const bottomTop = (dims.h - margin) - bottomH;
 
                 if (hasMap) {
@@ -48470,23 +48483,42 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
                         listEl.style.gridTemplateColumns = `repeat(${legMeasure.cols}, minmax(0, 1fr))`;
                     }
-                    _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
-                        top: bottomTop,
-                        left: margin,
-                        width: legWStd,
-                        height: bottomH
-                    });
+                    if (placeRefsUnderLegend) {
+                        const legH = Math.max(28, Math.min(legMeasure.h, bottomH - refsLeftH - gap));
+                        _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
+                            top: bottomTop,
+                            left: margin,
+                            width: legWStd,
+                            height: legH
+                        });
+                        const refsTop = bottomTop + legH + gap;
+                        const refsH = Math.max(refsLeftH, (bottomTop + bottomH) - refsTop);
+                        _writeLayoutBoxMm('layoutReferencesContainer', 'references', {
+                            top: refsTop,
+                            left: margin,
+                            width: legWStd,
+                            height: refsH
+                        });
+                    } else {
+                        const compactLegH = (legMeasure.h + 14 < bottomH) ? Math.max(30, legMeasure.h + 2) : bottomH;
+                        _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
+                            top: bottomTop,
+                            left: margin,
+                            width: legWStd,
+                            height: compactLegH
+                        });
+                    }
                 }
 
-                if (hasRight) {
+                if (activeRightMeta.length > 0) {
                     let curT = bottomTop;
-                    const fixedSum = rightBoxesMeta.reduce((acc, b) => acc + (b.fixedH || 0), 0);
-                    const flexSumPref = rightBoxesMeta.reduce((acc, b) => acc + (b.fixedH ? 0 : b.prefH), 0) || 1;
-                    const usableH = Math.max(20, bottomH - Math.max(0, rightBoxesMeta.length - 1) * gap - fixedSum);
-                    rightBoxesMeta.forEach((b, idx) => {
+                    const fixedSum = activeRightMeta.reduce((acc, b) => acc + (b.fixedH || 0), 0);
+                    const flexSumPref = activeRightMeta.reduce((acc, b) => acc + (b.fixedH ? 0 : b.prefH), 0) || 1;
+                    const usableH = Math.max(20, bottomH - Math.max(0, activeRightMeta.length - 1) * gap - fixedSum);
+                    activeRightMeta.forEach((b, idx) => {
                         const bh = b.fixedH
-                            ? Math.max(b.fixedH, (idx === rightBoxesMeta.length - 1) ? Math.max(b.fixedH, (bottomTop + bottomH) - curT) : b.fixedH)
-                            : ((idx === rightBoxesMeta.length - 1)
+                            ? Math.max(b.fixedH, (idx === activeRightMeta.length - 1) ? Math.max(b.fixedH, (bottomTop + bottomH) - curT) : b.fixedH)
+                            : ((idx === activeRightMeta.length - 1)
                                 ? Math.max(26, (bottomTop + bottomH) - curT)
                                 : Math.max(26, Math.round(usableH * (b.prefH / flexSumPref))));
                         _writeLayoutBoxMm(b.domId, b.cfgKey, { top: curT, left: rightLeft, width: rightW, height: bh });
