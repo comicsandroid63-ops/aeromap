@@ -13235,7 +13235,7 @@
             <style>#layoutOverviewContainer:hover, #layoutOverviewContainer:focus-within, #layoutOverviewContainer.layout-element-selected { z-index: 95 !important; } #layoutOverviewContainer.layout-element-selected #layoutOverviewFloatingToolbar { opacity: 1 !important; pointer-events: auto !important; }</style>
             <div id="layoutOverviewContainer" onclick="layoutSelectElement('overview')" class="absolute cursor-move group z-30 flex flex-col bg-white border-[1.5px] border-black shadow-none" style="width: 70mm; height: 50mm; top: 195mm; left: 130mm; border-radius: 0px !important; overflow: visible;">
                 <!-- Floating Toolbar on Overview Frame -->
-                <div id="layoutOverviewFloatingToolbar" class="absolute -top-9 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-1.5 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[9999] whitespace-nowrap transition-all opacity-0 group-hover:opacity-100 pointer-events-auto" style="z-index: 9999;">
+                <div id="layoutOverviewFloatingToolbar" class="absolute -top-11 left-1/2 -translate-x-1/2 bg-zinc-900 text-white px-1.5 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[9999] whitespace-nowrap transition-all opacity-0 group-hover:opacity-100 pointer-events-auto" style="z-index: 9999;">
                     <button id="ovFloatBtnModeContent" onclick="event.stopPropagation(); setOverviewMapMode('content')" class="px-2 py-0.5 bg-white text-zinc-900 rounded-none text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all" title="Mover la vista del mapa desde dentro">
                         <span class="material-symbols-outlined text-[12px]">pan_tool</span> Mover Vista
                     </button>
@@ -50438,15 +50438,25 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
 
+        // En tarjetas Multi-Escala, ubicar brújula y escala DENTRO del mapa interno para no tapar las coordenadas exteriores
+        const overlayHostEl = (cardEl.id && cardEl.id.startsWith('ov-multi-card-'))
+            ? (cardEl.querySelector(`#ov-multi-map-${level}`) || cardEl)
+            : cardEl;
+        const isMultiSub = overlayHostEl !== cardEl;
+
         // Compass rose: hereda automáticamente el diseño, color y rotación de la brújula del marco de mapa
         let compassEl = cardEl.querySelector('.ov-mini-compass');
         if (showCompass) {
             if (!compassEl) {
                 compassEl = document.createElement('div');
-                compassEl.className = 'ov-mini-compass absolute pointer-events-none flex items-center justify-center bg-white/85 border border-zinc-800/40 rounded-xs p-[1.5px] shadow-2xs';
-                compassEl.style.cssText = 'top:4px;right:4px;width:20px;height:20px;z-index:1000;';
-                cardEl.appendChild(compassEl);
+                compassEl.className = 'ov-mini-compass absolute pointer-events-none flex items-center justify-center bg-white/85 border border-zinc-800/40 rounded-xs p-[1px] shadow-2xs';
             }
+            if (compassEl.parentElement !== overlayHostEl) {
+                overlayHostEl.appendChild(compassEl);
+            }
+            compassEl.style.cssText = isMultiSub
+                ? 'top:2px;right:2px;width:13px;height:13px;z-index:1000;'
+                : 'top:4px;right:4px;width:20px;height:20px;z-index:1000;';
             const mainCompass = document.getElementById('layoutCompassContainer');
             const cStyle = layoutConfig?.styles?.compass || { color: '#000000', rotation: 0, design: 'modern' };
             const rot = parseFloat(cStyle.rotation || 0) || 0;
@@ -50481,10 +50491,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             } catch (_) {}
             if (!scaleEl) {
                 scaleEl = document.createElement('div');
-                scaleEl.className = 'ov-mini-scale absolute pointer-events-none flex flex-col items-start bg-white/88 border border-zinc-800/40 px-1 py-[2px] rounded-xs';
-                scaleEl.style.cssText = 'bottom:4px;left:4px;z-index:1000;';
-                cardEl.appendChild(scaleEl);
+                scaleEl.className = 'ov-mini-scale absolute pointer-events-none flex flex-col items-start bg-white/88 border border-zinc-800/40 px-1 py-[1.5px] rounded-xs';
             }
+            if (scaleEl.parentElement !== overlayHostEl) {
+                overlayHostEl.appendChild(scaleEl);
+            }
+            scaleEl.style.cssText = isMultiSub
+                ? 'bottom:2px;left:2px;z-index:1000;transform:scale(0.85);transform-origin:bottom left;'
+                : 'bottom:4px;left:4px;z-index:1000;';
             const sStyle = layoutConfig?.styles?.scale || { design: 'classic', color: '#111115' };
             const sDesign = sStyle.design || 'classic';
             const sColor = sStyle.color || '#111115';
@@ -50551,7 +50565,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const subGridHost = document.getElementById(`ov-multi-gridhost-${level}`);
             const subMapEl = document.getElementById(`ov-multi-map-${level}`);
             const gridEnabled = ovCfg.grid ? (ovCfg.grid.enabled !== false) : showGrid;
-            const targetPad = gridEnabled ? '11px 20px 11px 20px' : '0px';
+            const targetPad = gridEnabled ? '10px 18px 10px 18px' : '0px';
             if (subFrame && subFrame.style.padding !== targetPad) {
                 subFrame.style.padding = targetPad;
                 if (typeof mapInst.invalidateSize === 'function') mapInst.invalidateSize({ animate: false });
@@ -50566,14 +50580,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     ...baseG,
                     enabled: gridEnabled,
                     auto: true,
-                    fontSize: Math.min(5.5, Number(baseG.fontSize || 5.5)),
-                    labelOffset: -4,
-                    tickLength: 2,
-                    lineWidth: 0.55,
+                    fontSize: 5,
+                    labelOffset: -5,
+                    tickLength: 1.5,
+                    lineWidth: 0.5,
                     opacity: Number(baseG.opacity ?? 0.35)
                 };
                 if (typeof _autoAdjustOverviewGridIntervals === 'function') {
-                    _autoAdjustOverviewGridIntervals(mapInst, subGridCfg, 2.2, 2.8);
+                    _autoAdjustOverviewGridIntervals(mapInst, subGridCfg, 2.1, 2.5);
                 }
                 _drawGridOnFrame(subGridHost, subMapEl, `layoutGridCanvas-ov-${level}`, mapInst, subGridCfg, null);
             }
@@ -51149,13 +51163,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const subGridOn = ovCfg.grid ? (ovCfg.grid.enabled !== false) : (ovCfg.showGrid !== false);
             return `
                 <div id="ov-multi-card-${lvl}" data-lvl="${lvl}" data-idx="${idx}" class="ov-submap-card relative border border-black bg-white overflow-hidden shadow-sm flex flex-col" style="${extraStyle}">
-                    <div class="ov-sub-frame w-full flex-1 relative bg-white flex flex-col min-h-0 overflow-hidden" style="padding: ${subGridOn ? '11px 20px 11px 20px' : '0px'};">
+                    <div class="ov-card-badge shrink-0 bg-zinc-50 border-b border-black/75 px-1.5 py-[1.5px] font-black uppercase text-black leading-tight pointer-events-none truncate" data-base="${baseTxt}" style="font-size:5.5px;">
+                        ${baseTxt}
+                    </div>
+                    <div class="ov-sub-frame w-full flex-1 relative bg-white flex flex-col min-h-0 overflow-hidden" style="padding: ${subGridOn ? '10px 18px 10px 18px' : '0px'};">
                         <div id="ov-multi-gridhost-${lvl}" class="relative w-full h-full flex-1 flex flex-col" style="overflow: visible;">
                             <div id="ov-multi-map-${lvl}" class="w-full flex-1 relative bg-zinc-100 overflow-hidden" style="z-index: 1; border: ${subGridOn ? '1px solid #000000' : 'none'}; box-sizing: border-box;"></div>
                         </div>
-                    </div>
-                    <div class="ov-card-badge absolute top-0.5 left-0.5 bg-white/95 border border-black px-1 py-[0.5px] font-black uppercase text-black leading-none pointer-events-none truncate max-w-[92%]" data-base="${baseTxt}" style="font-size:5.5px; z-index:1000;">
-                        ${baseTxt}
                     </div>
                 </div>`;
         }).join('');
