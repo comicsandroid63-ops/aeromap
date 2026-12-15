@@ -13256,12 +13256,14 @@
                     <span contenteditable="true" spellcheck="false" id="layoutOverviewTitle" class="text-[9px] font-black uppercase tracking-wider text-black outline-none cursor-text">Localización</span>
                     <span id="layoutOverviewLevelBadge" class="text-[7.5px] font-mono font-bold text-zinc-500 uppercase">Regional</span>
                 </div>
-                <div id="layoutOverviewMapFrame" class="w-full flex-1 relative bg-white flex flex-col min-h-0" style="padding: 11px 22px 12px 22px;">
-                    <div id="layoutOverviewMap" class="w-full flex-1 relative bg-zinc-100 overflow-hidden border border-black/75" style="z-index: 1;">
-                        <div id="layoutOverviewLockedBadge" class="hidden absolute top-1 right-1 bg-amber-500 text-zinc-950 px-1 py-0.5 text-[7px] font-black uppercase tracking-wider items-center gap-0.5 shadow-sm pointer-events-none" style="z-index: 1200;">
-                            <span class="material-symbols-outlined text-[10px]">lock</span> Fija
+                <div id="layoutOverviewMapFrame" class="w-full flex-1 relative bg-white flex flex-col min-h-0 overflow-hidden" style="padding: 14px 28px 14px 28px;">
+                    <div id="layoutOverviewGridHost" class="relative w-full h-full flex-1 flex flex-col" style="overflow: visible;">
+                        <div id="layoutOverviewMap" onclick="event.stopPropagation(); layoutSelectElement('overviewMap');" class="w-full flex-1 relative bg-zinc-100 overflow-hidden" style="z-index: 1; border: 1px solid #000000; box-sizing: border-box;">
+                            <div id="layoutOverviewLockedBadge" class="hidden absolute top-1 right-1 bg-amber-500 text-zinc-950 px-1 py-0.5 text-[7px] font-black uppercase tracking-wider items-center gap-0.5 shadow-sm pointer-events-none" style="z-index: 1200;">
+                                <span class="material-symbols-outlined text-[10px]">lock</span> Fija
+                            </div>
+                            <!-- Leaflet overview inset map injected here -->
                         </div>
-                        <!-- Leaflet overview inset map injected here -->
                     </div>
                 </div>
                 <div id="layoutOverviewResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
@@ -45897,6 +45899,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function _getActiveMapTarget() {
         const id = window.activeLayoutMapId || 'main';
+        if (id === 'overview') {
+            const ovCfg = _ensureOverviewConfig();
+            return {
+                isExtra: false,
+                isOverview: true,
+                id: 'overview',
+                obj: ovCfg,
+                frameEl: document.getElementById('layoutOverviewGridHost'),
+                containerEl: document.getElementById('layoutOverviewMap'),
+                map: window.layoutOverviewMap || null,
+                grid: ovCfg.grid,
+                borderStyle: layoutConfig.borderStyles?.overview || {},
+                canvasId: 'layoutGridCanvas-overview'
+            };
+        }
         if (id !== 'main' && Array.isArray(layoutConfig.extraMaps)) {
             const em = layoutConfig.extraMaps.find(m => m.id === id);
             if (em) {
@@ -49283,6 +49300,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function _syncLayoutViewLockUI() {
         const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        if (t.isOverview) {
+            if (typeof _syncOverviewViewLockUI === 'function') _syncOverviewViewLockUI();
+            return;
+        }
         const locked = t.isExtra ? !!t.obj.locked : !!(layoutConfig && layoutConfig.viewLocked);
         const btn = document.getElementById('floatBtnLockView');
         const icon = document.getElementById('floatLockViewIcon');
@@ -49338,6 +49359,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function toggleLayoutViewLock(forceState = null) {
         const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : { isExtra: false };
+        if (t.isOverview && typeof toggleOverviewViewLock === 'function') {
+            toggleOverviewViewLock(forceState);
+            return;
+        }
         if (t.isExtra && typeof forceState !== 'boolean') {
             toggleLayoutExtraMapLock(t.id);
             _syncLayoutViewLockUI();
@@ -50000,6 +50025,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             });
         }
+        if (!layoutConfig.overview.grid || typeof layoutConfig.overview.grid !== 'object') {
+            layoutConfig.overview.grid = {
+                enabled: layoutConfig.overview.showGrid !== false,
+                auto: true,
+                intervalLat: 2,
+                intervalLng: 2,
+                coordFormat: 'decimal',
+                type: 'solid',
+                frameStyle: 'ticks_ext',
+                lineStyle: 'solid',
+                color: '#334155',
+                lineWidth: 0.7,
+                opacity: 0.4,
+                position: 'outside',
+                labelBg: 'transparent',
+                labelBgColor: '#ffffff',
+                labelBorderColor: '#111827',
+                labelBorderWidth: 0,
+                labelRadius: 2,
+                fontColor: '#0f172a',
+                fontSize: 6,
+                fontFamily: 'Inter',
+                subdivisions: 0,
+                labelOffset: 0,
+                centerCross: false,
+                skipCorners: false,
+                labelShadow: false,
+                crossSize: 5,
+                tickLength: 3,
+                zebraSize: 4,
+                decimals: 0,
+                orientLat: 'horizontal',
+                orientLng: 'horizontal',
+                sides: { top: true, bottom: true, left: true, right: true },
+                showSuffix: false,
+                showPrefix: false,
+                showLabels: true
+            };
+        }
         return layoutConfig.overview;
     }
 
@@ -50457,12 +50521,25 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ovOuterContainer.querySelectorAll(':scope > .ov-mini-coords-overlay').forEach(n => n.remove());
             const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
             const ovMapEl = document.getElementById('layoutOverviewMap');
-            const targetPad = showGrid ? '11px 22px 12px 22px' : '0px';
-            if (ovFrameWrap && ovFrameWrap.style.padding !== targetPad) {
-                ovFrameWrap.style.padding = targetPad;
-                if (ovMapEl) ovMapEl.style.borderWidth = showGrid ? '1px' : '0px';
-                if (typeof mapInst.invalidateSize === 'function') mapInst.invalidateSize({ animate: false });
+            const gridEnabled = ovCfg.grid ? (ovCfg.grid.enabled !== false) : showGrid;
+            const targetPad = gridEnabled ? '14px 28px 14px 28px' : '0px';
+            if (ovFrameWrap) {
+                if (ovFrameWrap.style.padding !== targetPad) {
+                    ovFrameWrap.style.padding = targetPad;
+                    if (typeof mapInst.invalidateSize === 'function') mapInst.invalidateSize({ animate: false });
+                }
             }
+            if (ovMapEl) {
+                ovMapEl.style.border = gridEnabled ? '1px solid #000000' : 'none';
+                ovMapEl.style.boxSizing = 'border-box';
+            }
+            if (typeof _drawGridOnFrame === 'function') {
+                const gridHost = document.getElementById('layoutOverviewGridHost');
+                if (gridHost && ovMapEl) {
+                    _drawGridOnFrame(gridHost, ovMapEl, 'layoutGridCanvas-overview', mapInst, ovCfg.grid || { enabled: false }, null);
+                }
+            }
+            return;
         }
 
         if (showGrid) {
@@ -51563,6 +51640,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (prop === 'showLayers') {
             syncLayoutOverviewLayers();
         }
+        if (prop === 'showGrid') {
+            ovCfg.grid.enabled = Boolean(val);
+            if (typeof _syncGridControlsUI === 'function') _syncGridControlsUI();
+        }
         if (prop === 'highlightOpacity' || prop === 'showPlaceNames') {
             if (window.layoutOverviewMap) window.layoutOverviewMap._ovCacheKey = null;
             if (window.layoutOverviewSubMaps) Object.values(window.layoutOverviewSubMaps).forEach(e => { if (e?.map) e.map._ovCacheKey = null; });
@@ -52269,6 +52350,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             mapFrame: 'layoutMapFrame',
             legend: 'layoutLegendContainer',
             overview: 'layoutOverviewContainer',
+            overviewMap: 'layoutOverviewContainer',
             rasterChart: 'layoutChartContainer',
             references: 'layoutReferencesContainer',
             metadata: 'layoutMetadataContainer',
@@ -52334,6 +52416,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             mapFrame: 'layoutMapFrame',
             legend: 'layoutLegendContainer',
             overview: 'layoutOverviewContainer',
+            overviewMap: 'layoutOverviewContainer',
             rasterChart: 'layoutChartContainer',
             references: 'layoutReferencesContainer',
             metadata: 'layoutMetadataContainer',
@@ -52545,6 +52628,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             metadata: 'layoutMetadataContainer',
             legend: (document.getElementById('touristLegendBox') && layoutConfig && layoutConfig.theme === 'ghibli') ? 'touristLegendBox' : 'layoutLegendContainer',
             overview: 'layoutOverviewContainer',
+            overviewMap: 'layoutOverviewContainer',
             rasterChart: 'layoutChartContainer',
             references: 'layoutReferencesContainer',
             scale: 'layoutScaleContainer',
@@ -52564,6 +52648,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         // 3. Abrir automáticamente el panel de configuración (exactamente como la rueda)
+        if (key === 'overviewMap') {
+            window.activeLayoutMapId = 'overview';
+            layoutOpenElementProps('mapFrame');
+            if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
+            if (typeof _syncGridControlsUI === 'function') _syncGridControlsUI();
+            if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
+            return;
+        }
         layoutOpenElementProps(key);
         if (key === 'mapFrame') {
             if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
@@ -53948,7 +54040,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         ovFrame.onmousedown = function(e) {
             if (e.target.id && e.target.id.startsWith('layoutOverviewResize')) return;
             if (e.target.closest('#layoutOverviewFloatingToolbar')) return;
-            layoutSelectElement('overview');
+            layoutSelectElement(e.target.closest('#layoutOverviewMap') ? 'overviewMap' : 'overview');
             if (e.target.isContentEditable || e.target.closest('[contenteditable="true"]') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') {
                 return;
             }
@@ -54811,6 +54903,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             return;
         }
         const t = typeof _getActiveMapTarget === 'function' ? _getActiveMapTarget() : null;
+        if (t && t.isOverview) {
+            const ovCfg = _ensureOverviewConfig();
+            ovCfg.showGrid = Boolean(t.grid?.enabled);
+            const ovFrameWrap = document.getElementById('layoutOverviewMapFrame');
+            const ovMapEl = document.getElementById('layoutOverviewMap');
+            if (ovFrameWrap) ovFrameWrap.style.padding = ovCfg.showGrid ? '14px 28px 14px 28px' : '0px';
+            if (ovMapEl) ovMapEl.style.border = ovCfg.showGrid ? '1px solid #000000' : 'none';
+            if (t.map && typeof t.map.invalidateSize === 'function') t.map.invalidateSize({ animate: false });
+            _drawGridOnFrame(t.frameEl, t.containerEl, t.canvasId, t.map, t.grid, null);
+            return;
+        }
         if (t && t.isExtra) {
             _drawGridOnFrame(t.frameEl, t.containerEl, t.canvasId, t.map, t.grid, null);
         } else {
