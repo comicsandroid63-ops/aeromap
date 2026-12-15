@@ -14593,6 +14593,27 @@
                         </div>
                     </div>
 
+                    <!-- Acomodo Inteligente en Hoja -->
+                    <div class="flex flex-col gap-1.5 p-2 bg-indigo-50/70 rounded-lg border border-indigo-200/80">
+                        <label class="flex items-center justify-between text-[9px] font-black uppercase text-indigo-900 cursor-pointer">
+                            <span>Acomodo Inteligente en Hoja</span>
+                            <input type="checkbox" id="legendAutoFitChk" checked onchange="legendUpdateSetting('autoFitLayout', this.checked)" class="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer">
+                        </label>
+                        <select id="legendAutoFitStrategySelect" onchange="legendUpdateSetting('autoFitStrategy', this.value)" class="w-full bg-white border border-indigo-200 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-800 outline-none">
+                            <option value="smart">Inteligente (Columnas + Desplazar)</option>
+                            <option value="expand-up">Crecer hacia arriba (sobre Mapa)</option>
+                            <option value="expand-right">Expandir a lo ancho (sobre Derecha)</option>
+                        </select>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button type="button" onclick="legendAutoArrangeLayout(true)" class="py-1 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[8.5px] font-black uppercase flex items-center justify-center gap-1" title="Agrandar leyenda y desplazar otros cuadros sin solapamientos">
+                                <span class="material-symbols-outlined text-[12px]">auto_awesome</span>Acomodar
+                            </button>
+                            <button type="button" onclick="legendRestoreAutoDisplaced()" class="py-1 px-2 rounded-lg bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-700 text-[8.5px] font-black uppercase" title="Restaurar posiciones originales de la hoja">
+                                Restaurar
+                            </button>
+                        </div>
+                    </div>
+
                     <label class="flex items-center justify-between text-[9.5px] font-semibold text-zinc-700 cursor-pointer pt-0.5">
                         <span>Repartir capas en columnas</span>
                         <input type="checkbox" id="legendSplitGroupsChk" checked onchange="legendUpdateSetting('splitGroupsInColumns', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
@@ -45044,6 +45065,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             itemBgColor: '#f8fafc',
             itemBorderColor: '#e2e8f0',
             itemRadius: 6,
+            autoFitLayout: true,
+            autoFitStrategy: 'smart',
             swatchWidth: 16,
             swatchHeight: 11,
             swatchShape: 'auto',
@@ -47274,6 +47297,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             itemBgColor: '#f8fafc',
             itemBorderColor: '#e2e8f0',
             itemRadius: 6,
+            autoFitLayout: true,
+            autoFitStrategy: 'smart',
             swatchWidth: 16,
             swatchHeight: 11,
             swatchShape: 'auto',
@@ -47472,6 +47497,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         layoutUpdateLegend();
         if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+        if (typeof _scheduleLegendAutoFit === 'function') _scheduleLegendAutoFit();
     }
 
     function legendToggleUppercase() {
@@ -47479,6 +47505,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         ls.uppercaseLabels = !ls.uppercaseLabels;
         layoutUpdateLegend();
         if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+        if (typeof _scheduleLegendAutoFit === 'function') _scheduleLegendAutoFit();
     }
 
     function legendToggleLayerVisibility(layerKey, isVisible) {
@@ -47614,22 +47641,365 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
     }
 
-    function legendFitContentHeight() {
+    function _getPaperMmDimensions() {
+        const isLand = layoutConfig?.orientation === 'landscape';
+        const paper = layoutConfig?.paper || 'A4';
+        let w = 210, h = 297;
+        if (paper === 'A3') { w = 297; h = 420; }
+        else if (paper === 'Letter') { w = 215.9; h = 279.4; }
+        return isLand ? { w: h, h: w } : { w, h };
+    }
+
+    function _getPaperPxPerMm() {
+        const paperEl = document.getElementById('layoutPaper');
+        const dims = _getPaperMmDimensions();
+        if (paperEl && paperEl.offsetWidth > 0) return paperEl.offsetWidth / dims.w;
+        return 3.7795275591;
+    }
+
+    function _readLayoutBoxMm(domId, cfgKey) {
+        const el = document.getElementById(domId);
+        if (!el) return null;
+        const pxPerMm = _getPaperPxPerMm();
+        const parseDim = (str, fallbackPx) => {
+            if (typeof str === 'string' && str.trim().endsWith('mm')) {
+                const v = parseFloat(str);
+                if (Number.isFinite(v)) return v;
+            }
+            if (typeof str === 'string' && str.trim().endsWith('px')) {
+                const v = parseFloat(str);
+                if (Number.isFinite(v)) return v / pxPerMm;
+            }
+            return Number.isFinite(fallbackPx) ? (fallbackPx / pxPerMm) : 0;
+        };
+        const cfg = (cfgKey && layoutConfig?.[cfgKey]) ? layoutConfig[cfgKey] : {};
+        return {
+            top: parseDim(el.style.top || cfg.top, el.offsetTop),
+            left: parseDim(el.style.left || cfg.left, el.offsetLeft),
+            width: Math.max(10, parseDim(el.style.width || cfg.width, el.offsetWidth)),
+            height: Math.max(10, parseDim(el.style.height || cfg.height, el.offsetHeight))
+        };
+    }
+
+    function _writeLayoutBoxMm(domId, cfgKey, box) {
+        const el = document.getElementById(domId);
+        if (!el || !box) return;
+        el.style.top = box.top.toFixed(1) + 'mm';
+        el.style.left = box.left.toFixed(1) + 'mm';
+        el.style.width = box.width.toFixed(1) + 'mm';
+        el.style.height = box.height.toFixed(1) + 'mm';
+        if (cfgKey) {
+            if (!layoutConfig[cfgKey]) layoutConfig[cfgKey] = {};
+            layoutConfig[cfgKey].top = el.style.top;
+            layoutConfig[cfgKey].left = el.style.left;
+            layoutConfig[cfgKey].width = el.style.width;
+            layoutConfig[cfgKey].height = el.style.height;
+        }
+    }
+
+    function _rectsOverlapMm(a, b, pad = 2.5) {
+        if (!a || !b) return false;
+        return !(
+            (a.left + a.width + pad) <= b.left ||
+            (b.left + b.width + pad) <= a.left ||
+            (a.top + a.height + pad) <= b.top ||
+            (b.top + b.height + pad) <= a.top
+        );
+    }
+
+    function _measureLegendNeededMm(testWidthMm, testCols = null) {
         const container = document.getElementById('layoutLegendContainer');
         const legendInner = document.getElementById('layoutLegend');
         const list = document.getElementById('layoutLegendList');
-        if (!container || !legendInner || !list) return;
-        const prevMaxH = list.style.maxHeight;
+        if (!container || !legendInner || !list) return 60;
+
+        const pxPerMm = _getPaperPxPerMm();
+        const prevW = container.style.width;
+        const prevH = container.style.height;
+        const prevListOv = list.style.overflow;
+        const prevListMaxH = list.style.maxHeight;
+        const prevCols = list.style.gridTemplateColumns;
+        const prevCls = list.className;
+
+        if (testWidthMm) container.style.width = testWidthMm.toFixed(1) + 'mm';
+        container.style.height = 'auto';
         list.style.overflow = 'visible';
-        const pxHeight = Math.max(60, Math.ceil(legendInner.scrollHeight + (parseFloat(container.style.padding) || 12) * 2 + 8));
-        list.style.overflow = '';
-        list.style.maxHeight = prevMaxH;
-        const mmH = Math.round((pxHeight / 3.7795275591) * 10) / 10;
-        const clampedMm = Math.max(24, Math.min(260, mmH));
-        container.style.height = clampedMm + 'mm';
-        if (!layoutConfig.legend) layoutConfig.legend = {};
-        layoutConfig.legend.height = clampedMm + 'mm';
-        toast(`Altura de leyenda ajustada (${clampedMm} mm).`, 'success');
+        list.style.maxHeight = 'none';
+        if (testCols && testCols > 1) {
+            list.className = 'flex-1 pr-1 grid items-start';
+            list.style.gridTemplateColumns = `repeat(${testCols}, minmax(0, 1fr))`;
+        }
+
+        const comp = window.getComputedStyle(container);
+        const padV = (parseFloat(comp.paddingTop) || 12) + (parseFloat(comp.paddingBottom) || 12);
+        const bdrV = (parseFloat(comp.borderTopWidth) || 1.5) + (parseFloat(comp.borderBottomWidth) || 1.5);
+        const neededPx = Math.ceil(legendInner.scrollHeight + padV + bdrV + 6);
+
+        container.style.width = prevW;
+        container.style.height = prevH;
+        list.style.overflow = prevListOv;
+        list.style.maxHeight = prevListMaxH;
+        list.style.gridTemplateColumns = prevCols;
+        list.className = prevCls;
+
+        return Math.max(24, Math.ceil((neededPx / pxPerMm) * 10) / 10);
+    }
+
+    function legendFitContentHeight() {
+        legendAutoArrangeLayout(true);
+    }
+
+    function legendRestoreAutoDisplaced() {
+        const snap = layoutConfig?._preLegendAutoFit;
+        if (!snap) {
+            toast('No hay cambios previos de acomodo por restaurar.', 'info');
+            return;
+        }
+        const pairs = [
+            ['layoutMapFrame', 'mapFrame'],
+            ['layoutLegendContainer', 'legend'],
+            ['layoutOverviewContainer', 'overview'],
+            ['layoutMetadataContainer', 'metadata'],
+            ['layoutChartContainer', 'rasterChart'],
+            ['layoutScaleContainer', 'scale'],
+            ['layoutCompass', 'compass']
+        ];
+        pairs.forEach(([domId, cfgKey]) => {
+            if (snap[cfgKey]) _writeLayoutBoxMm(domId, cfgKey, snap[cfgKey]);
+        });
+        if (snap.legendColumns !== undefined && layoutConfig.legendSettings) {
+            layoutConfig.legendSettings.columns = snap.legendColumns;
+        }
+        delete layoutConfig._preLegendAutoFit;
+        window._isLegendAutoArranging = true;
+        try {
+            layoutUpdateLegend(true);
+            if (window.layoutLeafletMap) window.layoutLeafletMap.invalidateSize({ animate: false });
+            if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') layoutDrawGrid();
+            if (window.layoutOverviewMap) {
+                window.layoutOverviewMap.invalidateSize({ animate: false });
+                if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
+            }
+        } finally {
+            window._isLegendAutoArranging = false;
+        }
+        toast('Diseño de hoja restaurado a sus posiciones originales.', 'info');
+    }
+
+    function legendAutoArrangeLayout(forceManual = false) {
+        const modal = document.getElementById('layoutModal');
+        if (!modal || modal.style.display === 'none') return;
+        if (layoutConfig?.theme === 'ghibli' || layoutConfig?.elements?.legend === false) return;
+
+        const ls = _ensureLegendSettings();
+        if (!forceManual && ls.autoFitLayout === false) return;
+
+        const legEl = document.getElementById('layoutLegendContainer');
+        const listEl = document.getElementById('layoutLegendList');
+        if (!legEl || !listEl || legEl.style.display === 'none') return;
+        if (window._isLegendAutoArranging) return;
+
+        window._isLegendAutoArranging = true;
+        try {
+            const dims = _getPaperMmDimensions();
+            const margin = 8;
+            const gap = 3.5;
+            const strategy = ls.autoFitStrategy || 'smart';
+
+            const curLeg = _readLayoutBoxMm('layoutLegendContainer', 'legend');
+            const mapBox = layoutConfig.elements?.mapFrame !== false ? _readLayoutBoxMm('layoutMapFrame', 'mapFrame') : null;
+            const ovBox = layoutConfig.elements?.overview !== false ? _readLayoutBoxMm('layoutOverviewContainer', 'overview') : null;
+            const metaBox = layoutConfig.elements?.metadata !== false ? _readLayoutBoxMm('layoutMetadataContainer', 'metadata') : null;
+            const chartBox = layoutConfig.elements?.rasterChart === true ? _readLayoutBoxMm('layoutChartContainer', 'rasterChart') : null;
+            const titleBox = layoutConfig.elements?.title === true ? _readLayoutBoxMm('layoutTitleContainer', 'titleProps') : null;
+            const scaleBox = layoutConfig.elements?.scale !== false ? _readLayoutBoxMm('layoutScaleContainer', 'scale') : null;
+            const compassBox = layoutConfig.elements?.compass !== false ? _readLayoutBoxMm('layoutCompass', 'compass') : null;
+
+            if (!curLeg) return;
+
+            // Guardar snapshot original una sola vez antes del primer desplazamiento
+            if (!layoutConfig._preLegendAutoFit) {
+                layoutConfig._preLegendAutoFit = {
+                    mapFrame: mapBox ? { ...mapBox } : null,
+                    legend: { ...curLeg },
+                    overview: ovBox ? { ...ovBox } : null,
+                    metadata: metaBox ? { ...metaBox } : null,
+                    rasterChart: chartBox ? { ...chartBox } : null,
+                    scale: scaleBox ? { ...scaleBox } : null,
+                    compass: compassBox ? { ...compassBox } : null,
+                    legendColumns: ls.columns
+                };
+            }
+
+            const totalEntries = listEl.querySelectorAll('span[contenteditable]').length;
+            let chosenCols = ls.columns === 'auto' ? null : parseInt(ls.columns, 10);
+            let neededH = _measureLegendNeededMm(curLeg.width, chosenCols);
+
+            // Si no cabe en el cuadro actual, probar columnas inteligentes primero
+            if (neededH > curLeg.height + 1 && ls.columns === 'auto' && strategy !== 'expand-up') {
+                const autoTryCols = totalEntries >= 14 ? 3 : (totalEntries >= 5 ? 2 : 1);
+                if (autoTryCols > 1) {
+                    const hMulti = _measureLegendNeededMm(curLeg.width, autoTryCols);
+                    if (hMulti < neededH) {
+                        chosenCols = autoTryCols;
+                        neededH = hMulti;
+                    }
+                }
+            }
+
+            // Si aún no cabe o apenas cabe, solo redimensionar si necesita más espacio (o si fue manual)
+            const needsGrowth = neededH > curLeg.height + 1.5;
+            if (!needsGrowth && !forceManual) return;
+
+            const minTopAllowed = titleBox ? (titleBox.top + titleBox.height + 3) : margin;
+            const minMapH = 65;
+            const minLegTopWithMap = mapBox ? Math.max(minTopAllowed, mapBox.top + minMapH + gap) : minTopAllowed;
+            const maxBottom = dims.h - margin;
+
+            let target = { ...curLeg };
+            const maxFullW = Math.max(curLeg.width, dims.w - curLeg.left - margin);
+
+            if (strategy === 'expand-right') {
+                // Primero intentar ensanchar hacia la derecha + usar 2-3 columnas
+                const tryCols = chosenCols || (totalEntries >= 10 ? 3 : 2);
+                const wNeededH = _measureLegendNeededMm(maxFullW, tryCols);
+                if (wNeededH <= Math.max(curLeg.height, maxBottom - curLeg.top)) {
+                    target.width = maxFullW;
+                    target.height = Math.min(maxBottom - target.top, Math.max(30, wNeededH));
+                    chosenCols = tryCols;
+                } else {
+                    target.width = maxFullW;
+                    chosenCols = tryCols;
+                    const newTop = Math.max(minLegTopWithMap, maxBottom - wNeededH);
+                    target.top = newTop;
+                    target.height = Math.min(maxBottom - newTop, wNeededH);
+                }
+            } else if (curLeg.top + neededH <= maxBottom) {
+                // Cabe creciendo hacia abajo sin mover el borde superior
+                target.height = Math.max(26, neededH);
+            } else {
+                // Crecer hacia arriba anclando el fondo al máximo margen inferior
+                const anchorBottom = Math.min(maxBottom, Math.max(curLeg.top + curLeg.height, maxBottom));
+                const availUpH = anchorBottom - minLegTopWithMap;
+                if (neededH <= availUpH || strategy === 'expand-up') {
+                    target.top = Math.max(minLegTopWithMap, anchorBottom - neededH);
+                    target.height = Math.min(anchorBottom - target.top, neededH);
+                } else {
+                    // Demasiados elementos: ensanchar también hacia la derecha y subir columnas
+                    const wideCols = Math.max(chosenCols || 2, totalEntries >= 14 ? 3 : 2);
+                    const hWide = _measureLegendNeededMm(maxFullW, wideCols);
+                    target.width = maxFullW;
+                    chosenCols = wideCols;
+                    target.top = Math.max(minLegTopWithMap, anchorBottom - hWide);
+                    target.height = Math.min(anchorBottom - target.top, hWide);
+                }
+            }
+
+            // Aplicar columnas temporales inteligentes si estaba en Auto
+            if (ls.columns === 'auto' && chosenCols && chosenCols > 1) {
+                listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                listEl.style.gridTemplateColumns = `repeat(${chosenCols}, minmax(0, 1fr))`;
+            }
+
+            _writeLayoutBoxMm('layoutLegendContainer', 'legend', target);
+
+            // Desplazar / reacomodar elementos vecinos que colisionen con la leyenda
+            let mapDeltaBottom = 0;
+            if (mapBox && _rectsOverlapMm(target, mapBox, gap)) {
+                const oldMapBottom = mapBox.top + mapBox.height;
+                const newMapH = Math.max(minMapH, target.top - gap - mapBox.top);
+                mapBox.height = newMapH;
+                mapDeltaBottom = (mapBox.top + newMapH) - oldMapBottom;
+                _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
+
+                // Desplazar escala y brújula junto con el borde inferior del mapa para que no choquen
+                if (mapDeltaBottom < -0.5) {
+                    if (scaleBox && (scaleBox.top + scaleBox.height) > (mapBox.top + mapBox.height - 2)) {
+                        scaleBox.top = Math.max(mapBox.top + 4, scaleBox.top + mapDeltaBottom);
+                        _writeLayoutBoxMm('layoutScaleContainer', 'scale', scaleBox);
+                    }
+                    if (compassBox && (compassBox.top + compassBox.height) > (mapBox.top + mapBox.height - 2)) {
+                        compassBox.top = Math.max(mapBox.top + 4, compassBox.top + mapDeltaBottom);
+                        _writeLayoutBoxMm('layoutCompass', 'compass', compassBox);
+                    }
+                }
+            }
+
+            // Desplazar cajas laterales (Localización, Metadatos, Gráfica) si colisionan con la leyenda
+            const rightSibs = [
+                { domId: 'layoutOverviewContainer', cfgKey: 'overview', box: ovBox },
+                { domId: 'layoutMetadataContainer', cfgKey: 'metadata', box: metaBox },
+                { domId: 'layoutChartContainer', cfgKey: 'rasterChart', box: chartBox }
+            ].filter(s => s.box && _rectsOverlapMm(target, s.box, gap));
+
+            if (rightSibs.length > 0) {
+                const spaceRight = (dims.w - margin) - (target.left + target.width + gap);
+                if (spaceRight >= 44) {
+                    // Encoger/mover suavemente a la derecha sin invadir la leyenda
+                    const newLeft = target.left + target.width + gap;
+                    const newW = Math.max(42, (dims.w - margin) - newLeft);
+                    rightSibs.forEach(s => {
+                        s.box.left = newLeft;
+                        s.box.width = Math.min(s.box.width, newW);
+                        _writeLayoutBoxMm(s.domId, s.cfgKey, s.box);
+                    });
+                } else {
+                    // La leyenda ocupó el ancho inferior: subir las cajas derechas encima de la leyenda (lado derecho)
+                    let cursorBottom = target.top - gap;
+                    rightSibs.slice().reverse().forEach(s => {
+                        s.box.height = Math.min(s.box.height, 44);
+                        s.box.top = Math.max(minTopAllowed, cursorBottom - s.box.height);
+                        s.box.left = Math.max(margin, dims.w - margin - s.box.width);
+                        cursorBottom = s.box.top - gap;
+                        _writeLayoutBoxMm(s.domId, s.cfgKey, s.box);
+                    });
+                    // Si alguna caja subida quedó sobre el mapa, ajustar ancho del mapa para evitar superposición
+                    if (mapBox) {
+                        const minRightLeft = Math.min(...rightSibs.map(s => s.box.left));
+                        const minRightTop = Math.min(...rightSibs.map(s => s.box.top));
+                        if (minRightTop < mapBox.top + mapBox.height && minRightLeft < mapBox.left + mapBox.width + gap) {
+                            const altW = minRightLeft - gap - mapBox.left;
+                            if (altW >= 75) {
+                                mapBox.width = altW;
+                            } else {
+                                mapBox.height = Math.max(minMapH, minRightTop - gap - mapBox.top);
+                            }
+                            _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
+                        }
+                    }
+                }
+            }
+
+            // Refrescar mapas y cuadrícula tras reacomodar cajas
+            if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
+                window.layoutLeafletMap.invalidateSize({ animate: false });
+            }
+            if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
+                layoutDrawGrid();
+            }
+            if (window.layoutOverviewMap && typeof window.layoutOverviewMap.invalidateSize === 'function') {
+                window.layoutOverviewMap.invalidateSize({ animate: false });
+                if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
+            }
+            if (layoutConfig?.elements?.rasterChart && typeof renderLayoutRasterChart === 'function') {
+                renderLayoutRasterChart();
+            }
+            if (forceManual) {
+                toast('Leyenda acomodada automáticamente sin solapamientos.', 'success');
+            }
+        } finally {
+            window._isLegendAutoArranging = false;
+        }
+    }
+
+    let _legendAutoFitTimer = null;
+    function _scheduleLegendAutoFit() {
+        const ls = _ensureLegendSettings();
+        if (ls.autoFitLayout === false || window._isLegendAutoArranging) return;
+        if (_legendAutoFitTimer) clearTimeout(_legendAutoFitTimer);
+        _legendAutoFitTimer = setTimeout(() => {
+            legendAutoArrangeLayout(false);
+        }, 70);
     }
 
     function _syncLegendPropsUI() {
@@ -47724,6 +48094,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         setChk('legendShowRasterClassesChk', ls.showRasterClasses !== false);
         setChk('legendReverseClassesChk', !!ls.reverseClasses);
         setChk('legendIncludeDrawnChk', !!ls.includeDrawnItems);
+        setChk('legendAutoFitChk', ls.autoFitLayout !== false);
+        setVal('legendAutoFitStrategySelect', ls.autoFitStrategy || 'smart');
     }
 
     function layoutUpdateLegend(skipTogglesRebuild = false) {
@@ -48022,6 +48394,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             toggles.innerHTML = `<div class="text-[9px] text-zinc-400 italic text-center py-2">${ls.onlyMapVisible ? 'No hay capas visibles en el mapa. Desmarca "Solo capas visibles en mapa" para ver todas.' : 'No hay capas cargadas en el proyecto.'}</div>`;
         }
         if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
+        if (typeof _scheduleLegendAutoFit === 'function') _scheduleLegendAutoFit();
     }
 
     function layoutUpdateLegendStyle(design) {
