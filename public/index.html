@@ -13283,6 +13283,18 @@
                 <div id="layoutChartResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
             </div>
 
+            <!-- Caja 4: Referencias y Fuentes (Detección automática de metadatos) -->
+            <div id="layoutReferencesContainer" onclick="layoutSelectElement('references')" class="absolute cursor-move group z-30 flex flex-col p-2 bg-white border-[1.5px] border-black shadow-none overflow-hidden" style="width: 70mm; height: 24mm; top: 263mm; left: 130mm; border-radius: 0px !important;">
+                <div class="flex items-center justify-between border-b border-black pb-0.5 mb-1 shrink-0 gap-1">
+                    <span contenteditable="true" spellcheck="false" id="layoutReferencesTitle" oninput="if (layoutConfig?.references) { layoutConfig.references.title = this.textContent; const inp = document.getElementById('refsTitleInput'); if (inp && document.activeElement !== inp) inp.value = this.textContent; }" class="text-[8.5px] font-black uppercase tracking-wider text-black outline-none cursor-text truncate">Referencias y Fuentes</span>
+                    <span id="layoutReferencesCountBadge" class="text-[6.5px] font-mono font-bold text-zinc-500 uppercase shrink-0">Auto</span>
+                </div>
+                <div id="layoutReferencesList" contenteditable="true" spellcheck="false" class="flex-1 overflow-y-auto custom-scrollbar pr-0.5 flex flex-col gap-0.5 text-[7px] leading-snug text-zinc-800 outline-none cursor-text">
+                    <!-- Referencias detectadas de metadatos -->
+                </div>
+                <div id="layoutReferencesResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
+            </div>
+
             <!-- Scale Box (En esquina inferior izquierda del mapa principal) -->
             <div id="layoutScaleContainer" onclick="layoutSelectElement('scale')" class="absolute cursor-move group z-30 flex flex-col items-start justify-center p-1.5 bg-white/90 border border-black shadow-none" style="width: 58mm; height: 16mm; top: 165mm; left: 14mm; border-radius: 0px !important;">
                 <div id="layoutScale" class="flex flex-col items-start justify-center gap-1 w-full">
@@ -14897,6 +14909,67 @@
             </div>
 
       
+            <!-- 6B. REFERENCIAS Y FUENTES PROPS -->
+            <div id="props-references" class="hidden flex-col gap-3.5">
+                <div class="flex flex-col gap-2 p-2.5 bg-indigo-50/70 rounded-xl border border-indigo-200/80">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[9px] font-black uppercase tracking-wider text-indigo-950">Referencias Automáticas</span>
+                        <button type="button" onclick="layoutRefreshReferences(true)" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[8.5px] font-black uppercase flex items-center gap-1 shadow-xs" title="Analizar metadatos de todas las capas cargadas">
+                            <span class="material-symbols-outlined text-[12px]">manage_search</span> Detectar
+                        </button>
+                    </div>
+                    <p class="text-[9px] text-indigo-900/80 leading-snug">Inspecciona metadatos GeoTIFF, sensores satelitales, atributos Shapefile/GeoJSON, URLs WMS/STAC y mapa base.</p>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Título del Apartado</label>
+                        <input type="text" id="refsTitleInput" value="REFERENCIAS Y FUENTES" oninput="layoutUpdateReferencesOption('title', this.value)" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-zinc-800 outline-none focus:ring-1 focus:ring-black">
+                    </div>
+
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Formato de Citación</label>
+                        <select id="refsFormatSelect" onchange="layoutUpdateReferencesOption('format', this.value)" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-800 outline-none">
+                            <option value="compact">Lista Compacta (Pie Cartográfico)</option>
+                            <option value="apa">Cita Técnica / APA (Institución, Año, CRS)</option>
+                            <option value="table">Ficha Capa → Fuente / Origen</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5 p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
+                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-700">Fuentes a Incluir</label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Capas cargadas (metadatos)</span>
+                        <input type="checkbox" id="refsIncludeLayersChk" checked onchange="layoutUpdateReferencesOption('includeLayers', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Mapa base activo (Esri / Google / OSM)</span>
+                        <input type="checkbox" id="refsIncludeBaseChk" checked onchange="layoutUpdateReferencesOption('includeBaseMap', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                    <label class="flex items-center justify-between text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                        <span>Límites de Localización</span>
+                        <input type="checkbox" id="refsIncludeBoundsChk" checked onchange="layoutUpdateReferencesOption('includeBoundaries', this.checked)" class="w-3.5 h-3.5 accent-black rounded">
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[8.5px] font-black uppercase text-zinc-500">Tamaño (px)</label>
+                        <input type="number" id="refsFontSizeNum" value="7" min="5.5" max="16" step="0.5" oninput="layoutUpdateReferencesOption('fontSize', parseFloat(this.value) || 7)" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg p-1.5 text-xs font-bold text-center text-zinc-800 outline-none">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[8.5px] font-black uppercase text-zinc-500">Color Texto</label>
+                        <input type="color" id="refsTextColorInput" value="#18181b" oninput="layoutUpdateReferencesOption('color', this.value)" class="w-full h-8 rounded-lg border border-zinc-200 cursor-pointer p-0.5 bg-white">
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <label class="text-[9px] font-black uppercase tracking-wider text-zinc-500">Nota / Fuente Adicional del Autor</label>
+                    <textarea id="refsCustomNoteInput" rows="2" oninput="layoutUpdateReferencesOption('customNote', this.value)" placeholder="Ej: Elaboración propia con levantamiento de campo (2026)..." class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-[10px] font-semibold text-zinc-800 outline-none focus:ring-1 focus:ring-black resize-y"></textarea>
+                </div>
+            </div>
+
             <!-- 7. PUNTOS DE INTERÉS PROPS -->
             <div id="props-touristPoiList" class="hidden flex-col gap-4">
                 <div class="flex items-center justify-between p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
@@ -26527,6 +26600,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             sc.style.width = layoutConfig.scale.width;
             sc.style.height = layoutConfig.scale.height;
         }
+
+        const rc = document.getElementById('layoutReferencesContainer');
+        if (rc && layoutConfig.references) {
+            rc.style.top = layoutConfig.references.top;
+            rc.style.left = layoutConfig.references.left;
+            rc.style.width = layoutConfig.references.width;
+            rc.style.height = layoutConfig.references.height;
+        }
+        if (typeof layoutRefreshReferences === 'function') layoutRefreshReferences(false);
 
         const lc = document.getElementById('layoutLegendContainer');
         if (lc && layoutConfig.legend) {
@@ -45020,6 +45102,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             legend: true,
             overview: true,
             rasterChart: false,
+            references: true,
             scale: true,
             compass: true
         },
@@ -45029,12 +45112,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             overview: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             rasterChart: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
+            references: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             scale: { width: '1px', color: '#000000', style: 'solid', bg: 'rgba(255,255,255,0.85)', radius: '0px' }
         },
         styles: {
             title: { fontSize: 20, color: '#000000', fontFamily: 'Inter', bold: true, italic: false, underline: false },
             metadata: { fontSize: 8.5, color: '#000000', fontFamily: 'Inter', bold: false, italic: false, underline: false },
             legend: { fontSize: 8.5, color: '#000000', fontFamily: 'Inter', bold: false, italic: false, underline: false, design: 'classic' },
+            references: { fontSize: 7, color: '#18181b', fontFamily: 'Inter', bold: false, italic: false, underline: false },
             scale: { fontSize: 8.5, color: '#000000', fontFamily: 'Inter', bold: false, italic: false, underline: false, design: 'classic' },
             compass: { color: '#000000', design: 'classic', rotation: 0, size: 22 }
         },
@@ -45043,6 +45128,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         compass: { top: '132mm', left: '18mm', width: '22mm', height: '22mm' },
         titleProps: { top: '2mm', left: '10mm', width: '190mm', height: '8mm' },
         metadata: { top: '248mm', left: '130mm', width: '70mm', height: '39mm' },
+        references: { top: '263mm', left: '130mm', width: '70mm', height: '24mm', title: 'REFERENCIAS Y FUENTES', format: 'compact', autoDetect: true, includeBaseMap: true, includeLayers: true, includeBoundaries: true, fontSize: 7, color: '#18181b', customNote: '' },
         legend: { top: '195mm', left: '10mm', width: '116mm', height: '92mm' },
         legendSettings: {
             title: 'Leyenda',
@@ -45179,7 +45265,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ['layoutLegendContainer', 'legend'],
             ['layoutScaleContainer', 'scale'],
             ['layoutOverviewContainer', 'overview'],
-            ['layoutChartContainer', 'rasterChart']
+            ['layoutChartContainer', 'rasterChart'],
+            ['layoutReferencesContainer', 'references']
         ];
         boxPairs.forEach(([domId, cfgKey]) => {
             const el = document.getElementById(domId);
@@ -45262,7 +45349,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ['layoutLegendContainer', layoutConfig.legend],
             ['layoutScaleContainer', layoutConfig.scale],
             ['layoutOverviewContainer', layoutConfig.overview],
-            ['layoutChartContainer', layoutConfig.rasterChart]
+            ['layoutChartContainer', layoutConfig.rasterChart],
+            ['layoutReferencesContainer', layoutConfig.references]
         ];
         restorePairs.forEach(([domId, box]) => {
             const el = document.getElementById(domId);
@@ -45621,6 +45709,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             sc.style.width = layoutConfig.scale.width;
             sc.style.height = layoutConfig.scale.height;
         }
+
+        const rc = document.getElementById('layoutReferencesContainer');
+        if (rc && layoutConfig.references) {
+            rc.style.top = layoutConfig.references.top;
+            rc.style.left = layoutConfig.references.left;
+            rc.style.width = layoutConfig.references.width;
+            rc.style.height = layoutConfig.references.height;
+        }
+        if (typeof layoutRefreshReferences === 'function') layoutRefreshReferences(false);
         
         // Restore each element visibility and initial styles
         if (layoutConfig.elements) {
@@ -47161,7 +47258,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             mapFrame: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             legend: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             overview: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
-            metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' }
+            metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
+            references: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' }
         };
 
         if (titleContainer) {
@@ -47230,6 +47328,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             metadataContainer.style.backgroundColor = bStyles.metadata?.bg || '#ffffff';
             metadataContainer.style.borderRadius = bStyles.metadata?.radius || '0px';
             metadataContainer.style.boxShadow = 'none';
+        }
+
+        const refsContainer = document.getElementById('layoutReferencesContainer');
+        if (refsContainer) {
+            refsContainer.style.display = layoutConfig.elements?.references !== false ? 'flex' : 'none';
+            refsContainer.style.top = layoutConfig.references?.top || '263mm';
+            refsContainer.style.left = layoutConfig.references?.left || '130mm';
+            refsContainer.style.width = layoutConfig.references?.width || '70mm';
+            refsContainer.style.height = layoutConfig.references?.height || '24mm';
+            refsContainer.style.borderWidth = bStyles.references?.width || '1.5px';
+            refsContainer.style.borderColor = bStyles.references?.color || '#000000';
+            refsContainer.style.borderStyle = bStyles.references?.style || 'solid';
+            refsContainer.style.backgroundColor = bStyles.references?.bg || '#ffffff';
+            refsContainer.style.borderRadius = bStyles.references?.radius || '0px';
+            refsContainer.style.boxShadow = 'none';
+            if (typeof layoutRefreshReferences === 'function') layoutRefreshReferences(false);
         }
 
         if (scaleContainer) {
@@ -47770,6 +47884,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ['layoutOverviewContainer', 'overview'],
             ['layoutMetadataContainer', 'metadata'],
             ['layoutChartContainer', 'rasterChart'],
+            ['layoutReferencesContainer', 'references'],
             ['layoutScaleContainer', 'scale'],
             ['layoutCompass', 'compass']
         ];
@@ -47838,6 +47953,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const ovBox = layoutConfig.elements?.overview !== false ? _readLayoutBoxMm('layoutOverviewContainer', 'overview') : null;
             const metaBox = layoutConfig.elements?.metadata !== false ? _readLayoutBoxMm('layoutMetadataContainer', 'metadata') : null;
             const chartBox = layoutConfig.elements?.rasterChart === true ? _readLayoutBoxMm('layoutChartContainer', 'rasterChart') : null;
+            const refsBox = layoutConfig.elements?.references !== false ? _readLayoutBoxMm('layoutReferencesContainer', 'references') : null;
             const titleBox = layoutConfig.elements?.title === true ? _readLayoutBoxMm('layoutTitleContainer', 'titleProps') : null;
             const scaleBox = layoutConfig.elements?.scale !== false ? _readLayoutBoxMm('layoutScaleContainer', 'scale') : null;
             const compassBox = layoutConfig.elements?.compass !== false ? _readLayoutBoxMm('layoutCompass', 'compass') : null;
@@ -47852,6 +47968,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     overview: ovBox ? { ...ovBox } : null,
                     metadata: metaBox ? { ...metaBox } : null,
                     rasterChart: chartBox ? { ...chartBox } : null,
+                    references: refsBox ? { ...refsBox } : null,
                     scale: scaleBox ? { ...scaleBox } : null,
                     compass: compassBox ? { ...compassBox } : null,
                     legendColumns: ls.columns
@@ -47956,7 +48073,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const rightSibs = [
                 { domId: 'layoutOverviewContainer', cfgKey: 'overview', box: ovBox },
                 { domId: 'layoutMetadataContainer', cfgKey: 'metadata', box: metaBox },
-                { domId: 'layoutChartContainer', cfgKey: 'rasterChart', box: chartBox }
+                { domId: 'layoutChartContainer', cfgKey: 'rasterChart', box: chartBox },
+                { domId: 'layoutReferencesContainer', cfgKey: 'references', box: refsBox }
             ].filter(s => s.box && _rectsOverlapMm(target, s.box, gap));
 
             if (rightSibs.length > 0) {
@@ -48058,6 +48176,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const hasOv = els.overview !== false;
             const hasMeta = els.metadata !== false;
             const hasChart = els.rasterChart === true;
+            const hasRefs = els.references !== false;
             const hasScale = els.scale !== false;
             const hasCompass = els.compass !== false;
 
@@ -48086,8 +48205,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             // 2. Medir necesidades de la leyenda
             const rightBoxesMeta = [];
             if (hasOv) rightBoxesMeta.push({ domId: 'layoutOverviewContainer', cfgKey: 'overview', minH: 40, prefH: 48 });
-            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 34, prefH: 38 });
+            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 30, prefH: 34 });
             if (hasChart) rightBoxesMeta.push({ domId: 'layoutChartContainer', cfgKey: 'rasterChart', minH: 38, prefH: 46 });
+            if (hasRefs) rightBoxesMeta.push({ domId: 'layoutReferencesContainer', cfgKey: 'references', minH: 20, prefH: 24 });
 
             const totalEntries = listEl ? listEl.querySelectorAll('span[contenteditable]').length : 4;
             const measureColsAndH = (wMm) => {
@@ -48245,6 +48365,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             if (hasChart && typeof renderLayoutRasterChart === 'function') {
                 renderLayoutRasterChart();
+            }
+            if (hasRefs && typeof layoutRefreshReferences === 'function') {
+                layoutRefreshReferences(false);
             }
             requestAnimationFrame(() => {
                 if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
@@ -51407,12 +51530,229 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return `#${r}${g}${b}`;
     }
 
+    function _getBasemapReferenceText() {
+        const bm = String(window.state?.baseMap || '').toLowerCase();
+        if (bm.includes('satellite') || bm.includes('esri') || bm.includes('imagery')) {
+            return { name: 'Mapa Base Satelital', source: 'Esri, Maxar, Earthstar Geographics, IGN & GIS User Community (World Imagery)', year: '2024', crs: 'EPSG:3857' };
+        }
+        if (bm.includes('topo')) {
+            return { name: 'Mapa Base Topográfico', source: 'Esri / OpenTopoMap (SRTM, © OpenStreetMap contributors)', year: '2024', crs: 'EPSG:3857' };
+        }
+        if (bm.includes('dark')) {
+            return { name: 'Mapa Base Oscuro', source: 'CARTO Dark Matter & © OpenStreetMap contributors', year: '2024', crs: 'EPSG:3857' };
+        }
+        if (bm.includes('light') || bm.includes('positron')) {
+            return { name: 'Mapa Base Claro', source: 'CARTO Positron & © OpenStreetMap contributors', year: '2024', crs: 'EPSG:3857' };
+        }
+        if (bm.includes('osm') || bm.includes('street') || bm.includes('voyager')) {
+            return { name: 'Mapa Base OpenStreetMap', source: '© OpenStreetMap contributors (ODbL)', year: '2024', crs: 'EPSG:3857' };
+        }
+        return { name: 'Mapa Base Cartográfico', source: bm ? `Mapa Base (${window.state.baseMap})` : 'Esri / OpenStreetMap', year: String(new Date().getFullYear()), crs: 'EPSG:3857' };
+    }
+
+    function _extractLayerReferenceInfo(l) {
+        if (!l) return null;
+        const name = String(l.name || 'Capa sin nombre').trim();
+        const meta = (l.metadata && typeof l.metadata === 'object') ? l.metadata : {};
+        const gjMeta = (l.geoJson && l.geoJson.metadata && typeof l.geoJson.metadata === 'object') ? l.geoJson.metadata : {};
+        const dir = l.clientGeo?.image?.fileDirectory || {};
+        const firstFeats = Array.isArray(l.geoJson?.features) ? l.geoJson.features.slice(0, 5) : [];
+
+        const propLookup = (keys) => {
+            for (const f of firstFeats) {
+                const p = f?.properties;
+                if (!p || typeof p !== 'object') continue;
+                for (const k of Object.keys(p)) {
+                    const ku = k.toUpperCase().trim();
+                    if (keys.includes(ku) && p[k] !== null && p[k] !== undefined && String(p[k]).trim() !== '') {
+                        return String(p[k]).trim();
+                    }
+                }
+            }
+            return '';
+        };
+
+        let source = String(
+            l.source || l.attribution || meta.source || meta.attribution || meta.origin || meta.provider ||
+            gjMeta.source || gjMeta.attribution || ''
+        ).trim();
+
+        if (!source) {
+            source = propLookup(['FUENTE', 'ORIGEN', 'SOURCE', 'AUTOR', 'AUTHOR', 'ENTIDAD', 'INSTITUCION', 'INSTITUCIÓN', 'PROVEEDOR', 'PROVIDER', 'ATTRIBUTION', 'COPYRIGHT', 'AGENCIA', 'AGENCY']);
+        }
+
+        if (!source && (dir.Copyright || dir.Artist || dir.Software)) {
+            const rawTag = String(dir.Copyright || dir.Artist || dir.Software || '').trim();
+            if (rawTag) source = rawTag;
+        }
+
+        const hay = `${name} ${l.wmsUrl || ''} ${l.storageUrl || ''} ${l._geotiffFileUrl || ''} ${l._tileUrl || ''} ${l.sensor?.platform || ''} ${l.sensor?.name || ''}`.toUpperCase();
+        let year = String(
+            meta.year || meta.date || l.sensor?.date ||
+            propLookup(['AÑO', 'ANO', 'YEAR', 'FECHA', 'DATE']) ||
+            (dir.DateTime ? String(dir.DateTime).slice(0, 4) : '') || ''
+        ).trim();
+
+        if (!year) {
+            const mDate = hay.match(/(?:_|\b)(20\d{2}|19\d{2})(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:_|\b)/);
+            if (mDate) year = mDate[1];
+            else {
+                const mYr = hay.match(/\b(20[0-3]\d|19[89]\d)\b/);
+                if (mYr) year = mYr[1];
+            }
+        }
+
+        if (!source) {
+            if (/\b(LC09|LC08|LE07|LT05|LT04|LANDSAT)\b/i.test(hay)) {
+                const sat = /LC09/.test(hay) ? 'Landsat 9' : (/LC08/.test(hay) ? 'Landsat 8' : (/LE07/.test(hay) ? 'Landsat 7' : 'Landsat'));
+                source = `USGS / NASA — ${sat} (EO Explorer / STAC)`;
+            } else if (/\b(S2A|S2B|S2C|SENTINEL-?2|MTD_MSI)\b/i.test(hay)) {
+                source = 'ESA / Copernicus — Sentinel-2 MSI';
+            } else if (/\b(S1A|S1B|S1C|SENTINEL-?1|GRDH|SLC)\b/i.test(hay)) {
+                source = 'ESA / Copernicus — Sentinel-1 SAR';
+            } else if (/\b(SRTM|ALOS|COP30|ASTER|FABDEM|DEM|MDE)\b/i.test(hay)) {
+                source = 'NASA / JAXA / ESA — Modelo Digital de Elevación';
+            } else if (l.isWMS || l.wmsUrl) {
+                const u = String(l.wmsUrl || l._tileUrl || '').toLowerCase();
+                if (u.includes('igac.gov.co')) source = 'IGAC — Instituto Geográfico Agustín Codazzi (WMS)';
+                else if (u.includes('ideam.gov.co')) source = 'IDEAM — Instituto de Hidrología, Meteorología y Estudios Ambientales';
+                else if (u.includes('dane.gov.co')) source = 'DANE — Departamento Administrativo Nacional de Estadística';
+                else if (u.includes('usgs.gov')) source = 'USGS — United States Geological Survey';
+                else if (u.includes('copernicus.eu')) source = 'ESA / Copernicus Marine & Land Service';
+                else if (u.includes('arcgis.com')) source = 'Esri / ArcGIS Online Service';
+                else {
+                    let host = 'Servicio OGC WMS/WFS';
+                    try { host = `Servicio OGC (${new URL(l.wmsUrl || l._tileUrl).hostname})`; } catch (_) {}
+                    source = host;
+                }
+            } else if (l.sensor?.provider) {
+                source = `${l.sensor.provider}${l.sensor.platform ? ' — ' + l.sensor.platform : ''}`;
+            } else if (l.isTerrain || l.generated || l._isAnalysisResult) {
+                source = 'Elaboración propia — Análisis Geoespacial (Zima)';
+            } else {
+                source = l.type === 'raster'
+                    ? 'Archivo ráster local (sin campo de autor en metadatos)'
+                    : 'Archivo vectorial local (sin atributo FUENTE/SOURCE)';
+            }
+        }
+
+        const crs = String(
+            l.epsg || l.crs || l.geoJson?.crs?.properties?.name ||
+            (l.type === 'raster' ? 'WGS84 / GeoTIFF' : 'EPSG:4326')
+        ).replace('urn:ogc:def:crs:OGC:1.3:CRS84', 'EPSG:4326').replace('urn:ogc:def:crs:EPSG::', 'EPSG:');
+
+        return {
+            name,
+            source,
+            year: year || String(new Date().getFullYear()),
+            crs,
+            typeLabel: l.isWMS ? 'WMS' : (l.type === 'raster' ? 'Ráster' : 'Vector')
+        };
+    }
+
+    function _syncReferencesPropsUI() {
+        const cfg = layoutConfig?.references || {};
+        const t = document.getElementById('refsTitleInput');
+        if (t) t.value = cfg.title || 'REFERENCIAS Y FUENTES';
+        const fmt = document.getElementById('refsFormatSelect');
+        if (fmt) fmt.value = cfg.format || 'compact';
+        const chkL = document.getElementById('refsIncludeLayersChk');
+        if (chkL) chkL.checked = cfg.includeLayers !== false;
+        const chkB = document.getElementById('refsIncludeBaseChk');
+        if (chkB) chkB.checked = cfg.includeBaseMap !== false;
+        const chkBn = document.getElementById('refsIncludeBoundsChk');
+        if (chkBn) chkBn.checked = cfg.includeBoundaries !== false;
+        const fs = document.getElementById('refsFontSizeNum');
+        if (fs) fs.value = cfg.fontSize || 7;
+        const tc = document.getElementById('refsTextColorInput');
+        if (tc) tc.value = cfg.color || '#18181b';
+        const note = document.getElementById('refsCustomNoteInput');
+        if (note) note.value = cfg.customNote || '';
+    }
+
+    function layoutUpdateReferencesOption(prop, val) {
+        if (!layoutConfig.references) {
+            layoutConfig.references = { top: '263mm', left: '130mm', width: '70mm', height: '24mm', title: 'REFERENCIAS Y FUENTES', format: 'compact', autoDetect: true, includeBaseMap: true, includeLayers: true, includeBoundaries: true, fontSize: 7, color: '#18181b', customNote: '' };
+        }
+        layoutConfig.references[prop] = val;
+        layoutRefreshReferences(false);
+    }
+
+    function layoutRefreshReferences(showToast = false) {
+        const cfg = layoutConfig.references || {};
+        const titleEl = document.getElementById('layoutReferencesTitle');
+        const badgeEl = document.getElementById('layoutReferencesCountBadge');
+        const listEl = document.getElementById('layoutReferencesList');
+        if (!listEl) return;
+
+        if (titleEl) titleEl.textContent = cfg.title || 'REFERENCIAS Y FUENTES';
+        const fSize = parseFloat(cfg.fontSize) || 7;
+        const txtColor = cfg.color || '#18181b';
+        const fmt = cfg.format || 'compact';
+
+        const entries = [];
+        if (cfg.includeLayers !== false) {
+            const allLayers = Array.isArray(window.state?.layers) ? window.state.layers : [];
+            const visLayers = allLayers.filter(l => l.visible !== false);
+            const targetLayers = visLayers.length > 0 ? visLayers : allLayers;
+            targetLayers.forEach(l => {
+                const info = _extractLayerReferenceInfo(l);
+                if (info) entries.push(info);
+            });
+        }
+        if (cfg.includeBaseMap !== false) {
+            entries.push(_getBasemapReferenceText());
+        }
+        if (cfg.includeBoundaries !== false && layoutConfig?.elements?.overview !== false) {
+            entries.push({
+                name: 'Límites de Localización',
+                source: 'Natural Earth / GADM / Base Cartográfica Mundial',
+                year: '2024',
+                crs: 'EPSG:4326',
+                typeLabel: 'Contexto'
+            });
+        }
+
+        if (badgeEl) badgeEl.textContent = `${entries.length} ${entries.length === 1 ? 'fuente' : 'fuentes'}`;
+
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+        let html = '';
+        if (entries.length === 0) {
+            html = `<div style="font-size:${fSize}px;color:#71717a;font-style:italic;">No hay capas ni fuentes seleccionadas.</div>`;
+        } else if (fmt === 'table') {
+            html = `<table style="width:100%;border-collapse:collapse;font-size:${fSize}px;color:${txtColor};">
+                <thead><tr style="border-bottom:1px solid #d4d4d8;text-align:left;color:#52525b;">
+                    <th style="padding:1px 3px 1px 0;">Capa</th><th style="padding:1px 3px;">Fuente / Origen</th><th style="padding:1px 0;text-align:right;">CRS</th>
+                </tr></thead><tbody>` +
+                entries.map(e => `<tr style="border-bottom:1px solid #f4f4f5;">
+                    <td style="padding:1px 3px 1px 0;font-weight:700;max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(e.name)}</td>
+                    <td style="padding:1px 3px;">${esc(e.source)} (${esc(e.year)})</td>
+                    <td style="padding:1px 0;text-align:right;font-family:monospace;white-space:nowrap;">${esc(e.crs)}</td>
+                </tr>`).join('') + `</tbody></table>`;
+        } else if (fmt === 'apa') {
+            html = entries.map((e, i) => `<div style="font-size:${fSize}px;color:${txtColor};line-height:1.25;padding-left:8px;text-indent:-8px;">[${i + 1}] ${esc(e.source)} (${esc(e.year)}). <em>${esc(e.name)}</em> [${esc(e.typeLabel || 'Datos SIG')}]. ${esc(e.crs)}.</div>`).join('');
+        } else {
+            html = entries.map(e => `<div style="font-size:${fSize}px;color:${txtColor};line-height:1.25;"><span style="font-weight:700;">• ${esc(e.name)}:</span> ${esc(e.source)} (${esc(e.year)}) <span style="opacity:0.7;font-family:monospace;">[${esc(e.crs)}]</span></div>`).join('');
+        }
+
+        if (cfg.customNote && cfg.customNote.trim()) {
+            html += `<div style="font-size:${Math.max(5.5, fSize - 0.5)}px;color:${txtColor};opacity:0.85;margin-top:2px;border-top:1px dashed #d4d4d8;padding-top:2px;"><strong>Nota:</strong> ${esc(cfg.customNote.trim())}</div>`;
+        }
+        listEl.innerHTML = html;
+
+        if (showToast && typeof toast === 'function') {
+            toast(`Referencias actualizadas: ${entries.length} fuentes detectadas desde metadatos.`, 'success');
+        }
+    }
+
     function layoutSyncBorderDrawer(key) {
         const elIdMap = {
             mapFrame: 'layoutMapFrame',
             legend: 'layoutLegendContainer',
             overview: 'layoutOverviewContainer',
             rasterChart: 'layoutChartContainer',
+            references: 'layoutReferencesContainer',
             metadata: 'layoutMetadataContainer',
             scale: 'layoutScaleContainer'
         };
@@ -51425,6 +51765,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             legend: 'Leyenda',
             overview: 'Localización',
             metadata: 'Sistema Referencia',
+            rasterChart: 'Gráficas de Ráster',
+            references: 'Referencias y Fuentes',
             scale: 'Escala'
         };
         if (badge) badge.textContent = badgeNames[key] || key;
@@ -51475,6 +51817,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             legend: 'layoutLegendContainer',
             overview: 'layoutOverviewContainer',
             rasterChart: 'layoutChartContainer',
+            references: 'layoutReferencesContainer',
             metadata: 'layoutMetadataContainer',
             scale: 'layoutScaleContainer'
         };
@@ -51685,6 +52028,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             legend: (document.getElementById('touristLegendBox') && layoutConfig && layoutConfig.theme === 'ghibli') ? 'touristLegendBox' : 'layoutLegendContainer',
             overview: 'layoutOverviewContainer',
             rasterChart: 'layoutChartContainer',
+            references: 'layoutReferencesContainer',
             scale: 'layoutScaleContainer',
             touristPoiList: 'touristPoiList',
             touristLegendBox: 'touristLegendBox',
@@ -52160,6 +52504,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             scale: { icon: 'linear_scale', title: 'Escala Visual', subtitle: 'Regleta métrica y formato' },
             overview: { icon: 'travel_explore', title: 'Localización', subtitle: 'Mapa de contexto regional y extensión' },
             rasterChart: { icon: 'bar_chart', title: 'Gráficas de Ráster', subtitle: 'Distribución estadística y colores de clase' },
+            references: { icon: 'menu_book', title: 'Referencias y Fuentes', subtitle: 'Detección automática desde metadatos de capas' },
             touristPoiList: { icon: 'format_list_numbered', title: 'Puntos de Interés (POI)', subtitle: 'Atractivos, paradas turísticas y numeración' },
             touristLegendBox: { icon: 'category', title: 'Convenciones y Servicios', subtitle: 'Iconografía y simbología del mapa' },
             touristTopLogo: { icon: 'image', title: 'Logo / Emblema Turístico', subtitle: 'Emblema montañoso, relieve y tipografía' },
@@ -52239,7 +52584,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         // Sincronizar el panel de Contorno y Marco
         const contourSec = document.getElementById('layoutContourEditorSection');
         if (contourSec) {
-            if (['mapFrame', 'legend', 'overview', 'metadata', 'scale', 'rasterChart'].includes(key)) {
+            if (['mapFrame', 'legend', 'overview', 'metadata', 'scale', 'rasterChart', 'references'].includes(key)) {
                 contourSec.classList.remove('hidden');
                 contourSec.classList.add('flex');
                 if (typeof layoutSyncBorderDrawer === 'function') layoutSyncBorderDrawer(key);
@@ -52250,6 +52595,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         if (key === 'rasterChart' && typeof renderLayoutRasterChart === 'function') {
             renderLayoutRasterChart();
+        }
+        if (key === 'references') {
+            if (typeof _syncReferencesPropsUI === 'function') _syncReferencesPropsUI();
+            if (typeof layoutRefreshReferences === 'function') layoutRefreshReferences(false);
         }
 
         // Sub-panel handling for Title
@@ -52786,6 +53135,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (visible && typeof renderLayoutRasterChart === 'function') {
                 setTimeout(renderLayoutRasterChart, 60);
             }
+        } else if (key === 'references') {
+            const rf = document.getElementById('layoutReferencesContainer');
+            if (rf) rf.style.display = visible ? 'flex' : 'none';
+            if (visible && typeof layoutRefreshReferences === 'function') {
+                setTimeout(() => layoutRefreshReferences(false), 60);
+            }
         } else if (key === 'compass') {
             document.getElementById('layoutCompass').style.display = visible ? 'flex' : 'none';
             layoutUpdateCompassDesign();
@@ -52986,6 +53341,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         { id: 'layoutLegendContainer', resizer: 'layoutLegendResize', key: 'legend' },
         { id: 'layoutOverviewContainer', resizer: 'layoutOverviewResize', key: 'overview' },
         { id: 'layoutChartContainer', resizer: 'layoutChartResize', key: 'rasterChart' },
+        { id: 'layoutReferencesContainer', resizer: 'layoutReferencesResize', key: 'references' },
         { id: 'layoutScaleContainer', resizer: 'layoutScaleResize', key: 'scale' }
     ];
 
@@ -53114,6 +53470,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (!layoutConfig.rasterChart) layoutConfig.rasterChart = {};
                 layoutConfig.rasterChart.top = dragEl.style.top;
                 layoutConfig.rasterChart.left = dragEl.style.left;
+            } else if (dragEl.id === 'layoutReferencesContainer') {
+                if (!layoutConfig.references) layoutConfig.references = {};
+                layoutConfig.references.top = dragEl.style.top;
+                layoutConfig.references.left = dragEl.style.left;
             } else if (dragEl === mapFrame) {
                 layoutConfig.mapFrame.top = dragEl.style.top;
                 layoutConfig.mapFrame.left = dragEl.style.left;
@@ -53150,6 +53510,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (!layoutConfig.rasterChart) layoutConfig.rasterChart = {};
                 layoutConfig.rasterChart.width = resizeEl.style.width;
                 layoutConfig.rasterChart.height = resizeEl.style.height;
+            } else if (resizeEl.id === 'layoutReferencesContainer') {
+                if (!layoutConfig.references) layoutConfig.references = {};
+                layoutConfig.references.width = resizeEl.style.width;
+                layoutConfig.references.height = resizeEl.style.height;
             } else if (resizeEl === mapFrame) {
                 layoutConfig.mapFrame.width = resizeEl.style.width;
                 layoutConfig.mapFrame.height = resizeEl.style.height;
@@ -53277,7 +53641,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             overview: 'layoutOverviewContainer',
             compass: 'layoutCompass',
             scale: 'layoutScaleContainer',
-            rasterChart: 'layoutChartContainer'
+            rasterChart: 'layoutChartContainer',
+            references: 'layoutReferencesContainer'
         };
         return document.getElementById(map[key] || key);
     }
@@ -53525,6 +53890,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                            </button>
                        </div>
                     </div>
+
+                    <!-- Referencias y Fuentes -->
+                    <div id="layout-elem-row-references" data-el-key="references" draggable="true" onclick="layoutSelectElement('references')" class="flex items-center justify-between p-2 hover:bg-white/5 rounded-xl transition-colors group cursor-grab active:cursor-grabbing text-white">
+                       <div class="flex items-center gap-2">
+                           <span class="material-symbols-outlined text-[13px] text-zinc-600 group-hover:text-zinc-300">drag_indicator</span>
+                           <span class="material-symbols-outlined text-[16px] text-zinc-400 group-hover:text-emerald-400 transition-colors">menu_book</span>
+                           <span class="text-[10px] font-bold uppercase tracking-tight">Referencias y Fuentes</span>
+                       </div>
+                       <div class="flex items-center gap-1">
+                           <button onclick="event.stopPropagation(); layoutToggleElementProps('references')" id="gear-btn-references" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Configuración de Referencias">
+                               <span class="material-symbols-outlined text-[16px]">settings</span>
+                           </button>
+                           <button onclick="event.stopPropagation(); layoutToggleElement('references')" id="eye-references" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors" title="Mostrar/Ocultar">
+                               <span class="material-symbols-outlined text-[18px]">visibility</span>
+                           </button>
+                       </div>
+                    </div>
                 </div>
             `;
         }
@@ -53539,7 +53921,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         // Sincronizar estado de los ojos de los elementos principales
-        const mainKeys = ['mapFrame', 'title', 'metadata', 'legend', 'overview', 'rasterChart', 'compass', 'scale'];
+        const mainKeys = ['mapFrame', 'title', 'metadata', 'legend', 'overview', 'rasterChart', 'references', 'compass', 'scale'];
         mainKeys.forEach(k => {
             const vis = layoutConfig.elements ? (k === 'rasterChart' ? layoutConfig.elements[k] === true : layoutConfig.elements[k] !== false) : (k !== 'rasterChart');
             const eye = document.getElementById(`eye-${k}`);
