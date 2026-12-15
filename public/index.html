@@ -13231,16 +13231,40 @@
                 <div id="layoutLegendResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
             </div>
 
-            <!-- Caja 2: Localización (Abajo Derecha Superior - ~40% ancho) -->
-            <div id="layoutOverviewContainer" onclick="layoutSelectElement('overview')" class="absolute cursor-move group z-30 flex flex-col bg-white border-[1.5px] border-black shadow-none overflow-hidden" style="width: 70mm; height: 50mm; top: 195mm; left: 130mm; border-radius: 0px !important;">
+            <!-- Caja 2: Localización (Comportamiento de Marco de Mapa interactivo) -->
+            <style>#layoutOverviewContainer:hover, #layoutOverviewContainer:focus-within, #layoutOverviewContainer.layout-element-selected { z-index: 95 !important; } #layoutOverviewContainer.layout-element-selected #layoutOverviewFloatingToolbar { opacity: 1 !important; pointer-events: auto !important; }</style>
+            <div id="layoutOverviewContainer" onclick="layoutSelectElement('overview')" class="absolute cursor-move group z-30 flex flex-col bg-white border-[1.5px] border-black shadow-none" style="width: 70mm; height: 50mm; top: 195mm; left: 130mm; border-radius: 0px !important; overflow: visible;">
+                <!-- Floating Toolbar on Overview Frame -->
+                <div id="layoutOverviewFloatingToolbar" class="absolute -top-9 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-1.5 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[9999] whitespace-nowrap transition-all opacity-0 group-hover:opacity-100 pointer-events-auto" style="z-index: 9999;">
+                    <button id="ovFloatBtnModeContent" onclick="event.stopPropagation(); setOverviewMapMode('content')" class="px-2 py-0.5 bg-white text-zinc-900 rounded-none text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all" title="Mover la vista del mapa desde dentro">
+                        <span class="material-symbols-outlined text-[12px]">pan_tool</span> Mover Vista
+                    </button>
+                    <button id="ovFloatBtnModeFrame" onclick="event.stopPropagation(); setOverviewMapMode('frame')" class="px-2 py-0.5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-none text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all" title="Mover el marco en la página">
+                        <span class="material-symbols-outlined text-[12px]">open_with</span> Mover Marco
+                    </button>
+                    <div class="w-[1px] h-3 bg-white/20 mx-0.5"></div>
+                    <button id="ovFloatBtnLockView" onclick="event.stopPropagation(); toggleOverviewViewLock()" class="px-1.5 py-0.5 hover:bg-white/10 text-zinc-300 hover:text-white rounded-none text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all" title="Bloquear vista actual de localización">
+                        <span class="material-symbols-outlined text-[12px]" id="ovFloatLockViewIcon">lock_open</span>
+                        <span id="ovFloatLockViewLabel">Bloquear</span>
+                    </button>
+                    <div class="w-[1px] h-3 bg-white/20 mx-0.5"></div>
+                    <button onclick="event.stopPropagation(); overviewContentZoomStep(-0.5)" class="w-4 h-4 rounded-none hover:bg-white/20 text-white flex items-center justify-center text-[11px] font-bold" title="Alejar vista">−</button>
+                    <button onclick="event.stopPropagation(); overviewContentZoomStep(0.5)" class="w-4 h-4 rounded-none hover:bg-white/20 text-white flex items-center justify-center text-[11px] font-bold" title="Acercar vista">+</button>
+                    <button onclick="event.stopPropagation(); overviewContentReset()" class="px-1 h-4 rounded-none hover:bg-white/20 text-zinc-300 hover:text-white text-[8px] font-bold uppercase flex items-center justify-center" title="Restaurar encuadre automático">⟲</button>
+                </div>
                 <div class="px-2.5 py-1 bg-white border-b border-black flex items-center justify-between select-none shrink-0">
                     <span contenteditable="true" spellcheck="false" id="layoutOverviewTitle" class="text-[9px] font-black uppercase tracking-wider text-black outline-none cursor-text">Localización</span>
                     <span id="layoutOverviewLevelBadge" class="text-[7.5px] font-mono font-bold text-zinc-500 uppercase">Regional</span>
                 </div>
                 <div id="layoutOverviewMap" class="w-full flex-1 relative bg-zinc-100 overflow-hidden" style="z-index: 1;">
+                    <div id="layoutOverviewLockedBadge" class="hidden absolute top-1 right-1 bg-amber-500 text-zinc-950 px-1 py-0.5 text-[7px] font-black uppercase tracking-wider items-center gap-0.5 shadow-sm pointer-events-none" style="z-index: 1200;">
+                        <span class="material-symbols-outlined text-[10px]">lock</span> Fija
+                    </div>
                     <!-- Leaflet overview inset map injected here -->
                 </div>
                 <div id="layoutOverviewResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
+                <div id="layoutOverviewResizeW" class="absolute top-0 -right-1 w-1 h-full cursor-ew-resize z-40 hidden group-hover:block"></div>
+                <div id="layoutOverviewResizeH" class="absolute -bottom-1 left-0 w-full h-1 cursor-ns-resize z-40 hidden group-hover:block"></div>
             </div>
 
             <!-- Caja 3: Sistema de referencia (Abajo Derecha Inferior - ~40% ancho) -->
@@ -50027,6 +50051,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }).addTo(window.layoutOverviewMap);
 
             window.layoutOverviewLayersGroup = L.layerGroup().addTo(window.layoutOverviewMap);
+
+            window.layoutOverviewMap.on('moveend zoomend', () => {
+                if (window._ovProgrammaticMove) return;
+                const cfg = _ensureOverviewConfig();
+                if (!cfg.locked && window._overviewMapMode === 'content') {
+                    const c = window.layoutOverviewMap.getCenter();
+                    cfg.customCenter = { lat: c.lat, lng: c.lng };
+                    cfg.customZoom = window.layoutOverviewMap.getZoom();
+                }
+            });
+            if (typeof _syncOverviewViewLockUI === 'function') _syncOverviewViewLockUI();
         }
 
         setTimeout(() => {
@@ -50034,7 +50069,120 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             window.layoutOverviewMap.invalidateSize({ animate: false });
             syncLayoutOverviewLayers();
             updateLayoutOverviewExtent();
+            if (typeof _syncOverviewViewLockUI === 'function') _syncOverviewViewLockUI();
         }, 120);
+    }
+
+    window._overviewMapMode = window._overviewMapMode || 'content';
+
+    function setOverviewMapMode(mode) {
+        window._overviewMapMode = (mode === 'frame') ? 'frame' : 'content';
+        _syncOverviewViewLockUI();
+    }
+
+    function _syncOverviewViewLockUI() {
+        const ovCfg = _ensureOverviewConfig();
+        const locked = Boolean(ovCfg.locked);
+        const isContent = (window._overviewMapMode !== 'frame');
+
+        const btnC = document.getElementById('ovFloatBtnModeContent');
+        const btnF = document.getElementById('ovFloatBtnModeFrame');
+        if (btnC && btnF) {
+            if (isContent) {
+                btnC.className = 'px-2 py-0.5 bg-white text-zinc-900 rounded-none text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all';
+                btnF.className = 'px-2 py-0.5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-none text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+            } else {
+                btnF.className = 'px-2 py-0.5 bg-white text-zinc-900 rounded-none text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all';
+                btnC.className = 'px-2 py-0.5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-none text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+            }
+        }
+
+        const fBtn = document.getElementById('ovFloatBtnLockView');
+        const fIcon = document.getElementById('ovFloatLockViewIcon');
+        const fLbl = document.getElementById('ovFloatLockViewLabel');
+        const badge = document.getElementById('layoutOverviewLockedBadge');
+        if (fBtn) {
+            fBtn.className = locked
+                ? 'px-1.5 py-0.5 bg-amber-500 text-zinc-950 rounded-none text-[8px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all'
+                : 'px-1.5 py-0.5 hover:bg-white/10 text-zinc-300 hover:text-white rounded-none text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all';
+        }
+        if (fIcon) fIcon.textContent = locked ? 'lock' : 'lock_open';
+        if (fLbl) fLbl.textContent = locked ? 'Fija' : 'Bloquear';
+        if (badge) {
+            badge.classList.toggle('hidden', !locked);
+            badge.classList.toggle('flex', locked);
+        }
+
+        const ovMapDiv = document.getElementById('layoutOverviewMap');
+        if (ovMapDiv) {
+            ovMapDiv.style.cursor = (isContent && !locked) ? 'grab' : 'move';
+        }
+        if (window.layoutOverviewMap) {
+            const allowMove = isContent && !locked;
+            try {
+                if (allowMove) {
+                    window.layoutOverviewMap.dragging.enable();
+                    window.layoutOverviewMap.scrollWheelZoom.enable();
+                    window.layoutOverviewMap.touchZoom.enable();
+                    window.layoutOverviewMap.doubleClickZoom.enable();
+                } else {
+                    window.layoutOverviewMap.dragging.disable();
+                    window.layoutOverviewMap.scrollWheelZoom.disable();
+                    window.layoutOverviewMap.touchZoom.disable();
+                    window.layoutOverviewMap.doubleClickZoom.disable();
+                }
+            } catch (_) {}
+        }
+    }
+
+    function toggleOverviewViewLock(forceState = null) {
+        const ovCfg = _ensureOverviewConfig();
+        const nextLocked = (typeof forceState === 'boolean') ? forceState : !ovCfg.locked;
+        ovCfg.locked = nextLocked;
+        if (nextLocked && window.layoutOverviewMap) {
+            const c = window.layoutOverviewMap.getCenter();
+            ovCfg.lockedCenter = { lat: c.lat, lng: c.lng };
+            ovCfg.lockedZoom = window.layoutOverviewMap.getZoom();
+            if (typeof toast === 'function') toast('Vista de localización bloqueada.', 'success');
+        } else {
+            ovCfg.lockedCenter = null;
+            ovCfg.lockedZoom = null;
+            updateLayoutOverviewExtent();
+            if (typeof toast === 'function') toast('Vista de localización desbloqueada.', 'info');
+        }
+        _syncOverviewViewLockUI();
+    }
+
+    function overviewContentZoomStep(delta) {
+        const ovCfg = _ensureOverviewConfig();
+        if (ovCfg.locked) {
+            if (typeof toast === 'function') toast('La vista de localización está bloqueada.', 'info');
+            return;
+        }
+        if (window.layoutOverviewMap) {
+            window._ovProgrammaticMove = true;
+            try {
+                const nextZ = Math.max(1, Math.min(16, window.layoutOverviewMap.getZoom() + delta));
+                window.layoutOverviewMap.setZoom(nextZ, { animate: false });
+                const c = window.layoutOverviewMap.getCenter();
+                ovCfg.customCenter = { lat: c.lat, lng: c.lng };
+                ovCfg.customZoom = nextZ;
+            } finally {
+                setTimeout(() => { window._ovProgrammaticMove = false; }, 50);
+            }
+        }
+    }
+
+    function overviewContentReset() {
+        const ovCfg = _ensureOverviewConfig();
+        ovCfg.locked = false;
+        ovCfg.lockedCenter = null;
+        ovCfg.lockedZoom = null;
+        ovCfg.customCenter = null;
+        ovCfg.customZoom = null;
+        ovCfg.zoomOffset = 0;
+        _syncOverviewViewLockUI();
+        updateLayoutOverviewExtent();
     }
 
     function _populateOverviewLayerGroup(targetGroup) {
@@ -51229,11 +51377,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 frameBounds = frameBounds.pad(Math.min(0.6, Math.max(0.2, (padLat + padLng) > 0 ? 0.35 : 0.25)));
             }
 
-            if (frameBounds && frameBounds.isValid()) {
-                window.layoutOverviewMap.fitBounds(frameBounds, { padding: [10, 10], animate: false });
-                if (zOff !== 0) {
-                    const nextZ = Math.max(1, Math.min(16, window.layoutOverviewMap.getZoom() + zOff));
-                    window.layoutOverviewMap.setView(center, nextZ, { animate: false });
+            if (ovCfg.locked && ovCfg.lockedCenter) {
+                window._ovProgrammaticMove = true;
+                try {
+                    window.layoutOverviewMap.setView([ovCfg.lockedCenter.lat, ovCfg.lockedCenter.lng], ovCfg.lockedZoom || fallbackZoom, { animate: false });
+                } finally {
+                    setTimeout(() => { window._ovProgrammaticMove = false; }, 50);
+                }
+            } else if (ovCfg.customCenter && Number.isFinite(ovCfg.customZoom)) {
+                window._ovProgrammaticMove = true;
+                try {
+                    window.layoutOverviewMap.setView([ovCfg.customCenter.lat, ovCfg.customCenter.lng], ovCfg.customZoom, { animate: false });
+                } finally {
+                    setTimeout(() => { window._ovProgrammaticMove = false; }, 50);
+                }
+            } else if (frameBounds && frameBounds.isValid()) {
+                window._ovProgrammaticMove = true;
+                try {
+                    window.layoutOverviewMap.fitBounds(frameBounds, { padding: [10, 10], animate: false });
+                    if (zOff !== 0) {
+                        const nextZ = Math.max(1, Math.min(16, window.layoutOverviewMap.getZoom() + zOff));
+                        window.layoutOverviewMap.setView(center, nextZ, { animate: false });
+                    }
+                } finally {
+                    setTimeout(() => { window._ovProgrammaticMove = false; }, 50);
                 }
             }
 
@@ -53558,7 +53725,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         { id: 'layoutTitleContainer', resizer: 'layoutTitleResize', key: 'title' },
         { id: 'layoutMetadataContainer', resizer: 'layoutMetadataResize', key: 'metadata' },
         { id: 'layoutLegendContainer', resizer: 'layoutLegendResize', key: 'legend' },
-        { id: 'layoutOverviewContainer', resizer: 'layoutOverviewResize', key: 'overview' },
         { id: 'layoutChartContainer', resizer: 'layoutChartResize', key: 'rasterChart' },
         { id: 'layoutReferencesContainer', resizer: 'layoutReferencesResize', key: 'references' },
         { id: 'layoutScaleContainer', resizer: 'layoutScaleResize', key: 'scale' }
@@ -53632,6 +53798,46 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     resizeCorner.onmousedown = (e) => startResize(e, 'both');
     resizeWidth.onmousedown = (e) => startResize(e, 'w');
     resizeHeight.onmousedown = (e) => startResize(e, 'h');
+
+    // Comportamiento de Marco de Mapa para Localización (Mover Vista / Mover Marco / Redimensionar lados)
+    const ovFrame = document.getElementById('layoutOverviewContainer');
+    const ovResizeCorner = document.getElementById('layoutOverviewResize');
+    const ovResizeW = document.getElementById('layoutOverviewResizeW');
+    const ovResizeH = document.getElementById('layoutOverviewResizeH');
+    if (ovFrame) {
+        ovFrame.onmousedown = function(e) {
+            if (e.target.id && e.target.id.startsWith('layoutOverviewResize')) return;
+            if (e.target.closest('#layoutOverviewFloatingToolbar')) return;
+            layoutSelectElement('overview');
+            if (e.target.isContentEditable || e.target.closest('[contenteditable="true"]') || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') {
+                return;
+            }
+            const isInsideOvMap = e.target.closest('#layoutOverviewMap');
+            if (window._overviewMapMode === 'content' && isInsideOvMap && window.layoutOverviewMap) {
+                return;
+            }
+            dragEl = this;
+            startX = e.clientX;
+            startY = e.clientY;
+            elementStartX = parseFloat(dragEl.style.left) || 130;
+            elementStartY = parseFloat(dragEl.style.top) || 195;
+            dragEl.style.transition = 'none';
+        };
+        const startOvResize = (e, mode) => {
+            resizeEl = ovFrame;
+            resizeMode = mode;
+            startX = e.clientX;
+            startY = e.clientY;
+            startWidth = parseFloat(resizeEl.style.width) || 70;
+            startHeight = parseFloat(resizeEl.style.height) || 50;
+            resizeEl.style.transition = 'none';
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        if (ovResizeCorner) ovResizeCorner.onmousedown = (e) => startOvResize(e, 'both');
+        if (ovResizeW) ovResizeW.onmousedown = (e) => startOvResize(e, 'w');
+        if (ovResizeH) ovResizeH.onmousedown = (e) => startOvResize(e, 'h');
+    }
 
     window.onmousemove = function(e) {
         const paper = document.getElementById('layoutPaper');
