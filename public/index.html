@@ -13175,7 +13175,7 @@
         <div id="layoutPaper" onclick="onLayoutPaperClick(event)" ondragover="layoutResourceDragOver(event)" ondrop="layoutResourceDrop(event)" class="bg-white shadow-[0_20px_50px_rgba(0,0,0,0.1)] relative transition-all duration-300 overflow-hidden flex flex-col shrink-0" style="width: 210mm; height: 297mm;">
             <!-- Map Element (Marco Principal con líneas rectas 90°) -->
             <style>#layoutMapFrame:hover, #layoutMapFrame:focus-within, .layout-extra-map-frame:hover, .layout-extra-map-frame:focus-within { z-index: 95 !important; }</style>
-            <div id="layoutMapFrame" onclick="window.activeLayoutMapId='main'; layoutSelectElement('mapFrame')" class="absolute cursor-move group bg-white z-10" style="width: 190mm; height: 180mm; top: 10mm; left: 10mm; border: 1.5px solid #000000; border-radius: 0px !important; box-shadow: none; transition: all 0.2s; overflow: visible;">
+            <div id="layoutMapFrame" onclick="window.activeLayoutMapId='main'; layoutSelectElement('mapFrame')" class="absolute cursor-move group bg-white z-10" style="width: 190mm; height: 180mm; top: 10mm; left: 10mm; border: 1.5px solid #000000; border-radius: 0px !important; box-shadow: none; transition: box-shadow 0.2s; overflow: visible;">
                 <!-- Floating Toolbar on Frame -->
                 <div id="layoutMapFloatingToolbar" class="absolute -top-11 left-1/2 -translate-x-1/2 bg-zinc-900/95 backdrop-blur-md text-white px-2 py-1 rounded-none shadow-2xl border border-white/20 flex items-center gap-1 z-[9999] whitespace-nowrap transition-all opacity-0 group-hover:opacity-100 pointer-events-auto" style="z-index: 9999;">
                     <button id="floatBtnModeContent" onclick="setLayoutMapMode('content')" class="px-2.5 py-1 bg-white text-zinc-900 rounded-none text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm transition-all" title="Mover la vista del mapa desde dentro">
@@ -47805,8 +47805,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return {
             top: sides.top !== false ? pad : 0,
             bottom: sides.bottom !== false ? pad : 0,
-            left: sides.left !== false ? pad + 2 : 0,
-            right: sides.right !== false ? pad + 2 : 0
+            left: sides.left !== false ? pad + 3.5 : 0,
+            right: sides.right !== false ? pad + 3.5 : 0
         };
     }
 
@@ -47997,13 +47997,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
 
-            // Refrescar mapas y cuadrícula tras reacomodar cajas
+            // Refrescar mapas y cuadrícula tras reacomodar cajas (forzar reflow antes de medir Leaflet)
+            const mfEl = document.getElementById('layoutMapFrame');
+            if (mfEl) void mfEl.offsetWidth;
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
                 window.layoutLeafletMap.invalidateSize({ animate: false });
             }
-            if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
-                layoutDrawGrid();
+            if (layoutConfig?.grid?.enabled) {
+                if (layoutConfig.grid.auto && typeof layoutAutoAdjustGrid === 'function') layoutAutoAdjustGrid(false);
+                else if (typeof layoutDrawGrid === 'function') layoutDrawGrid();
             }
+            requestAnimationFrame(() => {
+                if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
+                    window.layoutLeafletMap.invalidateSize({ animate: false });
+                }
+                if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') layoutDrawGrid();
+            });
             if (window.layoutOverviewMap && typeof window.layoutOverviewMap.invalidateSize === 'function') {
                 window.layoutOverviewMap.invalidateSize({ animate: false });
                 if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
@@ -48207,12 +48216,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 renderLayoutExtraMaps();
             }
 
-            // 5. Refrescar mapas, cuadrícula y sub-componentes
+            // 5. Refrescar mapas, cuadrícula y sub-componentes (forzar reflow antes de medir Leaflet)
+            const mfEl2 = document.getElementById('layoutMapFrame');
+            if (mfEl2) void mfEl2.offsetWidth;
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
                 window.layoutLeafletMap.invalidateSize({ animate: false });
             }
-            if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
-                layoutDrawGrid();
+            if (layoutConfig?.grid?.enabled) {
+                if (layoutConfig.grid.auto && typeof layoutAutoAdjustGrid === 'function') layoutAutoAdjustGrid(false);
+                else if (typeof layoutDrawGrid === 'function') layoutDrawGrid();
             }
             if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
             if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
@@ -48223,6 +48235,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (hasChart && typeof renderLayoutRasterChart === 'function') {
                 renderLayoutRasterChart();
             }
+            requestAnimationFrame(() => {
+                if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
+                    window.layoutLeafletMap.invalidateSize({ animate: false });
+                }
+                if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') layoutDrawGrid();
+            });
             if (!silent) {
                 toast('Plano reorganizado: todos los elementos visibles y sin solapamientos.', 'success');
             }
