@@ -48064,12 +48064,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const ls = _ensureLegendSettings();
             const listEl = document.getElementById('layoutLegendList');
 
-            // 1. Título superior
+            // 1. Título superior (medir altura real para no recortar texto/subtítulo)
+            let sideTop = margin;
             let workTop = margin + gPad.top;
             if (hasTitle) {
-                const titleBox = { top: 5, left: margin, width: dims.w - 2 * margin, height: 13 };
+                const titleEl = document.getElementById('layoutTitleContainer');
+                const titleW = dims.w - 2 * margin;
+                let titleH = 15;
+                if (titleEl) {
+                    titleEl.style.width = titleW.toFixed(1) + 'mm';
+                    titleEl.style.height = 'auto';
+                    titleEl.style.zIndex = '60';
+                    titleH = Math.max(13, Math.min(26, Math.ceil((titleEl.scrollHeight / _getPaperPxPerMm()) * 10) / 10 + 1));
+                }
+                const titleBox = { top: 5, left: margin, width: titleW, height: titleH };
                 _writeLayoutBoxMm('layoutTitleContainer', 'titleProps', titleBox);
-                workTop = titleBox.top + titleBox.height + gap + gPad.top;
+                sideTop = titleBox.top + titleBox.height + gap;
+                workTop = sideTop + gPad.top;
             }
 
             // 2. Medir necesidades de la leyenda
@@ -48103,9 +48114,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
                 }
 
-                // Apilar elementos derechos desde workTop hasta dims.h - margin
-                const availSideH = (dims.h - margin) - (margin);
-                let cursorTop = margin;
+                // Apilar elementos derechos desde sideTop (debajo del título) hasta dims.h - margin
+                const availSideH = (dims.h - margin) - sideTop;
+                let cursorTop = sideTop;
                 const rightTotalPref = rightBoxesMeta.reduce((acc, b) => acc + b.minH, 0) + Math.max(0, rightBoxesMeta.length - 1) * gap;
 
                 if (hasLegend) {
@@ -49876,8 +49887,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (showCompass) {
             if (!compassEl) {
                 compassEl = document.createElement('div');
-                compassEl.className = 'ov-mini-compass absolute top-0.5 right-0.5 pointer-events-none flex flex-col items-center leading-none bg-white/90 border border-zinc-800/70 rounded px-1 py-[1px] shadow-2xs';
-                compassEl.style.zIndex = '1000';
+                compassEl.className = 'ov-mini-compass absolute pointer-events-none flex flex-col items-center leading-none bg-white/90 border border-zinc-800/70 rounded px-1 py-[1px] shadow-2xs';
+                compassEl.style.cssText = 'top:3px;right:3px;z-index:1000;';
                 compassEl.innerHTML = '<span style="font-size:5px;font-weight:900;color:#000;">N</span><svg width="8" height="9" viewBox="0 0 10 12"><polygon points="5,0 9,11 5,8 1,11" fill="#18181b"/></svg>';
                 cardEl.appendChild(compassEl);
             }
@@ -49903,8 +49914,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             } catch (_) {}
             if (!scaleEl) {
                 scaleEl = document.createElement('div');
-                scaleEl.className = 'ov-mini-scale absolute bottom-0.5 left-0.5 pointer-events-none flex flex-col bg-white/90 border border-zinc-800/70 px-1 py-[1px] rounded-xs';
-                scaleEl.style.zIndex = '1000';
+                scaleEl.className = 'ov-mini-scale absolute pointer-events-none flex flex-col bg-white/90 border border-zinc-800/70 px-1 py-[1px] rounded-xs';
+                scaleEl.style.cssText = 'bottom:3px;left:3px;z-index:1000;';
                 cardEl.appendChild(scaleEl);
             }
             scaleEl.innerHTML = `<div style="width:24px;height:3px;border-left:1.2px solid #000;border-right:1.2px solid #000;border-bottom:1.2px solid #000;margin-bottom:1px;"></div><span style="font-size:5px;font-weight:900;color:#000;line-height:1;">${label}</span>`;
@@ -50064,8 +50075,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!strip) {
             strip = document.createElement('div');
             strip.id = 'layoutOverviewLocationStrip';
-            strip.className = 'absolute bottom-1 right-1 pointer-events-none px-1.5 py-[2px] rounded border border-zinc-800/70 bg-white/92 text-zinc-900 font-black uppercase tracking-tight shadow-2xs truncate max-w-[66%]';
-            strip.style.cssText = 'z-index:1000;font-size:6.5px;line-height:1.15;';
+            strip.className = 'absolute pointer-events-none px-1.5 py-[2px] rounded border border-zinc-800/70 bg-white/92 text-zinc-900 font-black uppercase tracking-tight shadow-2xs truncate max-w-[66%]';
+            strip.style.cssText = 'bottom:3px;right:3px;z-index:1000;font-size:6.5px;line-height:1.15;';
             hostEl.appendChild(strip);
         }
         strip.textContent = txt;
