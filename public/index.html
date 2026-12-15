@@ -50450,6 +50450,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         const prevGridOverlay = cardEl.querySelector('.ov-mini-coords-overlay');
         if (prevGridOverlay) prevGridOverlay.remove();
+        const ovOuterContainer = (cardEl.id === 'layoutOverviewSingleHost') ? document.getElementById('layoutOverviewContainer') : null;
+        if (ovOuterContainer) {
+            ovOuterContainer.querySelectorAll(':scope > .ov-mini-coords-overlay').forEach(n => n.remove());
+        }
 
         if (showGrid) {
             try {
@@ -50477,8 +50481,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const gColor = layoutConfig?.grid?.color || '#334155';
                 const svgNs = 'http://www.w3.org/2000/svg';
                 const svg = document.createElementNS(svgNs, 'svg');
-                svg.setAttribute('class', 'ov-mini-coords-overlay absolute inset-0 w-full h-full pointer-events-none');
-                svg.style.zIndex = '950';
+                svg.setAttribute('class', 'ov-mini-coords-overlay absolute pointer-events-none');
+                const ovMapBox = document.getElementById('layoutOverviewMap');
+                const topOff = (ovOuterContainer && ovMapBox) ? ovMapBox.offsetTop : 0;
+                const leftOff = (ovOuterContainer && ovMapBox) ? ovMapBox.offsetLeft : 0;
+                svg.style.cssText = `top:${topOff}px;left:${leftOff}px;width:${wPx}px;height:${hPx}px;overflow:visible;z-index:950;`;
                 svg.setAttribute('viewBox', `0 0 ${wPx} ${hPx}`);
 
                 const addLine = (x1, y1, x2, y2, op = 0.35, wStroke = 0.6) => {
@@ -50509,24 +50516,38 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const startLat = Math.ceil(s / stepLat) * stepLat;
                 for (let lat = startLat; lat <= n - stepLat * 0.05; lat += stepLat) {
                     const pt = mapInst.latLngToContainerPoint([lat, (w + e) / 2]);
-                    if (pt.y > 10 && pt.y < hPx - 10) {
-                        addLine(0, pt.y.toFixed(1), wPx, pt.y.toFixed(1), 0.32, 0.55);
-                        addLine(0, pt.y.toFixed(1), 4, pt.y.toFixed(1), 0.85, 1);
-                        addLine(wPx - 4, pt.y.toFixed(1), wPx, pt.y.toFixed(1), 0.85, 1);
-                        addText(5.5, pt.y.toFixed(1), fmtDeg(lat, true), 'start', 'middle');
+                    if (pt.y > 8 && pt.y < hPx - 8) {
+                        const yStr = pt.y.toFixed(1);
+                        addLine(0, yStr, wPx, yStr, 0.32, 0.55);
+                        if (ovOuterContainer) {
+                            addLine(-3, yStr, 0, yStr, 0.9, 1);
+                            addLine(wPx, yStr, wPx + 3, yStr, 0.9, 1);
+                            addText(-4.5, yStr, fmtDeg(lat, true), 'end', 'middle');
+                            addText(wPx + 4.5, yStr, fmtDeg(lat, true), 'start', 'middle');
+                        } else {
+                            addLine(0, yStr, 3, yStr, 0.85, 1);
+                            addText(4.5, yStr, fmtDeg(lat, true), 'start', 'middle');
+                        }
                     }
                 }
                 const startLng = Math.ceil(w / stepLng) * stepLng;
                 for (let lng = startLng; lng <= e - stepLng * 0.05; lng += stepLng) {
                     const pt = mapInst.latLngToContainerPoint([(s + n) / 2, lng]);
-                    if (pt.x > 16 && pt.x < wPx - 18) {
-                        addLine(pt.x.toFixed(1), 0, pt.x.toFixed(1), hPx, 0.32, 0.55);
-                        addLine(pt.x.toFixed(1), 0, pt.x.toFixed(1), 4, 0.85, 1);
-                        addLine(pt.x.toFixed(1), hPx - 4, pt.x.toFixed(1), hPx, 0.85, 1);
-                        addText(pt.x.toFixed(1), 8, fmtDeg(lng, false), 'middle', 'hanging');
+                    if (pt.x > 12 && pt.x < wPx - 12) {
+                        const xStr = pt.x.toFixed(1);
+                        addLine(xStr, 0, xStr, hPx, 0.32, 0.55);
+                        if (ovOuterContainer) {
+                            addLine(xStr, -topOff - 2, xStr, -topOff, 0.9, 1);
+                            addLine(xStr, hPx, xStr, hPx + 3, 0.9, 1);
+                            addText(xStr, -(topOff + 4), fmtDeg(lng, false), 'middle', 'auto');
+                            addText(xStr, hPx + 4.5, fmtDeg(lng, false), 'middle', 'hanging');
+                        } else {
+                            addLine(xStr, 0, xStr, 3, 0.85, 1);
+                            addText(xStr, 7, fmtDeg(lng, false), 'middle', 'hanging');
+                        }
                     }
                 }
-                cardEl.appendChild(svg);
+                (ovOuterContainer || cardEl).appendChild(svg);
             } catch (_) {}
         }
     }
