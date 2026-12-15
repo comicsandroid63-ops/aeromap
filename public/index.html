@@ -47868,6 +47868,177 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return Math.max(24, Math.ceil((neededPx / pxPerMm) * 10) / 10);
     }
 
+    function _measureReferencesNeededMm(testWidthMm) {
+        const container = document.getElementById('layoutReferencesContainer');
+        const list = document.getElementById('layoutReferencesList');
+        if (!container || !list) return 24;
+
+        const pxPerMm = _getPaperPxPerMm();
+        const prevW = container.style.width;
+        const prevH = container.style.height;
+        const prevDisp = container.style.display;
+        const prevListOv = list.style.overflow;
+        const prevListMaxH = list.style.maxHeight;
+
+        if (prevDisp === 'none') container.style.display = 'flex';
+        if (testWidthMm) container.style.width = testWidthMm.toFixed(1) + 'mm';
+        container.style.height = 'auto';
+        list.style.overflow = 'visible';
+        list.style.maxHeight = 'none';
+
+        const neededPx = Math.ceil(container.scrollHeight + 4);
+
+        container.style.width = prevW;
+        container.style.height = prevH;
+        container.style.display = prevDisp;
+        list.style.overflow = prevListOv;
+        list.style.maxHeight = prevListMaxH;
+
+        return Math.max(20, Math.ceil((neededPx / pxPerMm) * 10) / 10);
+    }
+
+    function referencesAutoArrangeLayout() {
+        const modal = document.getElementById('layoutModal');
+        if (!modal || modal.style.display === 'none') return;
+        if (layoutConfig?.theme === 'ghibli' || layoutConfig?.elements?.references === false) return;
+        if (window._isLegendAutoArranging) return;
+
+        const refsEl = document.getElementById('layoutReferencesContainer');
+        const listEl = document.getElementById('layoutReferencesList');
+        if (!refsEl || !listEl || refsEl.style.display === 'none') return;
+
+        window._isLegendAutoArranging = true;
+        try {
+            const dims = _getPaperMmDimensions();
+            const gPad = _getGridOuterMarginMm();
+            const margin = 7.5;
+            const gap = 3.5;
+            const mapGapBottom = gap + gPad.bottom;
+            const maxBottom = dims.h - margin;
+
+            const curRefs = _readLayoutBoxMm('layoutReferencesContainer', 'references');
+            if (!curRefs) return;
+
+            const neededH = _measureReferencesNeededMm(curRefs.width);
+            const mapBox = layoutConfig.elements?.mapFrame !== false ? _readLayoutBoxMm('layoutMapFrame', 'mapFrame') : null;
+            const ovBox = layoutConfig.elements?.overview !== false ? _readLayoutBoxMm('layoutOverviewContainer', 'overview') : null;
+            const metaBox = layoutConfig.elements?.metadata !== false ? _readLayoutBoxMm('layoutMetadataContainer', 'metadata') : null;
+            const chartBox = layoutConfig.elements?.rasterChart === true ? _readLayoutBoxMm('layoutChartContainer', 'rasterChart') : null;
+            const legBox = layoutConfig.elements?.legend !== false ? _readLayoutBoxMm('layoutLegendContainer', 'legend') : null;
+            const titleBox = layoutConfig.elements?.title === true ? _readLayoutBoxMm('layoutTitleContainer', 'titleProps') : null;
+            const scaleBox = layoutConfig.elements?.scale !== false ? _readLayoutBoxMm('layoutScaleContainer', 'scale') : null;
+            const compassBox = layoutConfig.elements?.compass !== false ? _readLayoutBoxMm('layoutCompass', 'compass') : null;
+
+            const minTopAllowed = titleBox ? (titleBox.top + titleBox.height + 3) : margin;
+            const minMapH = 65;
+
+            const hasOverlapWithAny = [ovBox, metaBox, chartBox, legBox, mapBox].some(b => b && _rectsOverlapMm(curRefs, b, 1.5));
+            if (neededH <= curRefs.height + 0.8 && !hasOverlapWithAny && (curRefs.top + curRefs.height) <= maxBottom + 0.5) {
+                return;
+            }
+
+            const target = { ...curRefs };
+            if (target.top + neededH <= maxBottom) {
+                target.height = neededH;
+            } else {
+                const anchorBottom = Math.min(maxBottom, Math.max(curRefs.top + curRefs.height, maxBottom));
+                target.height = Math.min(neededH, anchorBottom - minTopAllowed);
+                target.top = Math.max(minTopAllowed, anchorBottom - target.height);
+            }
+
+            _writeLayoutBoxMm('layoutReferencesContainer', 'references', target);
+
+            // Desplazar cajas en la misma columna (arriba de Referencias) para evitar solapamientos
+            const colSibs = [
+                { domId: 'layoutOverviewContainer', cfgKey: 'overview', box: ovBox, minH: 30 },
+                { domId: 'layoutMetadataContainer', cfgKey: 'metadata', box: metaBox, minH: 24 },
+                { domId: 'layoutChartContainer', cfgKey: 'rasterChart', box: chartBox, minH: 30 }
+            ].filter(s => s.box && !(s.box.left + s.box.width <= target.left + 1 || target.left + target.width <= s.box.left + 1));
+
+            let cursorBottom = target.top - gap;
+            let pushedTop = target.top;
+            colSibs.slice().reverse().forEach(s => {
+                if ((s.box.top + s.box.height + gap) > cursorBottom + gap || _rectsOverlapMm(target, s.box, gap)) {
+                    const maxAllowedBottom = cursorBottom;
+                    const newTop = Math.max(minTopAllowed, maxAllowedBottom - s.box.height);
+                    const availH = maxAllowedBottom - newTop;
+                    if (availH < s.box.height && availH >= s.minH) {
+                        s.box.height = availH;
+                    } else if (availH < s.minH) {
+                        s.box.height = Math.max(s.minH, availH);
+                    }
+                    s.box.top = Math.max(minTopAllowed, maxAllowedBottom - s.box.height);
+                    _writeLayoutBoxMm(s.domId, s.cfgKey, s.box);
+                    cursorBottom = s.box.top - gap;
+                    pushedTop = Math.min(pushedTop, s.box.top);
+                } else {
+                    cursorBottom = Math.min(cursorBottom, s.box.top - gap);
+                    pushedTop = Math.min(pushedTop, s.box.top);
+                }
+            });
+
+            // Verificar colisión con la leyenda (si se solapan horizontalmente)
+            if (legBox && _rectsOverlapMm(target, legBox, gap)) {
+                const availLeftW = target.left - gap - margin;
+                if (availLeftW >= 55 && legBox.left < target.left) {
+                    legBox.width = availLeftW;
+                    _writeLayoutBoxMm('layoutLegendContainer', 'legend', legBox);
+                    if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+                }
+            }
+
+            // Verificar colisión con el marco del mapa (y ajustar escala/brújula)
+            const boxesToCheckMap = [target, ...colSibs.map(s => s.box)];
+            if (mapBox) {
+                let mapChanged = false;
+                boxesToCheckMap.forEach(bx => {
+                    if (_rectsOverlapMm(bx, mapBox, mapGapBottom)) {
+                        const oldMapBottom = mapBox.top + mapBox.height;
+                        const mapRightGap = gap + gPad.right;
+                        const canShrinkW = (bx.left - mapRightGap - mapBox.left) >= 75 && (bx.top < mapBox.top + mapBox.height * 0.65);
+                        if (canShrinkW) {
+                            mapBox.width = bx.left - mapRightGap - mapBox.left;
+                            mapChanged = true;
+                        } else {
+                            const newH = Math.max(minMapH, bx.top - mapGapBottom - mapBox.top);
+                            if (newH < mapBox.height) {
+                                const delta = (mapBox.top + newH) - oldMapBottom;
+                                mapBox.height = newH;
+                                mapChanged = true;
+                                if (delta < -0.5) {
+                                    if (scaleBox && (scaleBox.top + scaleBox.height) > (mapBox.top + mapBox.height - 2)) {
+                                        scaleBox.top = Math.max(mapBox.top + 4, Math.min(mapBox.top + mapBox.height - scaleBox.height - 3, scaleBox.top + delta));
+                                        _writeLayoutBoxMm('layoutScaleContainer', 'scale', scaleBox);
+                                    }
+                                    if (compassBox && (compassBox.top + compassBox.height) > (mapBox.top + mapBox.height - 2)) {
+                                        compassBox.top = Math.max(mapBox.top + 4, Math.min(mapBox.top + mapBox.height - compassBox.height - 3, compassBox.top + delta));
+                                        _writeLayoutBoxMm('layoutCompass', 'compass', compassBox);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                if (mapChanged) {
+                    _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
+                    const mfEl = document.getElementById('layoutMapFrame');
+                    if (mfEl) void mfEl.offsetWidth;
+                    if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
+                        window.layoutLeafletMap.invalidateSize({ animate: false });
+                    }
+                    if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') layoutDrawGrid();
+                }
+            }
+
+            if (window.layoutOverviewMap && typeof window.layoutOverviewMap.invalidateSize === 'function') {
+                window.layoutOverviewMap.invalidateSize({ animate: false });
+                if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
+            }
+        } finally {
+            window._isLegendAutoArranging = false;
+        }
+    }
+
     function legendFitContentHeight() {
         legendAutoArrangeLayout(true);
     }
@@ -48202,12 +48373,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 workTop = sideTop + gPad.top;
             }
 
-            // 2. Medir necesidades de la leyenda
+            // 2. Medir necesidades de la leyenda y referencias
+            if (hasRefs && typeof layoutRefreshReferences === 'function') {
+                layoutRefreshReferences(false, true);
+            }
+            const estSideW = isLand ? Math.max(58, Math.round((dims.w - 2 * margin) * 0.34)) : Math.round(((dims.w - 2 * margin) - gap) * 0.43);
+            const refsNeededH = hasRefs ? _measureReferencesNeededMm(estSideW) : 0;
+
             const rightBoxesMeta = [];
-            if (hasOv) rightBoxesMeta.push({ domId: 'layoutOverviewContainer', cfgKey: 'overview', minH: 40, prefH: 48 });
-            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 30, prefH: 34 });
-            if (hasChart) rightBoxesMeta.push({ domId: 'layoutChartContainer', cfgKey: 'rasterChart', minH: 38, prefH: 46 });
-            if (hasRefs) rightBoxesMeta.push({ domId: 'layoutReferencesContainer', cfgKey: 'references', minH: 20, prefH: 24 });
+            if (hasOv) rightBoxesMeta.push({ domId: 'layoutOverviewContainer', cfgKey: 'overview', minH: 36, prefH: 46 });
+            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 28, prefH: 32 });
+            if (hasChart) rightBoxesMeta.push({ domId: 'layoutChartContainer', cfgKey: 'rasterChart', minH: 36, prefH: 44 });
+            if (hasRefs) rightBoxesMeta.push({ domId: 'layoutReferencesContainer', cfgKey: 'references', minH: Math.max(20, refsNeededH), prefH: Math.max(24, refsNeededH), fixedH: refsNeededH });
 
             const totalEntries = listEl ? listEl.querySelectorAll('span[contenteditable]').length : 4;
             const measureColsAndH = (wMm) => {
@@ -48253,12 +48430,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
                 const remH = Math.max(30, (dims.h - margin) - cursorTop);
                 if (rightBoxesMeta.length > 0) {
-                    const sumPref = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0);
-                    const usableH = remH - Math.max(0, rightBoxesMeta.length - 1) * gap;
+                    const fixedSum = rightBoxesMeta.reduce((acc, b) => acc + (b.fixedH || 0), 0);
+                    const flexSumPref = rightBoxesMeta.reduce((acc, b) => acc + (b.fixedH ? 0 : b.prefH), 0) || 1;
+                    const usableH = Math.max(20, remH - Math.max(0, rightBoxesMeta.length - 1) * gap - fixedSum);
                     rightBoxesMeta.forEach((b, idx) => {
-                        const bh = (idx === rightBoxesMeta.length - 1)
-                            ? Math.max(28, (dims.h - margin) - cursorTop)
-                            : Math.max(28, Math.round(usableH * (b.prefH / sumPref)));
+                        const bh = b.fixedH
+                            ? Math.max(b.fixedH, (idx === rightBoxesMeta.length - 1) ? Math.max(b.fixedH, (dims.h - margin) - cursorTop) : b.fixedH)
+                            : ((idx === rightBoxesMeta.length - 1)
+                                ? Math.max(26, (dims.h - margin) - cursorTop)
+                                : Math.max(26, Math.round(usableH * (b.prefH / flexSumPref))));
                         _writeLayoutBoxMm(b.domId, b.cfgKey, { top: cursorTop, left: sideLeft, width: sideW, height: bh });
                         cursorTop += bh + gap;
                     });
@@ -48300,12 +48480,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
                 if (hasRight) {
                     let curT = bottomTop;
-                    const usableH = bottomH - Math.max(0, rightBoxesMeta.length - 1) * gap;
-                    const sumPref = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0);
+                    const fixedSum = rightBoxesMeta.reduce((acc, b) => acc + (b.fixedH || 0), 0);
+                    const flexSumPref = rightBoxesMeta.reduce((acc, b) => acc + (b.fixedH ? 0 : b.prefH), 0) || 1;
+                    const usableH = Math.max(20, bottomH - Math.max(0, rightBoxesMeta.length - 1) * gap - fixedSum);
                     rightBoxesMeta.forEach((b, idx) => {
-                        const bh = (idx === rightBoxesMeta.length - 1)
-                            ? Math.max(26, (bottomTop + bottomH) - curT)
-                            : Math.max(28, Math.round(usableH * (b.prefH / sumPref)));
+                        const bh = b.fixedH
+                            ? Math.max(b.fixedH, (idx === rightBoxesMeta.length - 1) ? Math.max(b.fixedH, (bottomTop + bottomH) - curT) : b.fixedH)
+                            : ((idx === rightBoxesMeta.length - 1)
+                                ? Math.max(26, (bottomTop + bottomH) - curT)
+                                : Math.max(26, Math.round(usableH * (b.prefH / flexSumPref))));
                         _writeLayoutBoxMm(b.domId, b.cfgKey, { top: curT, left: rightLeft, width: rightW, height: bh });
                         curT += bh + gap;
                     });
@@ -48367,7 +48550,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 renderLayoutRasterChart();
             }
             if (hasRefs && typeof layoutRefreshReferences === 'function') {
-                layoutRefreshReferences(false);
+                layoutRefreshReferences(false, true);
             }
             requestAnimationFrame(() => {
                 if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
@@ -51678,7 +51861,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layoutRefreshReferences(false);
     }
 
-    function layoutRefreshReferences(showToast = false) {
+    function layoutRefreshReferences(showToast = false, skipAutoArrange = false) {
         const cfg = layoutConfig.references || {};
         const titleEl = document.getElementById('layoutReferencesTitle');
         const badgeEl = document.getElementById('layoutReferencesCountBadge');
@@ -51740,6 +51923,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             html += `<div style="font-size:${Math.max(5.5, fSize - 0.5)}px;color:${txtColor};opacity:0.85;margin-top:2px;border-top:1px dashed #d4d4d8;padding-top:2px;"><strong>Nota:</strong> ${esc(cfg.customNote.trim())}</div>`;
         }
         listEl.innerHTML = html;
+
+        if (!skipAutoArrange && typeof referencesAutoArrangeLayout === 'function') {
+            referencesAutoArrangeLayout();
+        }
 
         if (showToast && typeof toast === 'function') {
             toast(`Referencias actualizadas: ${entries.length} fuentes detectadas desde metadatos.`, 'success');
