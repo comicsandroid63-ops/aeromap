@@ -13105,6 +13105,11 @@
         </div>
       </div>
       <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <!-- Botón Reorganizar Plano (1 clic) -->
+        <button id="btnLayoutReorganize" type="button" onclick="layoutAutoReorganizeAll()" class="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-sm active:scale-95" title="Reorganizar automáticamente mapa, leyenda, localización, escala, brújula y coordenadas para que todo se vea sin solapamientos">
+            <span class="material-symbols-outlined text-[15px]">auto_awesome_mosaic</span> Reorganizar
+        </button>
+
         <!-- Selector de DPI -->
         <div class="flex items-center gap-1.5 bg-zinc-50 border border-zinc-200 px-3 py-1.5 rounded-xl shadow-inner" title="Resolución de exportación en DPI (por defecto 300)">
             <span class="material-symbols-outlined text-[15px] text-zinc-500">high_quality</span>
@@ -47786,6 +47791,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         toast('Diseño de hoja restaurado a sus posiciones originales.', 'info');
     }
 
+    function _getGridOuterMarginMm() {
+        const g = layoutConfig?.grid;
+        if (!g || !g.enabled || g.showLabels === false || g.position === 'inside') {
+            return { top: 0, bottom: 0, left: 0, right: 0 };
+        }
+        const pad = 7.5;
+        const sides = g.sides || { top: true, bottom: true, left: true, right: true };
+        return {
+            top: sides.top !== false ? pad : 0,
+            bottom: sides.bottom !== false ? pad : 0,
+            left: sides.left !== false ? pad + 2 : 0,
+            right: sides.right !== false ? pad + 2 : 0
+        };
+    }
+
     function legendAutoArrangeLayout(forceManual = false) {
         const modal = document.getElementById('layoutModal');
         if (!modal || modal.style.display === 'none') return;
@@ -47802,8 +47822,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         window._isLegendAutoArranging = true;
         try {
             const dims = _getPaperMmDimensions();
+            const gPad = _getGridOuterMarginMm();
             const margin = 8;
             const gap = 3.5;
+            const mapGapBottom = gap + gPad.bottom;
+            const mapGapRight = gap + gPad.right;
             const strategy = ls.autoFitStrategy || 'smart';
 
             const curLeg = _readLayoutBoxMm('layoutLegendContainer', 'legend');
@@ -47853,7 +47876,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
             const minTopAllowed = titleBox ? (titleBox.top + titleBox.height + 3) : margin;
             const minMapH = 65;
-            const minLegTopWithMap = mapBox ? Math.max(minTopAllowed, mapBox.top + minMapH + gap) : minTopAllowed;
+            const minLegTopWithMap = mapBox ? Math.max(minTopAllowed, mapBox.top + minMapH + mapGapBottom) : minTopAllowed;
             const maxBottom = dims.h - margin;
 
             let target = { ...curLeg };
@@ -47905,9 +47928,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
             // Desplazar / reacomodar elementos vecinos que colisionen con la leyenda
             let mapDeltaBottom = 0;
-            if (mapBox && _rectsOverlapMm(target, mapBox, gap)) {
+            if (mapBox && _rectsOverlapMm(target, mapBox, mapGapBottom)) {
                 const oldMapBottom = mapBox.top + mapBox.height;
-                const newMapH = Math.max(minMapH, target.top - gap - mapBox.top);
+                const newMapH = Math.max(minMapH, target.top - mapGapBottom - mapBox.top);
                 mapBox.height = newMapH;
                 mapDeltaBottom = (mapBox.top + newMapH) - oldMapBottom;
                 _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
@@ -47915,11 +47938,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 // Desplazar escala y brújula junto con el borde inferior del mapa para que no choquen
                 if (mapDeltaBottom < -0.5) {
                     if (scaleBox && (scaleBox.top + scaleBox.height) > (mapBox.top + mapBox.height - 2)) {
-                        scaleBox.top = Math.max(mapBox.top + 4, scaleBox.top + mapDeltaBottom);
+                        scaleBox.top = Math.max(mapBox.top + 4, Math.min(mapBox.top + mapBox.height - scaleBox.height - 3, scaleBox.top + mapDeltaBottom));
                         _writeLayoutBoxMm('layoutScaleContainer', 'scale', scaleBox);
                     }
                     if (compassBox && (compassBox.top + compassBox.height) > (mapBox.top + mapBox.height - 2)) {
-                        compassBox.top = Math.max(mapBox.top + 4, compassBox.top + mapDeltaBottom);
+                        compassBox.top = Math.max(mapBox.top + 4, Math.min(mapBox.top + mapBox.height - compassBox.height - 3, compassBox.top + mapDeltaBottom));
                         _writeLayoutBoxMm('layoutCompass', 'compass', compassBox);
                     }
                 }
@@ -47957,12 +47980,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (mapBox) {
                         const minRightLeft = Math.min(...rightSibs.map(s => s.box.left));
                         const minRightTop = Math.min(...rightSibs.map(s => s.box.top));
-                        if (minRightTop < mapBox.top + mapBox.height && minRightLeft < mapBox.left + mapBox.width + gap) {
-                            const altW = minRightLeft - gap - mapBox.left;
+                        if (minRightTop < mapBox.top + mapBox.height + gPad.bottom && minRightLeft < mapBox.left + mapBox.width + mapGapRight) {
+                            const altW = minRightLeft - mapGapRight - mapBox.left;
                             if (altW >= 75) {
                                 mapBox.width = altW;
                             } else {
-                                mapBox.height = Math.max(minMapH, minRightTop - gap - mapBox.top);
+                                mapBox.height = Math.max(minMapH, minRightTop - mapGapBottom - mapBox.top);
                             }
                             _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
                         }
@@ -48000,6 +48023,206 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _legendAutoFitTimer = setTimeout(() => {
             legendAutoArrangeLayout(false);
         }, 70);
+    }
+
+    function layoutAutoReorganizeAll() {
+        const modal = document.getElementById('layoutModal');
+        if (!modal || modal.style.display === 'none') return;
+        if (window._isLegendAutoArranging) return;
+
+        window._isLegendAutoArranging = true;
+        try {
+            const dims = _getPaperMmDimensions();
+            const isLand = dims.w > dims.h;
+            const gPad = _getGridOuterMarginMm();
+            const margin = 7.5;
+            const gap = 3.5;
+
+            const els = layoutConfig?.elements || {};
+            const hasTitle = els.title === true;
+            const hasMap = els.mapFrame !== false;
+            const hasLegend = els.legend !== false;
+            const hasOv = els.overview !== false;
+            const hasMeta = els.metadata !== false;
+            const hasChart = els.rasterChart === true;
+            const hasScale = els.scale !== false;
+            const hasCompass = els.compass !== false;
+
+            const ls = _ensureLegendSettings();
+            const listEl = document.getElementById('layoutLegendList');
+
+            // 1. Título superior
+            let workTop = margin + gPad.top;
+            if (hasTitle) {
+                const titleBox = { top: 5, left: margin, width: dims.w - 2 * margin, height: 13 };
+                _writeLayoutBoxMm('layoutTitleContainer', 'titleProps', titleBox);
+                workTop = titleBox.top + titleBox.height + gap + gPad.top;
+            }
+
+            // 2. Medir necesidades de la leyenda
+            const rightBoxesMeta = [];
+            if (hasOv) rightBoxesMeta.push({ domId: 'layoutOverviewContainer', cfgKey: 'overview', minH: 40, prefH: 48 });
+            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 34, prefH: 38 });
+            if (hasChart) rightBoxesMeta.push({ domId: 'layoutChartContainer', cfgKey: 'rasterChart', minH: 38, prefH: 46 });
+
+            const totalEntries = listEl ? listEl.querySelectorAll('span[contenteditable]').length : 4;
+            const measureColsAndH = (wMm) => {
+                let cols = ls.columns === 'auto' ? null : parseInt(ls.columns, 10);
+                if (ls.columns === 'auto') {
+                    cols = totalEntries >= 14 ? 3 : (totalEntries >= 5 ? 2 : 1);
+                }
+                const h = hasLegend ? _measureLegendNeededMm(wMm, cols) : 0;
+                return { cols, h };
+            };
+
+            let mapBox = null;
+
+            if (isLand) {
+                // MODO HORIZONTAL: Mapa a la izquierda (~63%), barra lateral derecha (~34%) con Leyenda + Localización + Metadatos
+                const sideW = Math.max(58, Math.round((dims.w - 2 * margin) * 0.34));
+                const sideLeft = dims.w - margin - sideW;
+                const mapLeft = margin + gPad.left;
+                const mapW = Math.max(80, sideLeft - gap - gPad.right - mapLeft);
+                const mapH = Math.max(70, (dims.h - margin - gPad.bottom) - workTop);
+
+                if (hasMap) {
+                    mapBox = { top: workTop, left: mapLeft, width: mapW, height: mapH };
+                    _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
+                }
+
+                // Apilar elementos derechos desde workTop hasta dims.h - margin
+                const availSideH = (dims.h - margin) - (margin);
+                let cursorTop = margin;
+                const rightTotalPref = rightBoxesMeta.reduce((acc, b) => acc + b.minH, 0) + Math.max(0, rightBoxesMeta.length - 1) * gap;
+
+                if (hasLegend) {
+                    const { cols, h } = measureColsAndH(sideW);
+                    if (ls.columns === 'auto' && listEl && cols > 1) {
+                        listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                        listEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+                    }
+                    const maxLegH = Math.max(36, availSideH - rightTotalPref - (rightBoxesMeta.length > 0 ? gap : 0));
+                    const legH = Math.min(maxLegH, Math.max(32, h));
+                    _writeLayoutBoxMm('layoutLegendContainer', 'legend', { top: cursorTop, left: sideLeft, width: sideW, height: legH });
+                    cursorTop += legH + gap;
+                }
+
+                const remH = Math.max(30, (dims.h - margin) - cursorTop);
+                if (rightBoxesMeta.length > 0) {
+                    const sumPref = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0);
+                    const usableH = remH - Math.max(0, rightBoxesMeta.length - 1) * gap;
+                    rightBoxesMeta.forEach((b, idx) => {
+                        const bh = (idx === rightBoxesMeta.length - 1)
+                            ? Math.max(28, (dims.h - margin) - cursorTop)
+                            : Math.max(28, Math.round(usableH * (b.prefH / sumPref)));
+                        _writeLayoutBoxMm(b.domId, b.cfgKey, { top: cursorTop, left: sideLeft, width: sideW, height: bh });
+                        cursorTop += bh + gap;
+                    });
+                }
+            } else {
+                // MODO VERTICAL (A4/Carta): Mapa arriba con margen real de grilla, banda inferior limpia con Leyenda + Localización + Metadatos
+                const fullW = dims.w - 2 * margin;
+                const hasRight = rightBoxesMeta.length > 0;
+                const legWStd = hasRight ? Math.round((fullW - gap) * 0.57) : fullW;
+                const rightW = fullW - legWStd - gap;
+                const rightLeft = margin + legWStd + gap;
+
+                const rightNeedH = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0) + Math.max(0, rightBoxesMeta.length - 1) * gap;
+                const legMeasure = measureColsAndH(legWStd);
+                const maxBottomH = (dims.h - margin) - workTop - 72 - gap - gPad.bottom;
+                const bottomH = Math.max(58, Math.min(Math.max(rightNeedH, legMeasure.h), Math.max(64, maxBottomH)));
+                const bottomTop = (dims.h - margin) - bottomH;
+
+                if (hasMap) {
+                    const mapLeft = margin + gPad.left;
+                    const mapW = Math.max(70, (dims.w - margin - gPad.right) - mapLeft);
+                    const mapH = Math.max(68, (bottomTop - gap - gPad.bottom) - workTop);
+                    mapBox = { top: workTop, left: mapLeft, width: mapW, height: mapH };
+                    _writeLayoutBoxMm('layoutMapFrame', 'mapFrame', mapBox);
+                }
+
+                if (hasLegend) {
+                    if (ls.columns === 'auto' && listEl && legMeasure.cols > 1) {
+                        listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                        listEl.style.gridTemplateColumns = `repeat(${legMeasure.cols}, minmax(0, 1fr))`;
+                    }
+                    _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
+                        top: bottomTop,
+                        left: margin,
+                        width: legWStd,
+                        height: bottomH
+                    });
+                }
+
+                if (hasRight) {
+                    let curT = bottomTop;
+                    const usableH = bottomH - Math.max(0, rightBoxesMeta.length - 1) * gap;
+                    const sumPref = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0);
+                    rightBoxesMeta.forEach((b, idx) => {
+                        const bh = (idx === rightBoxesMeta.length - 1)
+                            ? Math.max(26, (bottomTop + bottomH) - curT)
+                            : Math.max(28, Math.round(usableH * (b.prefH / sumPref)));
+                        _writeLayoutBoxMm(b.domId, b.cfgKey, { top: curT, left: rightLeft, width: rightW, height: bh });
+                        curT += bh + gap;
+                    });
+                }
+            }
+
+            // 3. Ubicar Escala y Brújula limpiamente dentro del Marco de Mapa (lejos de las coordenadas externas)
+            if (mapBox) {
+                let scaleTop = mapBox.top + mapBox.height - 4;
+                if (hasScale) {
+                    const sw = Math.min(54, Math.max(36, Math.round(mapBox.width * 0.34)));
+                    const sh = 14;
+                    scaleTop = mapBox.top + mapBox.height - sh - 4;
+                    _writeLayoutBoxMm('layoutScaleContainer', 'scale', {
+                        top: scaleTop,
+                        left: mapBox.left + 4,
+                        width: sw,
+                        height: sh
+                    });
+                    const sEl = document.getElementById('layoutScaleContainer');
+                    if (sEl) sEl.style.zIndex = '90';
+                }
+                if (hasCompass) {
+                    const cw = 18, ch = 18;
+                    const cTop = Math.max(mapBox.top + 4, scaleTop - ch - 3);
+                    _writeLayoutBoxMm('layoutCompass', 'compass', {
+                        top: cTop,
+                        left: mapBox.left + 5,
+                        width: cw,
+                        height: ch
+                    });
+                    const cEl = document.getElementById('layoutCompass');
+                    if (cEl) cEl.style.zIndex = '100';
+                }
+            }
+
+            // 4. Si hay mapas extra, alinearlos sin chocar si están fuera del papel
+            if (Array.isArray(layoutConfig?.extraMaps) && layoutConfig.extraMaps.length > 0 && typeof renderLayoutExtraMaps === 'function') {
+                renderLayoutExtraMaps();
+            }
+
+            // 5. Refrescar mapas, cuadrícula y sub-componentes
+            if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
+                window.layoutLeafletMap.invalidateSize({ animate: false });
+            }
+            if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
+                layoutDrawGrid();
+            }
+            if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
+            if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+            if (window.layoutOverviewMap && typeof window.layoutOverviewMap.invalidateSize === 'function') {
+                window.layoutOverviewMap.invalidateSize({ animate: false });
+                if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
+            }
+            if (hasChart && typeof renderLayoutRasterChart === 'function') {
+                renderLayoutRasterChart();
+            }
+            toast('Plano reorganizado: todos los elementos visibles y sin solapamientos.', 'success');
+        } finally {
+            window._isLegendAutoArranging = false;
+        }
     }
 
     function _syncLegendPropsUI() {
