@@ -47903,7 +47903,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const comp = window.getComputedStyle(container);
         const padV = (parseFloat(comp.paddingTop) || 12) + (parseFloat(comp.paddingBottom) || 12);
         const bdrV = (parseFloat(comp.borderTopWidth) || 1.5) + (parseFloat(comp.borderBottomWidth) || 1.5);
-        const neededPx = Math.ceil(legendInner.scrollHeight + padV + bdrV + 4);
+        void container.offsetHeight;
+        const neededPx = Math.ceil(legendInner.scrollHeight + padV + bdrV + 3);
 
         container.style.width = prevW;
         container.style.height = prevH;
@@ -48093,6 +48094,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     legBox.width = availLeftW;
                     _writeLayoutBoxMm('layoutLegendContainer', 'legend', legBox);
                     if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+            if (ls.columns === 'auto' && listEl && chosenAutoLegCols && chosenAutoLegCols > 1) {
+                listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                listEl.style.gridTemplateColumns = `repeat(${chosenAutoLegCols}, minmax(0, 1fr))`;
+            }
                 }
             }
 
@@ -48274,9 +48279,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
 
-            // Si aún no cabe o apenas cabe, solo redimensionar si necesita más espacio (o si fue manual)
-            const needsGrowth = neededH > curLeg.height + 1.5;
-            if (!needsGrowth && !forceManual) return;
+            // Si aún no cabe o tiene espacio sobrante significativo, ajustar al tamaño exacto
+            const needsResize = (neededH > curLeg.height + 1.5) || (curLeg.height > neededH + 4);
+            if (!needsResize && !forceManual) return;
 
             const minTopAllowed = titleBox ? (titleBox.top + titleBox.height + 3) : margin;
             const minMapH = 65;
@@ -48329,6 +48334,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
 
             _writeLayoutBoxMm('layoutLegendContainer', 'legend', target);
+
+            // Si Referencias está en la columna izquierda debajo de la Leyenda, pegarla justo debajo y escalar su fuente
+            if (refsBox && Math.abs(refsBox.left - target.left) < 6 && refsBox.top >= curLeg.top + 10) {
+                const refsNewTop = target.top + target.height + gap;
+                const refsMinH = typeof _measureReferencesNeededMm === 'function' ? _measureReferencesNeededMm(target.width) : refsBox.height;
+                const refsNewH = Math.max(refsMinH, maxBottom - refsNewTop);
+                _writeLayoutBoxMm('layoutReferencesContainer', 'references', {
+                    top: refsNewTop,
+                    left: target.left,
+                    width: target.width,
+                    height: refsNewH
+                });
+                if (typeof _autoFitReferencesFontSize === 'function') _autoFitReferencesFontSize();
+            }
 
             // Desplazar / reacomodar elementos vecinos que colisionen con la leyenda
             let mapDeltaBottom = 0;
@@ -48505,15 +48524,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const totalEntries = listEl ? listEl.querySelectorAll('span[contenteditable]').length : 4;
             const measureColsAndH = (wMm) => {
                 let cols = ls.columns === 'auto' ? null : parseInt(ls.columns, 10);
-                if (ls.columns === 'auto') {
-                    cols = totalEntries >= 14 ? 3 : (totalEntries >= 5 ? 2 : 1);
+                let h = hasLegend ? _measureLegendNeededMm(wMm, cols) : 0;
+                if (ls.columns === 'auto' && hasLegend && h > 72) {
+                    const tryCols = totalEntries >= 14 ? 3 : 2;
+                    const hMulti = _measureLegendNeededMm(wMm, tryCols);
+                    if (hMulti < h - 4) {
+                        cols = tryCols;
+                        h = hMulti;
+                    }
                 }
-                const h = hasLegend ? _measureLegendNeededMm(wMm, cols) : 0;
                 return { cols, h };
             };
 
             let mapBox = null;
 
+            let chosenAutoLegCols = null;
             if (isLand) {
                 // MODO HORIZONTAL: Mapa a la izquierda (~63%), barra lateral derecha (~34%) con Leyenda + Localización + Metadatos
                 const sideW = Math.max(58, Math.round((dims.w - 2 * margin) * 0.34));
@@ -48534,7 +48559,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
                 if (hasLegend) {
                     const { cols, h } = measureColsAndH(sideW);
-                    if (ls.columns === 'auto' && listEl && cols > 1) {
+                    chosenAutoLegCols = cols;
+                    if (ls.columns === 'auto' && listEl && cols && cols > 1) {
                         listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
                         listEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
                     }
@@ -48595,12 +48621,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
 
                 if (hasLegend) {
-                    if (ls.columns === 'auto' && listEl && legMeasure.cols > 1) {
+                    chosenAutoLegCols = legMeasure.cols;
+                    if (ls.columns === 'auto' && listEl && legMeasure.cols && legMeasure.cols > 1) {
                         listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
                         listEl.style.gridTemplateColumns = `repeat(${legMeasure.cols}, minmax(0, 1fr))`;
                     }
                     if (placeRefsUnderLegend) {
-                        const legH = Math.max(28, Math.min(legMeasure.h, bottomH - refsLeftH - gap));
+                        const legH = Math.max(22, Math.min(legMeasure.h, bottomH - refsLeftH - gap));
                         _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
                             top: bottomTop,
                             left: margin,
@@ -48616,7 +48643,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             height: refsH
                         });
                     } else {
-                        const compactLegH = Math.max(28, Math.min(bottomH, legMeasure.h + 1));
+                        const compactLegH = Math.max(22, Math.min(bottomH, legMeasure.h + 1));
                         _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
                             top: bottomTop,
                             left: margin,
@@ -48690,6 +48717,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
             if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+            if (ls.columns === 'auto' && listEl && chosenAutoLegCols && chosenAutoLegCols > 1) {
+                listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                listEl.style.gridTemplateColumns = `repeat(${chosenAutoLegCols}, minmax(0, 1fr))`;
+            }
             if (window.layoutOverviewMap && typeof window.layoutOverviewMap.invalidateSize === 'function') {
                 window.layoutOverviewMap.invalidateSize({ animate: false });
                 if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
@@ -52642,6 +52673,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const ls = _ensureLegendSettings();
                 ls.bgColor = val;
                 if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+            if (ls.columns === 'auto' && listEl && chosenAutoLegCols && chosenAutoLegCols > 1) {
+                listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                listEl.style.gridTemplateColumns = `repeat(${chosenAutoLegCols}, minmax(0, 1fr))`;
+            }
             } else {
                 el.style.backgroundColor = val;
             }
@@ -53528,6 +53563,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         else if (key === 'metadata') targets = [document.getElementById('layoutMetadataDisplay')];
         else if (key === 'legend') {
             if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend(true);
+            if (ls.columns === 'auto' && listEl && chosenAutoLegCols && chosenAutoLegCols > 1) {
+                listEl.className = 'flex-1 overflow-y-auto custom-scrollbar pr-1 grid items-start';
+                listEl.style.gridTemplateColumns = `repeat(${chosenAutoLegCols}, minmax(0, 1fr))`;
+            }
             if (typeof _syncLegendPropsUI === 'function') _syncLegendPropsUI();
             return;
         }
