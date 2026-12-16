@@ -60961,7 +60961,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (typeof ensureProj4Def === 'function' && targetCrs.startsWith('EPSG:')) {
                         try { await ensureProj4Def(targetCrs.replace('EPSG:', '')); } catch (_) {}
                     }
-                    const canvas = _renderGridToCanvas(values, w, h, rasterPalette);
+                    const ren = _renderGridToCanvas(values, w, h, rasterPalette);
+                    const canvas = ren?.canvas || ren;
                     const finalName = customOutName || `IDW_${zField}_${layer.name}`;
                     await addProcessedRasterLayer({
                         name: finalName,
@@ -60969,12 +60970,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         bounds: [[extBb[1], extBb[0]], [extBb[3], extBb[2]]],
                         bands: 1,
                         format: 'GeoTIFF',
-                        gridData: { width: w, height: h, values, bands: [values], noDataValue: NaN },
+                        gridData: { width: w, height: h, values, bands: [values], noDataValue: NaN, min: ren?.min, max: ren?.max },
                         epsg: targetCrs,
                         crs: targetCrs,
                         coordInfo: targetCrs === 'EPSG:4326' ? 'EPSG:4326 (WGS 84)' : `${targetCrs} (visualización WGS84)`,
                         renderer: 'pseudocolor',
-                        rendererParams: { colormap: rasterPalette, bands: [0] }
+                        rendererParams: { colormap: rasterPalette, bands: [0], min: ren?.min, max: ren?.max }
                     });
                     toast(`Ráster IDW "${finalName}" generado (${w}×${h} px · ${targetCrs}).`, 'success');
                 } else if (outMode === 'grid') {
@@ -68852,8 +68853,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     // Helper: Add a generated Canvas Raster layer to map and state
     function addProcessedRasterLayer({ name, canvas, bounds, bands = 1, format = 'GeoTIFF', gridData = null, epsg = '', crs = '', coordInfo = '', renderer = '', rendererParams = null, skipFit = false }) {
+        const cEl = canvas?.canvas || canvas;
         return new Promise((resolve) => {
-            canvas.toBlob(blob => {
+            cEl.toBlob(blob => {
                 const url = URL.createObjectURL(blob);
                 const layerId = ++idCounter;
                 const newLayer = {
@@ -68865,8 +68867,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     blendMode: 'normal',
                     bounds: bounds,
                     imageUrl: url,
-                    width: canvas.width,
-                    height: canvas.height,
+                    width: cEl.width,
+                    height: cEl.height,
                     bands: bands,
                     format: format,
                     lossless: true,
