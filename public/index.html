@@ -48199,13 +48199,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!g || !g.enabled || g.showLabels === false || g.position === 'inside') {
             return { top: 0, bottom: 0, left: 0, right: 0 };
         }
-        const pad = 7.5;
+        const pad = 8.5;
         const sides = g.sides || { top: true, bottom: true, left: true, right: true };
         return {
             top: sides.top !== false ? pad : 0,
             bottom: sides.bottom !== false ? pad : 0,
-            left: sides.left !== false ? pad + 3.5 : 0,
-            right: sides.right !== false ? pad + 3.5 : 0
+            left: sides.left !== false ? pad + 4.5 : 0,
+            right: sides.right !== false ? pad + 4.5 : 0
         };
     }
 
@@ -55288,6 +55288,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const fontSize = Math.max(7, (config.fontSize || 8) * 1.25);
         const fFam = (config.fontFamily || 'Inter') + ', -apple-system, sans-serif';
         const fCol = config.fontColor || '#111115';
+        const isOverviewGrid = String(canvasId).startsWith('layoutGridCanvas-ov');
+        const outerExt = { left: 0, top: 0, right: pxW, bottom: pxH, hasAny: false };
 
         // Función para dibujar badge redondeado y nítido
         function drawCoordBadge(text, cx, cy, isVertical) {
@@ -55296,6 +55298,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const textWidth = ctx.measureText(text).width;
             const badgeW = textWidth + 10;
             const badgeH = fontSize + 6;
+            if (!isInside && !isOverviewGrid) {
+                const effHalfW = isVertical ? ((fontSize + 4) / 2) : (textWidth / 2 + 4);
+                const effHalfH = isVertical ? (textWidth / 2 + 4) : ((fontSize + 4) / 2);
+                outerExt.hasAny = true;
+                outerExt.left = Math.min(outerExt.left, cx - effHalfW);
+                outerExt.right = Math.max(outerExt.right, cx + effHalfW);
+                outerExt.top = Math.min(outerExt.top, cy - effHalfH);
+                outerExt.bottom = Math.max(outerExt.bottom, cy + effHalfH);
+            }
 
             ctx.translate(cx, cy);
             if (isVertical) {
@@ -55576,6 +55587,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 10);
             ctx.stroke();
             ctx.restore();
+        }
+
+        // ─── 5. Marco exterior envolviendo justo donde terminan las coordenadas ───
+        if (!isInside && !isOverviewGrid && config.showLabels !== false && outerExt.hasAny && config.outerNeatline !== false) {
+            const padN = 4;
+            const nx = outerExt.left - padN;
+            const ny = outerExt.top - padN;
+            const nw = (outerExt.right + padN) - nx;
+            const nh = (outerExt.bottom + padN) - ny;
+            ctx.save();
+            ctx.strokeStyle = (frame && frame.style && frame.style.borderColor) ? frame.style.borderColor : (strokeColor || '#000000');
+            ctx.lineWidth = Math.max(1.2, Math.min(3, parseFloat(frame?.style?.borderWidth) || 1.5));
+            ctx.strokeRect(nx, ny, nw, nh);
+            ctx.restore();
+            canvas._outerNeatlineBox = { x: nx, y: ny, w: nw, h: nh };
+        } else {
+            canvas._outerNeatlineBox = null;
         }
 
         ctx.restore();
