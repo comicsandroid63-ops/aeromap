@@ -18510,11 +18510,114 @@ self.onmessage = async function(e) {
       setTimeout(() => el.remove(), 3500);
     }
 
+    window._isRestoringSessionView = false;
+    window._isRestoringProjectLayers = false;
+    window._sessionHasSavedView = false;
+    window._activeSavedSessionView = null;
+    window._camLocalSaveTimer = null;
+    window._camCloudSaveTimer = null;
+    window._lastCloudCamSig = '';
+
+    function _camStorageKey(project) {
+      const pid = project?.id || (typeof _currentProject !== 'undefined' && _currentProject?.id);
+      return pid ? `aeromap_cam_proj_${pid}` : 'aeromap_cam_global';
+    }
+
+    function _isValidSavedCamView(v) {
+      if (!v || typeof v !== 'object') return false;
+      const lat = Number(v.lat), lng = Number(v.lng), zoom = Number(v.zoom);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(zoom)) return false;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180 || zoom < 1 || zoom > 28) return false;
+      if (Math.abs(lat) < 0.0005 && Math.abs(lng) < 0.0005 && Math.abs(zoom - 2) < 0.01) return false;
+      return true;
+    }
+
+    function _readSavedCameraView(project) {
+      let localV = null;
+      try {
+        const raw = localStorage.getItem(_camStorageKey(project));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (_isValidSavedCamView(parsed)) localV = parsed;
+        }
+      } catch (_) {}
+
+      let cloudV = null;
+      try {
+        const cfg = typeof project?.config === 'string' ? JSON.parse(project.config || '{}') : (project?.config || {});
+        if (cfg && _isValidSavedCamView(cfg.lastView)) cloudV = cfg.lastView;
+      } catch (_) {}
+
+      if (localV && cloudV) {
+        return (Number(cloudV.ts || 0) > Number(localV.ts || 0)) ? cloudV : localV;
+      }
+      return localV || cloudV || null;
+    }
+
+    function _flushSessionMapView(saveCloudNow = false) {
+      if (!state.map) return;
+      if (window._isRestoringSessionView || window._isRestoringProjectLayers) return;
+      const ws = document.getElementById('workspace');
+      if (!ws || ws.classList.contains('hidden')) return;
+      let c, z;
+      try {
+        c = state.map.getCenter();
+        z = state.map.getZoom();
+      } catch (_) { return; }
+      if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng) || !Number.isFinite(z)) return;
+      if (Math.abs(c.lat) < 0.0005 && Math.abs(c.lng) < 0.0005 && Math.abs(z - 2) < 0.01) return;
+
+      const payload = {
+        lat: Math.round(c.lat * 1e6) / 1e6,
+        lng: Math.round(c.lng * 1e6) / 1e6,
+        zoom: Math.round(z * 100) / 100,
+        ts: Date.now()
+      };
+      try {
+        localStorage.setItem(_camStorageKey(_currentProject), JSON.stringify(payload));
+        localStorage.setItem('aeromap_cam_global', JSON.stringify(payload));
+      } catch (_) {}
+
+      if (_currentProject?.id) {
+        try {
+          if (!_currentProject.config || typeof _currentProject.config !== 'object') _currentProject.config = {};
+          _currentProject.config.lastView = payload;
+        } catch (_) {}
+        const sig = `${_currentProject.id}:${payload.lat.toFixed(4)}:${payload.lng.toFixed(4)}:${payload.zoom}`;
+        const sendCloud = () => {
+          if (!_currentProject?.id || sig === window._lastCloudCamSig) return;
+          window._lastCloudCamSig = sig;
+          fetch(`/api/projects?id=${encodeURIComponent(_currentProject.id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: !!saveCloudNow,
+            body: JSON.stringify({ id: _currentProject.id, lastView: payload })
+          }).catch(() => {});
+        };
+        if (saveCloudNow) {
+          if (window._camCloudSaveTimer) { clearTimeout(window._camCloudSaveTimer); window._camCloudSaveTimer = null; }
+          sendCloud();
+        } else {
+          if (window._camCloudSaveTimer) clearTimeout(window._camCloudSaveTimer);
+          window._camCloudSaveTimer = setTimeout(sendCloud, 2200);
+        }
+      }
+    }
+
+    function _scheduleSaveSessionMapView() {
+      if (window._isRestoringSessionView || window._isRestoringProjectLayers) return;
+      const ws = document.getElementById('workspace');
+      if (!ws || ws.classList.contains('hidden')) return;
+      if (window._camLocalSaveTimer) clearTimeout(window._camLocalSaveTimer);
+      window._camLocalSaveTimer = setTimeout(() => _flushSessionMapView(false), 300);
+    }
+
     function initMap() {
+      const initialSaved = _readSavedCameraView(null);
       state.map = L.map('map', {
         preferCanvas: true,
-        center: [0, 0],
-        zoom: 2,
+        center: initialSaved ? [initialSaved.lat, initialSaved.lng] : [0, 0],
+        zoom: initialSaved ? initialSaved.zoom : 2,
         zoomSnap: 0.25,
         zoomDelta: 0.5,
         wheelPxPerZoomLevel: 60,
@@ -18572,6 +18675,11 @@ self.onmessage = async function(e) {
       }
 
       state.map.on('zoomend', updateZoomDisplay);
+      state.map.on('moveend zoomend', _scheduleSaveSessionMapView);
+      if (!window._camPageHideBound) {
+        window._camPageHideBound = true;
+        window.addEventListener('pagehide', () => _flushSessionMapView(true));
+      }
       
       // ══════════════════════════════════════════════════════════════════════════
       //  INSPECTOR MULTIESPECTRAL DE ALTA PRECISIÓN (PIXEL INSPECTOR ENGINE)
@@ -19568,6 +19676,8 @@ self.onmessage = async function(e) {
     };
 
     async function loadProjectLayers() {
+      window._isRestoringProjectLayers = true;
+      window._isRestoringSessionView = true;
       try {
         const pid = _currentProject?.id;
         if (!pid) {
@@ -19579,8 +19689,12 @@ self.onmessage = async function(e) {
         if (Array.isArray(layers) && layers.length > 0) {
             toast(`Restaurando ${layers.length} capas...`, 'info');
             console.log("[Zima] Restoring total layers:", layers.length);
-            
-            for (const L of layers.reverse()) {
+
+            const ordered = layers.slice().reverse();
+            const asyncTasks = [];
+
+            ordered.forEach((L, idx) => {
+              const _restoreIdx = idx;
               try {
                 console.log("[Zima] Restoring layer:", L.name, "Visible:", L.config?.visible);
                 if (L.config?.isWMS) {
@@ -19602,7 +19716,8 @@ self.onmessage = async function(e) {
                         bounds: null,
                         isWMS: true,
                         wmsUrl: L.config.wmsUrl,
-                        wmsLayerName: L.config.wmsLayerName
+                        wmsLayerName: L.config.wmsLayerName,
+                        _restoreIdx
                     };
                     state.layers.unshift(layerObj);
                     if (layerObj.visible) {
@@ -19611,7 +19726,7 @@ self.onmessage = async function(e) {
                     if (layerObj.opacity !== undefined) {
                         layerObj.mapLayer.setOpacity(layerObj.opacity);
                     }
-                    continue;
+                    return;
                 }
                 
                 if (L.type === 'raster' && (L.storage_url || L.config?.serverFilename)) {
@@ -19642,8 +19757,9 @@ self.onmessage = async function(e) {
                         origSize: L.config?.origSize ?? null,
                         savingsPercent: L.config?.savingsPercent ?? null,
                         _geotiffFileUrl: resolveCloudRasterUrl(L.storage_url, L.config?.serverFilename),
-                  sensor: L.config?.sensor || null,
-                  overviewUrl: L.config?.overviewUrl || null
+                        sensor: L.config?.sensor || null,
+                        overviewUrl: L.config?.overviewUrl || null,
+                        _restoreIdx
                     };
 
                     state.layers.unshift(layerObj);
@@ -19651,23 +19767,28 @@ self.onmessage = async function(e) {
                         const tileSavedAs = layerObj.serverFilename || (layerObj.storageUrl ? layerObj.storageUrl.split('/').pop() : 'raster.tif');
                         addTileLayer(layerObj, tileSavedAs, true);
                     }
-                    continue;
+                    return;
                 }
 
                 if (L.type === 'vector' && L.config && L.config.geoJson) {
-                    await addVectorLayer(L.config.geoJson, L.name, { isRestored: true, dbId: L.id, ...L.config });
-                    continue;
+                    asyncTasks.push(() => addVectorLayer(L.config.geoJson, L.name, {
+                        isRestored: true, skipFit: true, silent: true, deferUiSync: true,
+                        dbId: L.id, _restoreIdx, ...L.config
+                    }));
+                    return;
                 }
 
                 if (!L.storage_url) {
                   let restoredFromCache = false;
-                  // Intentar restaurar desde backup en localStorage
                   try {
                     const localBackup = localStorage.getItem(`layer_backup_${L.id}`);
                     if (localBackup) {
                       const geoJson = JSON.parse(localBackup);
                       if (geoJson && (geoJson.type === 'FeatureCollection' || geoJson.features)) {
-                        await addVectorLayer(geoJson, L.name, { isRestored: true, dbId: L.id, ...L.config });
+                        asyncTasks.push(() => addVectorLayer(geoJson, L.name, {
+                            isRestored: true, skipFit: true, silent: true, deferUiSync: true,
+                            dbId: L.id, _restoreIdx, ...L.config
+                        }));
                         restoredFromCache = true;
                       }
                     }
@@ -19676,37 +19797,86 @@ self.onmessage = async function(e) {
                   if (!restoredFromCache) {
                     console.debug(`[Zima] Capa "${L.name}" omitida (sin URL en Cloudflare ni datos locales)`);
                   }
-                  continue;
+                  return;
                 }
-                await loadFromCloud(L.storage_url, L.name, { 
-                  isRestored: true, 
+                asyncTasks.push(() => loadFromCloud(L.storage_url, L.name, { 
+                  isRestored: true,
+                  skipFit: true,
+                  silent: true,
+                  deferUiSync: true,
+                  _restoreIdx,
                   ...L.config, 
                   visible: L.config?.visible ?? true,
                   storageUrl: L.storage_url,
                   dbId: L.id,
                   subLayerPath: L.config?.subLayerPath
-                });
+                }));
               } catch (layerErr) {
                 console.warn('[Zima] Error restaurando capa individual:', L?.name, layerErr);
               }
+            });
+
+            // Ejecutar descargas/cargas asíncronas en paralelo acotado (máx. 3) para mantener fluidez sin saltos de cámara
+            if (asyncTasks.length > 0) {
+                const concurrency = Math.min(3, asyncTasks.length);
+                let nextIdx = 0;
+                const workers = Array.from({ length: concurrency }, async () => {
+                    while (nextIdx < asyncTasks.length) {
+                        const myIdx = nextIdx++;
+                        try {
+                            await asyncTasks[myIdx]();
+                        } catch (taskErr) {
+                            console.warn('[Zima] Error en tarea de restauración:', taskErr);
+                        }
+                    }
+                });
+                await Promise.all(workers);
             }
+
+            // Reordenar capas restauradas respetando el orden original del proyecto (sin recalcular UI capa por capa)
+            if (Array.isArray(state.layers) && state.layers.length > 1) {
+                state.layers.sort((a, b) => (b._restoreIdx ?? -1) - (a._restoreIdx ?? -1));
+                state.layers.forEach(l => { if ('_restoreIdx' in l) delete l._restoreIdx; });
+            }
+
             window.updateLayersSidebar && window.updateLayersSidebar();
+            window.syncLayerOrder && window.syncLayerOrder();
             window.renderLayersOnMap && window.renderLayersOnMap();
-            const validLayers = (state.layers || []).filter(l => l.mapLayer && l.bounds && typeof l.bounds.isValid === 'function' && l.bounds.isValid());
-            if (validLayers.length > 0 && state.map) {
-                let combined = null;
-                for (const l of validLayers) {
-                    if (!combined) combined = L.latLngBounds(l.bounds.getSouthWest(), l.bounds.getNorthEast());
-                    else combined.extend(l.bounds);
+            window.updateGeoprocessingDropdowns && window.updateGeoprocessingDropdowns();
+
+            const savedCam = window._sessionHasSavedView ? window._activeSavedSessionView : null;
+            if (savedCam && state.map) {
+                // Conservar exactamente la vista y zoom donde el usuario dejó la sesión
+                state.map.invalidateSize({ animate: false, pan: false });
+                state.map.setView([savedCam.lat, savedCam.lng], savedCam.zoom, { animate: false });
+            } else if (state.map) {
+                // Solo en la primera apertura sin vista guardada: encuadrar una sola vez en conjunto
+                const validLayers = (state.layers || []).filter(l => l.bounds && typeof l.bounds.isValid === 'function' && l.bounds.isValid());
+                if (validLayers.length > 0) {
+                    let combined = null;
+                    for (const l of validLayers) {
+                        if (!combined) combined = L.latLngBounds(l.bounds.getSouthWest(), l.bounds.getNorthEast());
+                        else combined.extend(l.bounds);
+                    }
+                    if (combined && combined.isValid()) {
+                        state.map.fitBounds(combined, { padding: [40, 40], maxZoom: 15, animate: false });
+                    }
                 }
-                if (combined && combined.isValid()) {
-                    state.map.fitBounds(combined, { padding: [40, 40], maxZoom: 15, animate: true });
-                }
+                state.map.invalidateSize({ animate: false, pan: false });
             }
-            if (state.map) setTimeout(() => state.map.invalidateSize(), 200);
             console.log("[Zima] Project restoration complete.");
         }
-      } catch(e) { console.warn("Restore failed.", e); }
+      } catch(e) {
+        console.warn("Restore failed.", e);
+      } finally {
+        window._isRestoringProjectLayers = false;
+        requestAnimationFrame(() => {
+          window._isRestoringSessionView = false;
+          if (!window._sessionHasSavedView && typeof _flushSessionMapView === 'function') {
+            _flushSessionMapView(false);
+          }
+        });
+      }
     }
 
     async function initSupabase() {
@@ -20380,27 +20550,42 @@ async function deleteFromCloud(fileName, url, storagePath) {
         return;
       }
 
+      const isRestoring = !!opts.isRestored;
+      const skipCamera = !!(opts.skipFit || isRestoring || opts.silent || window._isRestoringProjectLayers || window._isRestoringSessionView);
+
       // Si es un GeoTIFF en la nube (.tif o .tiff), conectar directamente vía streaming sin descargar 600MB
       const isCloudTiff = (name && name.match(/\.(tiff?)$/i)) || url.match(/\.(tiff?)$/i);
       if (isCloudTiff && window.GeoTIFF && typeof showPreviewOverlay === 'function') {
-        showProgress(`Conectando ${name} desde Cloudflare R2...`, 40);
+        if (!skipCamera) showProgress(`Conectando ${name} desde Cloudflare R2...`, 40);
         try {
           const cloudLayer = {
             id: ++idCounter,
+            dbId: opts.dbId || null,
             name: name,
             type: 'raster',
-            visible: true,
-            opacity: 1,
+            visible: opts.visible !== undefined ? opts.visible : true,
+            opacity: opts.opacity ?? 1,
+            blendMode: opts.blendMode || 'normal',
             storageUrl: url,
-            serverFilename: name,
+            serverFilename: opts.serverFilename || name,
+            renderer: opts.renderer,
+            rendererParams: opts.rendererParams,
+            bounds: opts.bounds ? _metaToBounds(opts.bounds) : null,
+            sensor: opts.sensor || null,
+            overviewUrl: opts.overviewUrl || null,
             format: 'GeoTIFF',
-            lossless: true
+            lossless: true,
+            _restoreIdx: opts._restoreIdx
           };
           state.layers.unshift(cloudLayer);
-          updateLayersSidebar();
-          await showPreviewOverlay(cloudLayer, name, { maxSize: 0 });
-          hideProgress();
-          toast(`✓ ${name} visualizado directamente desde Cloudflare R2`, 'success');
+          if (!opts.deferUiSync && !window._isRestoringProjectLayers) updateLayersSidebar();
+          if (cloudLayer.visible) {
+            await showPreviewOverlay(cloudLayer, name, { maxSize: 0, skipFit: skipCamera, isRestored: isRestoring });
+          }
+          if (!skipCamera) {
+            hideProgress();
+            toast(`✓ ${name} visualizado directamente desde Cloudflare R2`, 'success');
+          }
           return;
         } catch(cloudErr) {
           console.warn('[LoadFromCloud] Stream directo falló, intentando descarga:', cloudErr);
@@ -20410,7 +20595,7 @@ async function deleteFromCloud(fileName, url, storagePath) {
       // Si es un GeoJSON / Vector en la nube, descargar y cargar directamente
       const isCloudVector = (name && name.match(/\.(geojson|json)$/i)) || url.match(/\.(geojson|json)(\?|$)/i);
       if (isCloudVector) {
-        showProgress(`Cargando vector ${name} desde Cloudflare R2...`, 30);
+        if (!skipCamera) showProgress(`Cargando vector ${name} desde Cloudflare R2...`, 30);
         try {
           const res = await fetch(url, { mode: 'cors', cache: 'no-cache' });
           if (!res.ok) throw new Error(`HTTP ${res.status} al descargar ${url}`);
@@ -20422,9 +20607,11 @@ async function deleteFromCloud(fileName, url, storagePath) {
             originalName: cleanName,
             storageUrl: url,
             isRestored: true,
+            skipFit: skipCamera,
+            silent: skipCamera || !!opts.silent,
             skipAutoCloudUpload: true
           });
-          hideProgress();
+          if (!skipCamera) hideProgress();
           return;
         } catch (vectorCloudErr) {
           console.warn('[LoadFromCloud] Carga directa GeoJSON falló:', vectorCloudErr);
@@ -20434,13 +20621,12 @@ async function deleteFromCloud(fileName, url, storagePath) {
       if (_cloudFileCache.has(url)) {
           console.log(`[Cache] Usando archivo cacheado para ${url}`);
           const cachedFile = _cloudFileCache.get(url);
-          await processIncomingFiles([cachedFile], { ...opts, originalName: name });
+          await processIncomingFiles([cachedFile], { ...opts, originalName: name, skipFit: skipCamera, silent: skipCamera || !!opts.silent });
           return;
       }
 
       // Si es restauración y capa no visible, no bloquear por fetch fallido
-      const isRestoring = !!opts.isRestored;
-      showProgress(`Importando ${name} desde la nube...`, 20);
+      if (!skipCamera) showProgress(`Importando ${name} desde la nube...`, 20);
       try {
         // Fix: usar CORS explícito y validar URL (public/index.html:6141)
         const fetchOpts = { mode: 'cors', cache: 'no-cache' };
@@ -23641,6 +23827,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function addTileLayer(layer, savedAs, skipFitBounds = false) {
+      const effectiveSkipFit = !!(skipFitBounds || window._isRestoringProjectLayers || window._isRestoringSessionView);
       if (layer._geotiffTileLayer) {
         if (layer.rendererParams?.bands && typeof layer._geotiffTileLayer.setBands === 'function') {
           layer._geotiffTileLayer.setBands(layer.rendererParams.bands);
@@ -23668,7 +23855,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const resolvedSavedAs = savedAs || layer.serverFilename || (layer.storageUrl ? layer.storageUrl.split('/').pop() : 'raster.tif');
         layer._tileSavedAs = resolvedSavedAs;
         if (typeof showPreviewOverlay === 'function') {
-          showPreviewOverlay(layer, resolvedSavedAs, { skipFit: skipFitBounds });
+          showPreviewOverlay(layer, resolvedSavedAs, { skipFit: effectiveSkipFit });
           return;
         }
       }
@@ -23743,7 +23930,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.mapLayer = tileLayer;
       layer._tileSavedAs = savedAs;
       
-      if (!skipFitBounds) {
+      if (!effectiveSkipFit) {
           if (layer.bounds && typeof layer.bounds === 'object' && layer.bounds._southWest) {
             state.map.fitBounds(layer.bounds, { padding: [40, 40], maxZoom: 22, animate: false });
           } else if (layer.bounds && layer.bounds.west != null) {
@@ -24234,6 +24421,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     async function showPreviewOverlay(layer, savedAs, opts = {}) {
       try {
         const maxSize = opts.maxSize || 0;
+        const skipCamera = !!(opts.skipFit || opts.isRestored || window._isRestoringProjectLayers || window._isRestoringSessionView);
         const bounds = layer.bounds || L.latLngBounds([[-85, -180], [85, 180]]);
         
         if (layer._previewOverlay) { try { state.map.removeLayer(layer._previewOverlay); } catch(e) {} }
@@ -24305,7 +24493,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             layer.mapLayer = group;
             layer.bounds = globalBounds;
             
-            if (globalBounds && globalBounds.isValid && globalBounds.isValid() && !opts.skipFit) {
+            if (globalBounds && globalBounds.isValid && globalBounds.isValid() && !skipCamera) {
                state.map.fitBounds(globalBounds, { padding: [40, 40], animate: false });
             }
             
@@ -24388,7 +24576,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               layer._geotiffTileLayer = tileLayer;
               layer.mapLayer = tileLayer;
               
-              if (geo.bounds && geo.bounds.isValid && geo.bounds.isValid() && !opts.skipFit) {
+              if (geo.bounds && geo.bounds.isValid && geo.bounds.isValid() && !skipCamera) {
                 const center = geo.bounds.getCenter();
                 const nw = geo.bounds.getNorthWest();
                 const se = geo.bounds.getSouthEast();
@@ -24444,7 +24632,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layer.mapLayer = overlay;
         layer._previewOverlay = overlay;
         
-        if (bounds && bounds.isValid && bounds.isValid()) {
+        if (bounds && bounds.isValid && bounds.isValid() && !skipCamera) {
           if (maxSize === 0 && naturalW) {
             const center = bounds.getCenter();
             const nw = bounds.getNorthWest();
@@ -25693,16 +25881,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         rendererParams: initialParams,
         file: file,
         format: 'ZTIF', // Formato ZTIF Lossless (Zima Tiled Lossless Format)
-        lossless: true
+        lossless: true,
+        _restoreIdx: opts._restoreIdx
       };
 
+      const isQuietRestore = !!(opts.isRestored || opts.skipFit || opts.silent || window._isRestoringProjectLayers || window._isRestoringSessionView);
       state.layers.unshift(layer);
       if (typeof $emptyState !== 'undefined' && $emptyState) $emptyState.style.display = 'none';
-      updateLayersSidebar();
-      if (typeof selectLayer === 'function') selectLayer(layer.id);
+      if (!opts.deferUiSync && !window._isRestoringProjectLayers) updateLayersSidebar();
+      if (!isQuietRestore && typeof selectLayer === 'function') selectLayer(layer.id);
 
-      // Fit bounds immediately if client bounds are available
-      if (clientBounds && !opts.skipFit) {
+      // Fit bounds immediately only if not restoring session view
+      if (clientBounds && !isQuietRestore) {
         state.map.fitBounds(clientBounds, { padding: [40, 40], maxZoom: 18, animate: true });
       }
 
@@ -25719,24 +25909,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             renderer: initialRenderer,
             rendererParams: initialParams
           });
-          clientTileLayer.addTo(state.map);
-          layer._geotiffTileLayer = clientTileLayer;
-          layer.mapLayer = clientTileLayer;
+          if (layer.visible !== false) {
+            clientTileLayer.addTo(state.map);
+            layer._geotiffTileLayer = clientTileLayer;
+            layer.mapLayer = clientTileLayer;
+          }
           layer.clientGeo = clientGeo;
           console.log('[loadTiff] ✓ Capa raster montada instantáneamente con el archivo del usuario:', file.name);
-          if (companionClasses && companionClasses.length > 0) {
+          if (!isQuietRestore && companionClasses && companionClasses.length > 0) {
             toast(`✓ Clasificación supervisada detectada e importada con ${companionClasses.length} clases desde "${companionJsonName}"`, 'success', 6000);
           }
         } catch (mountErr) {
           console.warn('[loadTiff] Error montando capa local inmediata:', mountErr);
         }
-      } else if (layer.storageUrl && typeof showPreviewOverlay === 'function') {
-        await showPreviewOverlay(layer, opts.serverFilename || file.name, { maxSize: 0, skipFit: opts.skipFit });
+      } else if (layer.storageUrl && layer.visible !== false && typeof showPreviewOverlay === 'function') {
+        await showPreviewOverlay(layer, opts.serverFilename || file.name, { maxSize: 0, skipFit: isQuietRestore, isRestored: !!opts.isRestored });
       }
 
-      hideProgress();
-      updateZtifBadgeUI(layer);
-      toast(`✓ ${file.name} visualizado en alta resolución`, 'success');
+      if (!isQuietRestore) {
+        hideProgress();
+        updateZtifBadgeUI(layer);
+        toast(`✓ ${file.name} visualizado en alta resolución`, 'success');
+      }
 
       if (splitInfo && splitInfo.isSplit) {
         console.log(`[loadTiff] ⚡ Ráster dividido detectado: ${splitInfo.sectorName} (${splitInfo.cutEdgeDescription})`);
@@ -30491,14 +30685,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       // Get bounds from the already created layer instead of creating a temporary one
       layer.bounds = layer.mapLayer.getBounds();
 
+      layer._restoreIdx = opts._restoreIdx;
       state.layers.unshift(layer);
       if (typeof $emptyState !== 'undefined' && $emptyState) $emptyState.style.display = 'none';
-      updateLayersSidebar();
-      updateGeoprocessingDropdowns();
+      const skipUiSync = !!(opts.deferUiSync || window._isRestoringProjectLayers);
+      if (!skipUiSync) {
+        updateLayersSidebar();
+        updateGeoprocessingDropdowns();
+      }
       
       if (layer.visible) {
           layer.mapLayer.addTo(state.map);
-          syncLayerOrder();
+          if (!skipUiSync) syncLayerOrder();
       }
       if (layer.pointChart && layer.pointChart.type && layer.pointChart.type !== 'none' && typeof applyPointChartStyle === 'function') {
           applyPointChartStyle(layer);
@@ -30524,11 +30722,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
       }
 
-      if (layer.bounds.isValid() && !opts.silent) {
+      const suppressCamera = !!(opts.silent || opts.skipFit || opts.isRestored || window._isRestoringProjectLayers || window._isRestoringSessionView);
+      if (layer.bounds.isValid() && !suppressCamera) {
           state.map.fitBounds(layer.bounds, { padding: [40, 40] });
       }
 
-      if (!opts.silent) toast(`Capa importada: ${name}`);
+      if (!opts.silent && !opts.isRestored && !window._isRestoringProjectLayers) toast(`Capa importada: ${name}`);
       return layer;
     }
 
@@ -76297,23 +76496,38 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           openMapHistoryDesigner(null, pMeta.data, project.id);
           return;
         }
+        const savedCam = (typeof _readSavedCameraView === 'function') ? _readSavedCameraView(project) : null;
+        window._isRestoringSessionView = true;
+        window._sessionHasSavedView = !!savedCam;
+        window._activeSavedSessionView = savedCam || null;
         document.getElementById('projectDashboard').classList.add('hidden');
         document.getElementById('workspace').classList.remove('hidden');
         // Ocultar el globo 3D (se ve como "logo/carita" flotante sobre el mapa)
         if (typeof window.__globeHide === 'function') window.__globeHide();
+        if (typeof state !== 'undefined' && state.map) {
+          state.map.invalidateSize({ animate: false, pan: false });
+          if (savedCam) {
+            state.map.setView([savedCam.lat, savedCam.lng], savedCam.zoom, { animate: false });
+          }
+          setTimeout(() => {
+            if (!state.map) return;
+            state.map.invalidateSize({ animate: false, pan: false });
+            if (savedCam && window._sessionHasSavedView) {
+              state.map.setView([savedCam.lat, savedCam.lng], savedCam.zoom, { animate: false });
+            }
+          }, 300);
+          setTimeout(() => {
+            if (!state.map) return;
+            state.map.invalidateSize({ animate: false, pan: false });
+            if (state.baseLayer) state.baseLayer.bringToBack();
+          }, 1200);
+        }
         setTimeout(() => captureThumbnail(), 3000);
         clearProjectLayers();
-        if (typeof state !== 'undefined' && state.map) {
-          state.map.invalidateSize();
-          setTimeout(() => state.map.invalidateSize(), 300);
-          setTimeout(() => state.map.invalidateSize(), 1000);
-          setTimeout(() => {
-            state.map.invalidateSize();
-            if (state.baseLayer) state.baseLayer.bringToBack();
-          }, 2000);
-        }
         if (typeof loadProjectLayers === 'function') {
           await loadProjectLayers().then(() => startCollab()).catch(e => { startCollab(); });
+        } else {
+          window._isRestoringSessionView = false;
         }
         if (_pendingTemplate) {
           const tmpl = _pendingTemplate;
@@ -76786,10 +77000,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             addTileLayer(layerObj, tileSavedAs, true);
           }
         } else if (L.type === 'vector' && cfg.geoJson) {
-          await addVectorLayer(cfg.geoJson, L.name, { isRestored: true, dbId: L.id, ...cfg });
+          await addVectorLayer(cfg.geoJson, L.name, { isRestored: true, skipFit: true, silent: true, dbId: L.id, ...cfg });
         } else if (L.storage_url) {
           await loadFromCloud(L.storage_url, L.name, {
-            isRestored: true, ...cfg, visible: cfg.visible !== undefined ? cfg.visible : true,
+            isRestored: true, skipFit: true, silent: true, ...cfg, visible: cfg.visible !== undefined ? cfg.visible : true,
             storageUrl: L.storage_url, dbId: L.id, subLayerPath: cfg.subLayerPath
           });
         }
@@ -76866,6 +77080,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const project = await res.json();
         if (!res.ok || project.error) throw new Error(project.error || 'Proyecto no encontrado');
         _currentProject = project;
+        const savedCam = (typeof _readSavedCameraView === 'function') ? _readSavedCameraView(project) : null;
+        window._isRestoringSessionView = true;
+        window._sessionHasSavedView = !!savedCam;
+        window._activeSavedSessionView = savedCam || null;
         document.getElementById('landingPage').classList.add('hidden');
         document.getElementById('loginDashboard').classList.add('hidden');
         document.getElementById('projectDashboard').classList.add('hidden');
@@ -76874,8 +77092,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof window.__globeHide === 'function') window.__globeHide();
         setTimeout(() => captureThumbnail(), 3000);
         if (typeof state !== 'undefined' && state.map) {
-          setTimeout(() => state.map.invalidateSize(), 300);
-          setTimeout(() => state.map.invalidateSize(), 1000);
+          state.map.invalidateSize({ animate: false, pan: false });
+          if (savedCam) {
+            state.map.setView([savedCam.lat, savedCam.lng], savedCam.zoom, { animate: false });
+          }
+          setTimeout(() => {
+            if (!state.map) return;
+            state.map.invalidateSize({ animate: false, pan: false });
+            if (savedCam && window._sessionHasSavedView) {
+              state.map.setView([savedCam.lat, savedCam.lng], savedCam.zoom, { animate: false });
+            }
+          }, 300);
+          setTimeout(() => state.map && state.map.invalidateSize({ animate: false, pan: false }), 1000);
         }
         toast(`Abriste el proyecto compartido: ${project.name}`, 'info');
         await loadProjectLayers();
@@ -77536,6 +77764,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       window.addEventListener('resize', _scheduleTemplatePreviews, { passive: true });
     }
     function backToProjects() {
+      if (typeof _flushSessionMapView === 'function') _flushSessionMapView(true);
       captureThumbnail();
       stopCollab();
       if (typeof window.__globeShow === 'function') window.__globeShow();

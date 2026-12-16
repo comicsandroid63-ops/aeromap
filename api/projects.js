@@ -10,7 +10,7 @@ module.exports = async (req, res) => {
   }
 
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -23,7 +23,7 @@ module.exports = async (req, res) => {
     } catch (_) {
       body = {};
     }
-  } else if (!body && req.method === 'POST') {
+  } else if (!body && (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT')) {
     try {
       const buffers = [];
       for await (const chunk of req) {
@@ -140,7 +140,47 @@ module.exports = async (req, res) => {
         if (!updated.rows?.length) return res.status(404).json({ error: 'Geovisor no encontrado' });
         return res.status(200).json(fmtGeo(updated.rows[0]));
       }
-      if (req.method === 'DELETE') {
+      if (req.method === 'PATCH' || req.method === 'PUT') {
+    const id = req.query?.id || body.id;
+    if (!id) return res.status(400).json({ error: 'id required' });
+    try {
+      const { rows } = await db.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+      if (!rows || rows.length === 0) return res.status(404).json({ error: 'Proyecto no encontrado' });
+      const row = rows[0];
+      let existingCfg = {};
+      try { existingCfg = typeof row.config === 'string' ? JSON.parse(row.config) : (row.config || {}); } catch (_) {}
+
+      const fields = [];
+      const args = [];
+      if (body.name !== undefined) { fields.push('name = ?'); args.push(body.name); }
+      if (body.description !== undefined) { fields.push('description = ?'); args.push(body.description); }
+      if (body.config && typeof body.config === 'object') {
+        const mergedCfg = { ...existingCfg, ...body.config };
+        fields.push('config = ?');
+        args.push(JSON.stringify(mergedCfg));
+      } else if (body.lastView && typeof body.lastView === 'object') {
+        const mergedCfg = { ...existingCfg, lastView: body.lastView };
+        fields.push('config = ?');
+        args.push(JSON.stringify(mergedCfg));
+      }
+      if (fields.length === 0) {
+        return res.status(200).json({ ...row, config: existingCfg });
+      }
+      fields.push("updated_at = datetime('now')");
+      args.push(id);
+      await db.execute({ sql: `UPDATE projects SET ${fields.join(', ')} WHERE id = ?`, args });
+      const updated = await db.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+      const uRow = updated.rows[0];
+      return res.status(200).json({
+        ...uRow,
+        config: typeof uRow.config === 'string' ? JSON.parse(uRow.config) : uRow.config
+      });
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
+  if (req.method === 'DELETE') {
         const id = req.query?.id || body.id;
         if (!id) return res.status(400).json({ error: 'id required' });
         await db.execute({ sql: 'DELETE FROM geovisors WHERE id = ?', args: [id] });
@@ -288,6 +328,46 @@ module.exports = async (req, res) => {
     };
     
     return res.status(201).json(project);
+  }
+
+  if (req.method === 'PATCH' || req.method === 'PUT') {
+    const id = req.query?.id || body.id;
+    if (!id) return res.status(400).json({ error: 'id required' });
+    try {
+      const { rows } = await db.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+      if (!rows || rows.length === 0) return res.status(404).json({ error: 'Proyecto no encontrado' });
+      const row = rows[0];
+      let existingCfg = {};
+      try { existingCfg = typeof row.config === 'string' ? JSON.parse(row.config) : (row.config || {}); } catch (_) {}
+
+      const fields = [];
+      const args = [];
+      if (body.name !== undefined) { fields.push('name = ?'); args.push(body.name); }
+      if (body.description !== undefined) { fields.push('description = ?'); args.push(body.description); }
+      if (body.config && typeof body.config === 'object') {
+        const mergedCfg = { ...existingCfg, ...body.config };
+        fields.push('config = ?');
+        args.push(JSON.stringify(mergedCfg));
+      } else if (body.lastView && typeof body.lastView === 'object') {
+        const mergedCfg = { ...existingCfg, lastView: body.lastView };
+        fields.push('config = ?');
+        args.push(JSON.stringify(mergedCfg));
+      }
+      if (fields.length === 0) {
+        return res.status(200).json({ ...row, config: existingCfg });
+      }
+      fields.push("updated_at = datetime('now')");
+      args.push(id);
+      await db.execute({ sql: `UPDATE projects SET ${fields.join(', ')} WHERE id = ?`, args });
+      const updated = await db.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+      const uRow = updated.rows[0];
+      return res.status(200).json({
+        ...uRow,
+        config: typeof uRow.config === 'string' ? JSON.parse(uRow.config) : uRow.config
+      });
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
   }
 
   if (req.method === 'DELETE') {
