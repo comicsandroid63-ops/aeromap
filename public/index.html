@@ -47946,6 +47946,40 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return Math.max(20, Math.ceil((neededPx / pxPerMm) * 10) / 10);
     }
 
+    function _autoFitReferencesFontSize() {
+        const container = document.getElementById('layoutReferencesContainer');
+        const list = document.getElementById('layoutReferencesList');
+        if (!container || !list || container.style.display === 'none') return;
+        const clientH = list.clientHeight;
+        if (!clientH || clientH < 16) return;
+
+        const baseFs = parseFloat(layoutConfig?.references?.fontSize) || 7;
+        const maxFs = Math.min(11.5, Math.max(baseFs, 11.5));
+        const applyFs = (fs) => {
+            Array.from(list.children).forEach(ch => {
+                if (ch.tagName === 'TABLE') {
+                    ch.style.fontSize = fs + 'px';
+                } else {
+                    ch.style.fontSize = fs + 'px';
+                    ch.style.lineHeight = fs >= 8.5 ? '1.32' : '1.25';
+                }
+            });
+            list.style.gap = fs >= 8.5 ? '3px' : '2px';
+        };
+
+        let bestFs = baseFs;
+        for (let fs = baseFs; fs <= maxFs + 0.01; fs += 0.5) {
+            applyFs(fs);
+            if (list.scrollHeight <= clientH + 1) {
+                bestFs = fs;
+            } else {
+                break;
+            }
+        }
+        applyFs(bestFs);
+        return bestFs;
+    }
+
     function referencesAutoArrangeLayout() {
         const modal = document.getElementById('layoutModal');
         if (!modal || modal.style.display === 'none') return;
@@ -47991,14 +48025,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     curRefs.left = legBox.left;
                     curRefs.width = legBox.width;
                     curRefs.top = legBox.top + legBox.height + gap;
-                    curRefs.height = refsLeftH;
-                    neededH = refsLeftH;
-                } else if (isAlreadyUnderLeg && legBox.height > legContentH + 4) {
+                    curRefs.height = Math.max(refsLeftH, maxBottom - curRefs.top);
+                    neededH = curRefs.height;
+                } else if (isAlreadyUnderLeg && (legBox.height > legContentH + 4 || curRefs.top + curRefs.height < maxBottom - 2)) {
                     legBox.height = Math.max(22, legContentH);
                     _writeLayoutBoxMm('layoutLegendContainer', 'legend', legBox);
                     curRefs.top = legBox.top + legBox.height + gap;
-                    curRefs.height = refsLeftH;
-                    neededH = refsLeftH;
+                    curRefs.height = Math.max(refsLeftH, maxBottom - curRefs.top);
+                    neededH = curRefs.height;
                 }
             }
 
@@ -48108,6 +48142,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (window.layoutOverviewMap && typeof window.layoutOverviewMap.invalidateSize === 'function') {
                 window.layoutOverviewMap.invalidateSize({ animate: false });
                 if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
+            }
+            if (typeof _autoFitReferencesFontSize === 'function') {
+                _autoFitReferencesFontSize();
             }
         } finally {
             window._isLegendAutoArranging = false;
@@ -48381,6 +48418,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 window.layoutOverviewMap.invalidateSize({ animate: false });
                 if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
             }
+            if (typeof _autoFitReferencesFontSize === 'function') {
+                _autoFitReferencesFontSize();
+            }
             if (layoutConfig?.elements?.rasterChart && typeof renderLayoutRasterChart === 'function') {
                 renderLayoutRasterChart();
             }
@@ -48451,13 +48491,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             // 2. Medir necesidades de la leyenda y referencias
             if (hasRefs && typeof layoutRefreshReferences === 'function') {
                 layoutRefreshReferences(false, true);
+                if (typeof _autoFitReferencesFontSize === 'function') _autoFitReferencesFontSize();
             }
             const estSideW = isLand ? Math.max(58, Math.round((dims.w - 2 * margin) * 0.34)) : Math.round(((dims.w - 2 * margin) - gap) * 0.43);
             const refsNeededH = hasRefs ? _measureReferencesNeededMm(estSideW) : 0;
 
             const rightBoxesMeta = [];
-            if (hasOv) rightBoxesMeta.push({ domId: 'layoutOverviewContainer', cfgKey: 'overview', minH: 36, prefH: 46 });
-            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 28, prefH: 32 });
+            if (hasOv) rightBoxesMeta.push({ domId: 'layoutOverviewContainer', cfgKey: 'overview', minH: 36, prefH: 48 });
+            if (hasMeta) rightBoxesMeta.push({ domId: 'layoutMetadataContainer', cfgKey: 'metadata', minH: 28, prefH: 32, fixedH: 32 });
             if (hasChart) rightBoxesMeta.push({ domId: 'layoutChartContainer', cfgKey: 'rasterChart', minH: 36, prefH: 44 });
             if (hasRefs) rightBoxesMeta.push({ domId: 'layoutReferencesContainer', cfgKey: 'references', minH: Math.max(20, refsNeededH), prefH: Math.max(24, refsNeededH), fixedH: refsNeededH });
 
@@ -48653,11 +48694,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 window.layoutOverviewMap.invalidateSize({ animate: false });
                 if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
             }
+            if (typeof _autoFitReferencesFontSize === 'function') {
+                _autoFitReferencesFontSize();
+            }
             if (hasChart && typeof renderLayoutRasterChart === 'function') {
                 renderLayoutRasterChart();
             }
             if (hasRefs && typeof layoutRefreshReferences === 'function') {
                 layoutRefreshReferences(false, true);
+                if (typeof _autoFitReferencesFontSize === 'function') _autoFitReferencesFontSize();
             }
             requestAnimationFrame(() => {
                 if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
