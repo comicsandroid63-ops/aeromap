@@ -42604,34 +42604,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
       if (layer._gridData) {
         const canvas = _renderGridRasterSymbologyCanvas(layer);
+        const seq = (layer._rebuildSeq = (layer._rebuildSeq || 0) + 1);
+        const applyRenderedUrl = (newUrl) => {
+          if (layer._rebuildSeq !== seq) {
+            if (String(newUrl).startsWith('blob:')) { try { URL.revokeObjectURL(newUrl); } catch (_) {} }
+            return;
+          }
+          const oldUrl = layer.imageUrl;
+          layer.imageUrl = newUrl;
+          if (layer.mapLayer && typeof layer.mapLayer.setUrl === 'function') {
+            layer.mapLayer.setUrl(newUrl);
+            if (typeof layer.mapLayer.getElement === 'function') {
+              const el = layer.mapLayer.getElement();
+              if (el) el.style.filter = '';
+            }
+            if (typeof layer.mapLayer.setOpacity === 'function') {
+              layer.mapLayer.setOpacity(layer.opacity ?? 1);
+            }
+          } else {
+            renderLayersOnMap();
+          }
+          if (oldUrl && String(oldUrl).startsWith('blob:')) {
+            setTimeout(() => { try { URL.revokeObjectURL(oldUrl); } catch (_) {} }, 1500);
+          }
+          if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
+          if (window.layoutLeafletMap && typeof syncLayoutMapLayers === 'function') {
+            syncLayoutMapLayers();
+          }
+          if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+          if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) {
+            renderLayoutRasterChart();
+          }
+        };
+        if ((canvas.width * canvas.height) <= 650000) {
+          applyRenderedUrl(canvas.toDataURL('image/png'));
+          return;
+        }
         const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
         if (!blob) return;
-        const oldUrl = layer.imageUrl;
-        const newUrl = URL.createObjectURL(blob);
-        layer.imageUrl = newUrl;
-        if (layer.mapLayer && typeof layer.mapLayer.setUrl === 'function') {
-          layer.mapLayer.setUrl(newUrl);
-          if (typeof layer.mapLayer.getElement === 'function') {
-            const el = layer.mapLayer.getElement();
-            if (el) el.style.filter = '';
-          }
-          if (typeof layer.mapLayer.setOpacity === 'function') {
-            layer.mapLayer.setOpacity(layer.opacity ?? 1);
-          }
-        } else {
-          renderLayersOnMap();
-        }
-        if (oldUrl && String(oldUrl).startsWith('blob:')) {
-          setTimeout(() => { try { URL.revokeObjectURL(oldUrl); } catch (_) {} }, 1500);
-        }
-        if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
-        if (window.layoutLeafletMap && typeof syncLayoutMapLayers === 'function') {
-          syncLayoutMapLayers();
-        }
-        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
-        if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) {
-          renderLayoutRasterChart();
-        }
+        applyRenderedUrl(URL.createObjectURL(blob));
         return;
       }
       if (!layer.rasters) return;
