@@ -60733,15 +60733,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             }
                         }
                     } else {
+                        const _safeIntersect = (fa, fb) => {
+                            try {
+                                const r = turf.intersect(turf.featureCollection([fa, fb]));
+                                if (r && r.geometry) return r;
+                            } catch (_) {}
+                            try {
+                                const rLegacy = turf.intersect(fa, fb);
+                                if (rLegacy && rLegacy.geometry) return rLegacy;
+                            } catch (_) {}
+                            return null;
+                        };
                         for (const f of feats) {
-                            for (const pm of clipMasks) {
-                                try {
-                                    const inter = turf.intersect(f, pm);
+                            const fParts = (f?.geometry?.type === 'MultiPolygon' && typeof turf.flatten === 'function')
+                                ? turf.flatten(f).features
+                                : [f];
+                            for (const fp of fParts) {
+                                if (!fp?.geometry) continue;
+                                for (const pm of clipMasks) {
+                                    const inter = _safeIntersect(fp, pm);
                                     if (inter && inter.geometry) {
                                         inter.properties = { ...(f.properties || {}) };
                                         clipped.push(inter);
                                     }
-                                } catch (_) {}
+                                }
                             }
                         }
                     }
