@@ -47882,6 +47882,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const pxPerMm = _getPaperPxPerMm();
         const prevW = container.style.width;
         const prevH = container.style.height;
+        const prevInnerH = legendInner.style.height;
+        const prevListFlex = list.style.flex;
         const prevListOv = list.style.overflow;
         const prevListMaxH = list.style.maxHeight;
         const prevCols = list.style.gridTemplateColumns;
@@ -47889,26 +47891,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         if (testWidthMm) container.style.width = testWidthMm.toFixed(1) + 'mm';
         container.style.height = 'auto';
+        legendInner.style.height = 'auto';
+        list.style.flex = 'none';
         list.style.overflow = 'visible';
         list.style.maxHeight = 'none';
         if (testCols && testCols > 1) {
-            list.className = 'flex-1 pr-1 grid items-start';
+            list.className = 'pr-1 grid items-start';
             list.style.gridTemplateColumns = `repeat(${testCols}, minmax(0, 1fr))`;
         }
 
         const comp = window.getComputedStyle(container);
         const padV = (parseFloat(comp.paddingTop) || 12) + (parseFloat(comp.paddingBottom) || 12);
         const bdrV = (parseFloat(comp.borderTopWidth) || 1.5) + (parseFloat(comp.borderBottomWidth) || 1.5);
-        const neededPx = Math.ceil(legendInner.scrollHeight + padV + bdrV + 6);
+        const neededPx = Math.ceil(legendInner.scrollHeight + padV + bdrV + 4);
 
         container.style.width = prevW;
         container.style.height = prevH;
+        legendInner.style.height = prevInnerH;
+        list.style.flex = prevListFlex;
         list.style.overflow = prevListOv;
         list.style.maxHeight = prevListMaxH;
         list.style.gridTemplateColumns = prevCols;
         list.className = prevCls;
 
-        return Math.max(24, Math.ceil((neededPx / pxPerMm) * 10) / 10);
+        return Math.max(22, Math.ceil((neededPx / pxPerMm) * 10) / 10);
     }
 
     function _measureReferencesNeededMm(testWidthMm) {
@@ -47972,16 +47978,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const scaleBox = layoutConfig.elements?.scale !== false ? _readLayoutBoxMm('layoutScaleContainer', 'scale') : null;
             const compassBox = layoutConfig.elements?.compass !== false ? _readLayoutBoxMm('layoutCompass', 'compass') : null;
 
-            // Si en modo vertical la Leyenda tiene espacio libre debajo y Referencias está en la columna derecha,
-            // mover Referencias debajo de la Leyenda para eliminar huecos vacíos y balancear columnas.
-            if (dims.h > dims.w && legBox && curRefs.left > legBox.left + legBox.width - 5) {
+            // Si en modo vertical la Leyenda tiene espacio libre debajo, ajustar su altura exacta al contenido
+            // y ubicar Referencias justo debajo sin dejar huecos vacíos.
+            if (dims.h > dims.w && legBox) {
                 const legContentH = _measureLegendNeededMm(legBox.width);
                 const refsLeftH = _measureReferencesNeededMm(legBox.width);
-                if (legBox.top + legContentH + gap + refsLeftH <= maxBottom + 4 || legBox.height > legContentH + 12) {
-                    legBox.height = Math.max(28, legContentH);
+                const isAlreadyUnderLeg = Math.abs(curRefs.left - legBox.left) < 6 && curRefs.top >= legBox.top + legContentH - 2;
+                const isRightOfLeg = curRefs.left > legBox.left + legBox.width - 5;
+                if (isRightOfLeg && (legBox.top + legContentH + gap + refsLeftH <= maxBottom + 4 || legBox.height > legContentH + 8)) {
+                    legBox.height = Math.max(22, legContentH);
                     _writeLayoutBoxMm('layoutLegendContainer', 'legend', legBox);
                     curRefs.left = legBox.left;
                     curRefs.width = legBox.width;
+                    curRefs.top = legBox.top + legBox.height + gap;
+                    curRefs.height = refsLeftH;
+                    neededH = refsLeftH;
+                } else if (isAlreadyUnderLeg && legBox.height > legContentH + 4) {
+                    legBox.height = Math.max(22, legContentH);
+                    _writeLayoutBoxMm('layoutLegendContainer', 'legend', legBox);
                     curRefs.top = legBox.top + legBox.height + gap;
                     curRefs.height = refsLeftH;
                     neededH = refsLeftH;
