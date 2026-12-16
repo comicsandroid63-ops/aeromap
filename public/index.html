@@ -13323,9 +13323,9 @@
                 <div id="layoutReferencesResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
             </div>
 
-            <!-- Scale Box (En esquina inferior izquierda del mapa principal) -->
-            <div id="layoutScaleContainer" onclick="layoutSelectElement('scale')" class="absolute cursor-move group z-[100] flex flex-col items-start justify-center p-1.5 bg-white/90 border border-black shadow-none" style="width: 58mm; height: 16mm; top: 165mm; left: 14mm; border-radius: 0px !important;">
-                <div id="layoutScale" class="flex flex-col items-start justify-center gap-1 w-full">
+            <!-- Scale Box (En esquina inferior izquierda del mapa principal, sin fondo por defecto) -->
+            <div id="layoutScaleContainer" onclick="layoutSelectElement('scale')" class="absolute cursor-move group z-[105] flex flex-col items-start justify-center p-1 bg-transparent border-0 shadow-none hover:ring-1 hover:ring-black/40" style="width: fit-content; min-width: 28mm; height: 12mm; top: 165mm; left: 14mm; background: transparent; border: none; border-radius: 0px !important;">
+                <div id="layoutScale" class="flex flex-col items-start justify-center gap-0.5" style="width: fit-content;">
                     <div id="layoutScaleBar" class="h-2 relative border border-black shrink-0" style="width: 120px;">
                         <div class="absolute inset-0 flex">
                             <div class="flex-1 bg-black"></div>
@@ -13334,9 +13334,9 @@
                             <div class="flex-1 bg-white"></div>
                         </div>
                     </div>
-                    <div class="flex items-center justify-between w-full text-[8px] font-bold text-black font-mono">
+                    <div id="layoutScaleLabelsRow" class="flex items-center justify-between text-[8px] font-black text-black font-mono whitespace-nowrap" style="width: 120px; text-shadow: -1px -1px 0 rgba(255,255,255,0.92), 1px -1px 0 rgba(255,255,255,0.92), -1px 1px 0 rgba(255,255,255,0.92), 1px 1px 0 rgba(255,255,255,0.92);">
                         <span>0</span>
-                        <span id="layoutScaleDisplay">10 km</span>
+                        <span id="layoutScaleDisplay">—</span>
                     </div>
                 </div>
                 <div id="layoutScaleResize" class="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-primary border-2 border-white cursor-nwse-resize z-50 rounded-sm hidden group-hover:block"></div>
@@ -45139,9 +45139,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             legend: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             overview: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
+            scale: { width: '0px', color: '#000000', style: 'none', bg: 'transparent', radius: '0px' },
             rasterChart: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             references: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
-            scale: { width: '1px', color: '#000000', style: 'solid', bg: 'rgba(255,255,255,0.85)', radius: '0px' }
+            scale: { width: '0px', color: '#000000', style: 'none', bg: 'transparent', radius: '0px' }
         },
         styles: {
             title: { fontSize: 20, color: '#000000', fontFamily: 'Inter', bold: true, italic: false, underline: false },
@@ -45436,7 +45437,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: false });
                 }
                 if (typeof syncLayoutMapLayers === 'function') syncLayoutMapLayers();
-                if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
+                if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
+            if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
                 if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') {
                     layoutDrawGrid();
                 } else if (typeof layoutClearGrid === 'function') {
@@ -45654,6 +45656,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     window.layoutLeafletMap.fitBounds(b, { animate: false, padding: [0, 0] });
                 }
             }
+            if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
             if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
             if (isFirstOpen && layoutConfig?.theme !== 'ghibli' && typeof layoutAutoReorganizeAll === 'function') {
                 layoutAutoReorganizeAll(true);
@@ -47302,6 +47305,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             legend: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             overview: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
+            scale: { width: '0px', color: '#000000', style: 'none', bg: 'transparent', radius: '0px' },
             references: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' }
         };
 
@@ -47390,14 +47394,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         if (scaleContainer) {
-            scaleContainer.style.display = 'flex';
+            const scB = bStyles.scale || { width: '0px', color: '#000000', style: 'none', bg: 'transparent', radius: '0px' };
+            scaleContainer.style.display = layoutConfig.elements?.scale !== false ? 'flex' : 'none';
             scaleContainer.style.top = layoutConfig.scale?.top || '165mm';
             scaleContainer.style.left = layoutConfig.scale?.left || '14mm';
-            scaleContainer.style.width = layoutConfig.scale?.width || '58mm';
-            scaleContainer.style.height = layoutConfig.scale?.height || '16mm';
-            scaleContainer.style.background = 'rgba(255,255,255,0.88)';
-            scaleContainer.style.border = '1px solid #000000';
-            scaleContainer.style.borderRadius = '0px';
+            scaleContainer.style.width = 'fit-content';
+            scaleContainer.style.height = layoutConfig.scale?.height || '12mm';
+            scaleContainer.style.background = scB.bg || 'transparent';
+            scaleContainer.style.borderWidth = (scB.style === 'none') ? '0px' : (scB.width || '0px');
+            scaleContainer.style.borderColor = scB.color || '#000000';
+            scaleContainer.style.borderStyle = scB.style || 'none';
+            scaleContainer.style.borderRadius = scB.radius || '0px';
             scaleContainer.style.boxShadow = 'none';
             scaleContainer.style.color = '#000000';
         }
@@ -49214,6 +49221,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             window.layoutLayersGroup = L.layerGroup().addTo(window.layoutLeafletMap);
 
             window.layoutLeafletMap.on('moveend zoomend', () => {
+                if (typeof layoutUpdateScaleText === 'function') {
+                    layoutUpdateScaleText();
+                }
                 if (typeof updateLayoutOverviewExtent === 'function') {
                     updateLayoutOverviewExtent();
                 }
@@ -52875,6 +52885,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             layoutOpenElementProps('mapFrame');
             if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
             if (typeof _syncGridControlsUI === 'function') _syncGridControlsUI();
+            if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
             if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
             return;
         }
@@ -52882,6 +52893,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (key === 'mapFrame') {
             if (typeof _syncMapFramePropsUI === 'function') _syncMapFramePropsUI();
             if (typeof _syncGridControlsUI === 'function') _syncGridControlsUI();
+            if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
             if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
         }
     }
@@ -53608,18 +53620,39 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function layoutUpdateScaleText() {
         layoutUpdateCoordDisplay();
-        if (!layoutConfig.snapshotCenter || !layoutConfig.snapshotZoom) return;
+        const m = window.layoutLeafletMap || state.map;
+        let lat = layoutConfig.snapshotCenter?.lat ?? 4.5;
+        let zoom = layoutConfig.snapshotZoom ?? 7;
+        let metersPerPixel = 0;
 
-        const lat = layoutConfig.snapshotCenter.lat;
-        const zoom = layoutConfig.snapshotZoom;
+        if (m && m._loaded && typeof m.getSize === 'function' && typeof m.containerPointToLatLng === 'function') {
+            try {
+                const sz = m.getSize();
+                const c = m.getCenter();
+                lat = c.lat;
+                zoom = m.getZoom();
+                layoutConfig.snapshotCenter = { lat: c.lat, lng: c.lng };
+                layoutConfig.snapshotZoom = zoom;
+                if (sz && sz.x > 20 && sz.y > 10) {
+                    const yMid = sz.y / 2;
+                    const pA = m.containerPointToLatLng([sz.x * 0.2, yMid]);
+                    const pB = m.containerPointToLatLng([sz.x * 0.8, yMid]);
+                    const pxSpan = sz.x * 0.6;
+                    const distM = pA.distanceTo(pB);
+                    if (distM > 0 && pxSpan > 0) {
+                        metersPerPixel = distM / pxSpan;
+                    }
+                }
+            } catch (_) {}
+        }
 
-        // Fórmula de metros por píxel en Web Mercator
-        // 156543.03392 es la circunferencia de la tierra / 256
-        const metersPerPixel = (Math.cos(lat * Math.PI / 180) * 2 * Math.PI * 6378137) / (256 * Math.pow(2, zoom));
-        
-        // Queremos una barra de aprox 120px - 150px
-        const targetPx = 130;
-        const targetMeters = targetPx * metersPerPixel;
+        if (!metersPerPixel || !Number.isFinite(metersPerPixel)) {
+            metersPerPixel = (Math.cos(lat * Math.PI / 180) * 2 * Math.PI * 6378137) / (256 * Math.pow(2, zoom));
+        }
+
+        // Queremos una barra de aprox 110px - 150px
+        const targetPx = 120;
+        const targetMeters = Math.max(1, targetPx * metersPerPixel);
 
         // Buscar el "número redondo" más cercano (1, 2, 5, 10, etc)
         const getRoundNumber = (n) => {
@@ -53634,16 +53667,27 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         };
 
         const niceMeters = getRoundNumber(targetMeters);
-        const finalPx = niceMeters / metersPerPixel;
+        const finalPx = Math.max(40, Math.min(220, Math.round(niceMeters / metersPerPixel)));
 
-        // Actualizar UI
+        // Actualizar UI alineando las etiquetas con la anchura exacta de la barra
         const bar = document.getElementById('layoutScaleBar');
         if (bar) bar.style.width = finalPx + 'px';
 
+        const labelsRow = document.getElementById('layoutScaleLabelsRow');
+        if (labelsRow) labelsRow.style.width = finalPx + 'px';
+
         const label = document.getElementById('layoutScaleDisplay');
         if (label) {
-            let text = niceMeters >= 1000 ? (niceMeters / 1000) + ' km' : niceMeters + ' m';
+            const text = niceMeters >= 1000 ? `${(niceMeters / 1000).toLocaleString('en-US')} km` : `${niceMeters} m`;
             label.textContent = text;
+        }
+
+        // Actualizar escala numérica real (1:X) en Sistema de Referencia (96 DPI -> 1px = 0.0002645833 m)
+        const metaScaleEl = document.getElementById('metaScaleDisplay');
+        if (metaScaleEl && document.activeElement !== metaScaleEl && !layoutConfig.customScaleText) {
+            const rawDenom = metersPerPixel / 0.0002645833;
+            const roundDenom = Math.max(100, getRoundNumber(rawDenom));
+            metaScaleEl.textContent = `1:${roundDenom.toLocaleString('en-US')}`;
         }
 
         layoutUpdateScaleDesign();
@@ -76600,7 +76644,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             mapFrame: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             legend: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
             overview: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
-            metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' }
+            metadata: { width: '1.5px', color: '#000000', style: 'solid', bg: '#ffffff', radius: '0px' },
+            scale: { width: '0px', color: '#000000', style: 'none', bg: 'transparent', radius: '0px' }
           },
           styles: {
             title: { fontSize: 20, color: '#000000', fontFamily: 'Inter', bold: true },
