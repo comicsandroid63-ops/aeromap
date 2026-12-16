@@ -45888,12 +45888,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         setTimeout(() => {
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
-                window.layoutLeafletMap.invalidateSize({ animate: false });
+                window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
                 if (layoutConfig?.viewLocked && layoutConfig?.lockedView?.center) {
                     const lv = layoutConfig.lockedView;
                     window.layoutLeafletMap.setView([lv.center.lat, lv.center.lng], lv.zoom, { animate: false });
                 } else if (tab.mapCenter && Number.isFinite(tab.mapZoom)) {
                     window.layoutLeafletMap.setView([tab.mapCenter.lat, tab.mapCenter.lng], tab.mapZoom, { animate: false });
+                } else if (typeof _captureMainMapViewIntoLayout === 'function') {
+                    _captureMainMapViewIntoLayout();
                 } else if (state.map && typeof state.map.getCenter === 'function') {
                     window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: false });
                 }
@@ -46083,12 +46085,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         
         setTimeout(() => {
             ensureLayoutMapInit();
-            syncLayoutMapLayers();
+            if (isFirstOpen && layoutConfig?.theme !== 'ghibli' && typeof layoutAutoReorganizeAll === 'function') {
+                layoutAutoReorganizeAll(true);
+            }
+            const mfRef = document.getElementById('layoutMapFrame');
+            if (mfRef) void mfRef.offsetWidth;
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
-                window.layoutLeafletMap.invalidateSize({ animate: false });
-                if (layoutConfig && layoutConfig.grid && layoutConfig.grid.enabled) {
-                    layoutDrawGrid();
-                }
+                window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
             }
             if (layoutConfig?.viewLocked && layoutConfig?.lockedView?.center && window.layoutLeafletMap) {
                 const lv = layoutConfig.lockedView;
@@ -46116,12 +46119,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (b) {
                     window.layoutLeafletMap.fitBounds(b, { animate: false, padding: [0, 0] });
                 }
+            } else if (typeof _captureMainMapViewIntoLayout === 'function') {
+                _captureMainMapViewIntoLayout();
+            }
+            syncLayoutMapLayers();
+            if (layoutConfig && layoutConfig.grid && layoutConfig.grid.enabled) {
+                if (layoutConfig.grid.auto && typeof layoutAutoAdjustGrid === 'function') {
+                    layoutAutoAdjustGrid(false);
+                } else {
+                    layoutDrawGrid();
+                }
             }
             if (typeof layoutUpdateScaleText === 'function') layoutUpdateScaleText();
+            if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
             if (typeof _syncLayoutViewLockUI === 'function') _syncLayoutViewLockUI();
-            if (isFirstOpen && layoutConfig?.theme !== 'ghibli' && typeof layoutAutoReorganizeAll === 'function') {
-                layoutAutoReorganizeAll(true);
-            }
         }, 150);
         
         if (!layoutConfig.initialized) {
@@ -48607,7 +48618,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     const mfEl = document.getElementById('layoutMapFrame');
                     if (mfEl) void mfEl.offsetWidth;
                     if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
-                        window.layoutLeafletMap.invalidateSize({ animate: false });
+                        window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
                     }
                     if (layoutConfig?.grid?.enabled && typeof layoutDrawGrid === 'function') layoutDrawGrid();
                 }
@@ -48890,7 +48901,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const mfEl = document.getElementById('layoutMapFrame');
             if (mfEl) void mfEl.offsetWidth;
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
-                window.layoutLeafletMap.invalidateSize({ animate: false });
+                window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
             }
             if (layoutConfig?.grid?.enabled) {
                 if (layoutConfig.grid.auto && typeof layoutAutoAdjustGrid === 'function') layoutAutoAdjustGrid(false);
@@ -49178,7 +49189,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const mfEl2 = document.getElementById('layoutMapFrame');
             if (mfEl2) void mfEl2.offsetWidth;
             if (window.layoutLeafletMap && typeof window.layoutLeafletMap.invalidateSize === 'function') {
-                window.layoutLeafletMap.invalidateSize({ animate: false });
+                window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
             }
             if (layoutConfig?.grid?.enabled) {
                 if (layoutConfig.grid.auto && typeof layoutAutoAdjustGrid === 'function') layoutAutoAdjustGrid(false);
@@ -49675,7 +49686,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 zoomControl: false,
                 center: center,
                 zoom: zoom,
-                zoomSnap: 0.1,
+                zoomSnap: 0.05,
                 zoomDelta: 0.5,
                 wheelPxPerZoomLevel: 60,
                 maxZoom: 28,
@@ -49734,9 +49745,87 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         setTimeout(() => {
             if (window.layoutLeafletMap) {
-                window.layoutLeafletMap.invalidateSize();
+                window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
             }
         }, 150);
+    }
+
+    function _getMainMapVisibleBounds() {
+        if (!state.map || typeof state.map.getBounds !== 'function') return null;
+        try {
+            const container = state.map.getContainer();
+            const mapRect = container ? container.getBoundingClientRect() : null;
+            if (!mapRect || mapRect.width < 200 || mapRect.height < 200) {
+                return state.map.getBounds();
+            }
+            let leftInset = 0, rightInset = 0, topInset = 0, bottomInset = 0;
+            const ws = document.getElementById('workspace');
+            if (ws && !ws.classList.contains('hidden')) {
+                const els = ws.querySelectorAll(':scope > aside, :scope > header, :scope > div');
+                els.forEach(el => {
+                    try {
+                        const cs = window.getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') === 0) return;
+                        if (cs.position !== 'fixed' && cs.position !== 'absolute') return;
+                        const r = el.getBoundingClientRect();
+                        if (r.width <= 0 || r.height <= 0) return;
+                        // Ignorar el main contenedor del mapa o barras que no son HUD lateral/superior/inferior
+                        if (el.tagName === 'MAIN' || el.id === 'layoutModal' || (r.width > mapRect.width * 0.85 && r.height > mapRect.height * 0.85)) return;
+                        if (r.left <= mapRect.left + 320 && r.right < mapRect.left + mapRect.width * 0.44 && r.height > mapRect.height * 0.25) {
+                            leftInset = Math.max(leftInset, r.right - mapRect.left);
+                        }
+                        if (r.right >= mapRect.right - 90 && r.left > mapRect.left + mapRect.width * 0.56 && r.height > mapRect.height * 0.25) {
+                            rightInset = Math.max(rightInset, mapRect.right - r.left);
+                        }
+                        if (r.top <= mapRect.top + 30 && r.bottom < mapRect.top + mapRect.height * 0.22 && r.width > mapRect.width * 0.35) {
+                            topInset = Math.max(topInset, r.bottom - mapRect.top);
+                        }
+                        if (r.bottom >= mapRect.bottom - 40 && r.top > mapRect.top + mapRect.height * 0.78 && r.width > mapRect.width * 0.2 && r.width < mapRect.width * 0.8) {
+                            bottomInset = Math.max(bottomInset, mapRect.bottom - r.top);
+                        }
+                    } catch (_) {}
+                });
+            }
+            const x1 = Math.max(0, leftInset + 8);
+            const x2 = Math.min(mapRect.width, mapRect.width - rightInset - 8);
+            const y1 = Math.max(0, topInset + 8);
+            const y2 = Math.min(mapRect.height, mapRect.height - bottomInset - 8);
+            if ((x2 - x1) >= 180 && (y2 - y1) >= 150) {
+                const sw = state.map.containerPointToLatLng([x1, y2]);
+                const ne = state.map.containerPointToLatLng([x2, y1]);
+                const vb = L.latLngBounds(sw, ne);
+                if (vb && vb.isValid()) return vb;
+            }
+        } catch (_) {}
+        return state.map.getBounds();
+    }
+
+    function _captureMainMapViewIntoLayout() {
+        if (!state.map || !window.layoutLeafletMap) return;
+        const mf = document.getElementById('layoutMapFrame');
+        if (mf) void mf.offsetWidth;
+        window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
+        const visBounds = _getMainMapVisibleBounds();
+        if (visBounds && visBounds.isValid()) {
+            window.layoutLeafletMap.fitBounds(visBounds, {
+                animate: false,
+                padding: [6, 6],
+                maxZoom: 24
+            });
+        } else {
+            window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: false });
+        }
+        const c = window.layoutLeafletMap.getCenter();
+        const z = window.layoutLeafletMap.getZoom();
+        layoutConfig.snapshotCenter = { lat: c.lat, lng: c.lng };
+        layoutConfig.snapshotZoom = z;
+        const activeTab = (Array.isArray(window.layoutTabs) && window.activeLayoutTabId)
+            ? window.layoutTabs.find(t => t.id === window.activeLayoutTabId)
+            : null;
+        if (activeTab) {
+            activeTab.mapCenter = { lat: c.lat, lng: c.lng };
+            activeTab.mapZoom = z;
+        }
     }
 
     function syncLayoutMapLayers() {
@@ -49885,7 +49974,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
 
-        window.layoutLeafletMap.invalidateSize();
+        window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
         updateLayoutZoomBadges();
         if (typeof syncLayoutOverviewLayers === 'function') syncLayoutOverviewLayers();
     }
@@ -50605,21 +50694,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         console.log('[Snapshot] Sincronizando mapa interactivo en layout...');
         ensureLayoutMapInit();
-        if (state.map && window.layoutLeafletMap) {
-            window.layoutLeafletMap.setView(state.map.getCenter(), state.map.getZoom(), { animate: false });
-        }
         syncLayoutMapLayers();
+        _captureMainMapViewIntoLayout();
         setLayoutMapMode('content');
 
-        if (state.map) {
-            layoutConfig.snapshotCenter = { lat: state.map.getCenter().lat, lng: state.map.getCenter().lng };
-            layoutConfig.snapshotZoom = state.map.getZoom();
+        if (layoutConfig.grid && layoutConfig.grid.enabled) {
+            if (layoutConfig.grid.auto && typeof layoutAutoAdjustGrid === 'function') {
+                layoutAutoAdjustGrid(false);
+            } else {
+                layoutDrawGrid();
+            }
         }
-
-        if (layoutConfig.grid && layoutConfig.grid.enabled) layoutDrawGrid();
         layoutUpdateScaleText();
+        if (typeof updateLayoutOverviewExtent === 'function') updateLayoutOverviewExtent();
 
-        toast('¡Vista capturada! El mapa rellena todo el marco y tiene acceso completo en tiempo real.', 'success');
+        toast('¡Vista capturada! Encuadre ajustado fielmente al marco del mapa.', 'success');
     }
     
     function layoutToggleElement(key) {
