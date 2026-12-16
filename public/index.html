@@ -9811,21 +9811,45 @@
             </div>
             <div class="space-y-1">
               <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Tipo de Salida</label>
-              <select id="singleVectorIdwOutput" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-semibold outline-none">
-                <option value="isobands" selected>Contornos Rellenos (Isobandas)</option>
-                <option value="isolines">Curvas de Nivel / Isolíneas</option>
-                <option value="grid">Malla Hexagonal IDW</option>
+              <select id="singleVectorIdwOutput" onchange="const isRas=this.value==='raster'; document.getElementById('singleVectorIdwBreaksWrap')?.classList.toggle('hidden', isRas); document.getElementById('singleVectorIdwPaletteWrap')?.classList.toggle('hidden', !isRas);" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-semibold outline-none">
+                <option value="raster" selected>Ráster Continuo (GeoTIFF IDW)</option>
+                <option value="isobands">Polígonos — Contornos Rellenos (Isobandas)</option>
+                <option value="isolines">Líneas — Curvas de Nivel (Isolíneas)</option>
+                <option value="grid">Polígonos — Malla Hexagonal IDW</option>
               </select>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
-            <div class="space-y-1">
+            <div id="singleVectorIdwPaletteWrap" class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Paleta de Color (Ráster)</label>
+              <select id="singleVectorIdwPalette" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-semibold outline-none">
+                <option value="terrain" selected>Relieve / Topográfica</option>
+                <option value="viridis">Viridis (Científica)</option>
+                <option value="heat">Térmica / Calor</option>
+                <option value="hydro">Hídrica / Precipitación</option>
+                <option value="diverging">Divergente (Azul–Rojo)</option>
+              </select>
+            </div>
+            <div id="singleVectorIdwBreaksWrap" class="space-y-1 hidden">
               <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Clases / Niveles</label>
               <input type="number" id="singleVectorIdwBreaks" value="6" min="3" max="20" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-bold text-zinc-900 outline-none">
             </div>
             <div class="space-y-1">
               <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Potencia IDW (p)</label>
               <input type="number" id="singleVectorIdwPower" value="2" min="0.5" max="6" step="0.5" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-bold text-zinc-900 outline-none">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Resolución de Interpolación</label>
+              <input type="number" id="singleVectorIdwResVal" value="256" min="1" step="any" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-900 outline-none">
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Unidad de Resolución</label>
+              <select id="singleVectorIdwResUnit" onchange="const inp=document.getElementById('singleVectorIdwResVal'); if(inp){ inp.value = this.value==='m' ? 30 : 256; }" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="px" selected>Píxeles / Celdas (lado máx.)</option>
+                <option value="m">Tamaño de píxel / celda (metros)</option>
+              </select>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-zinc-100">
@@ -50534,12 +50558,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         window.layoutLayersGroup.addLayer(rTile);
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                        targetGroup.addLayer(rTile);
+                        window.layoutLayersGroup.addLayer(rTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
                             const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                            targetGroup.addLayer(rImg);
+                            window.layoutLayersGroup.addLayer(rImg);
                         }
                     } else if (l.mapLayer) {
                         if (typeof l.mapLayer.getTileUrl === 'function' && l.mapLayer._url) {
@@ -51728,12 +51752,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         targetGroup.addLayer(rTile);
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                        targetGroup.addLayer(rTile);
+                        window.layoutLayersGroup.addLayer(rTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
                             const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                            targetGroup.addLayer(rImg);
+                            window.layoutLayersGroup.addLayer(rImg);
                         }
                     } else if (l.mapLayer) {
                         if (typeof l.mapLayer.getTileUrl === 'function' && l.mapLayer._url) {
@@ -58970,6 +58994,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const fz = idwField?.value || 'z';
                 idwNameInp.placeholder = lyr ? `IDW_${fz}_${lyr.name}` : 'Resultado_Interpolacion_IDW';
             }
+            const idwOutSel = document.getElementById('singleVectorIdwOutput');
+            if (idwOutSel) {
+                const isRas = idwOutSel.value === 'raster';
+                document.getElementById('singleVectorIdwBreaksWrap')?.classList.toggle('hidden', isRas);
+                document.getElementById('singleVectorIdwPaletteWrap')?.classList.toggle('hidden', !isRas);
+            }
             const extModeSel = document.getElementById('singleVectorIdwExtentMode');
             if (extModeSel) {
                 document.getElementById('singleVectorIdwExtentLayerWrap')?.classList.toggle('hidden', extModeSel.value !== 'layer');
@@ -60604,9 +60634,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
             } else if (tool === 'idw_contours') {
                 const zField = document.getElementById('singleVectorIdwField')?.value || '';
-                const outMode = document.getElementById('singleVectorIdwOutput')?.value || 'isobands';
+                const outMode = document.getElementById('singleVectorIdwOutput')?.value || 'raster';
                 const nBreaks = Math.max(3, Math.min(20, parseInt(document.getElementById('singleVectorIdwBreaks')?.value || '6', 10) || 6));
                 const power = Math.max(0.5, parseFloat(document.getElementById('singleVectorIdwPower')?.value || '2') || 2);
+                const resVal = Math.max(1, parseFloat(document.getElementById('singleVectorIdwResVal')?.value || '256') || 256);
+                const resUnit = document.getElementById('singleVectorIdwResUnit')?.value || 'px';
+                const rasterPalette = document.getElementById('singleVectorIdwPalette')?.value || 'terrain';
                 const extentMode = document.getElementById('singleVectorIdwExtentMode')?.value || 'points';
                 const clipLayerId = document.getElementById('singleVectorIdwClipLayer')?.value || '';
                 const extLayerId = document.getElementById('singleVectorIdwExtentLayer')?.value || '';
@@ -60815,9 +60848,139 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     breaks.push(parseFloat((zMin + (k / nBreaks) * (zMax - zMin)).toFixed(4)));
                 }
 
-                if (outMode === 'grid') {
+                const midLatExt = (extBb[1] + extBb[3]) / 2;
+                const cosMidExt = Math.max(0.05, Math.cos(midLatExt * Math.PI / 180));
+                const groundW = Math.max(1, Math.abs(extBb[2] - extBb[0]) * 111320 * cosMidExt);
+                const groundH = Math.max(1, Math.abs(extBb[3] - extBb[1]) * 111320);
+
+                if (outMode === 'raster') {
+                    // 1. Calcular dimensiones de píxel según resolución elegida (px o metros) manteniendo proporción cuadrada del píxel
+                    let w, h;
+                    const aspect = Math.max(0.1, Math.min(10, groundW / groundH));
+                    if (resUnit === 'm') {
+                        const cellM = Math.max(0.5, resVal);
+                        w = Math.round(groundW / cellM);
+                        h = Math.round(groundH / cellM);
+                        const maxSide = Math.max(w, h);
+                        if (maxSide > 600) {
+                            const f = 600 / maxSide;
+                            w = Math.round(w * f);
+                            h = Math.round(h * f);
+                        }
+                        w = Math.max(24, w);
+                        h = Math.max(24, h);
+                    } else {
+                        const targetPx = Math.max(24, Math.min(600, Math.round(resVal)));
+                        if (aspect >= 1) {
+                            w = targetPx;
+                            h = Math.max(24, Math.round(targetPx / aspect));
+                        } else {
+                            h = targetPx;
+                            w = Math.max(24, Math.round(targetPx * aspect));
+                        }
+                    }
+
+                    // 2. Máscara rasterizada en canvas O(1) si existe capa de recorte
+                    let maskData = null;
+                    if (clipMasks && clipMasks.length > 0) {
+                        const mCanvas = document.createElement('canvas');
+                        mCanvas.width = w;
+                        mCanvas.height = h;
+                        const mCtx = mCanvas.getContext('2d');
+                        mCtx.clearRect(0, 0, w, h);
+                        mCtx.fillStyle = '#ffffff';
+                        const spanLon = Math.max(1e-9, extBb[2] - extBb[0]);
+                        const spanLat = Math.max(1e-9, extBb[3] - extBb[1]);
+                        mCtx.beginPath();
+                        const tracePoly = (rings) => {
+                            rings.forEach(ring => {
+                                ring.forEach((pt, idx) => {
+                                    const px = ((pt[0] - extBb[0]) / spanLon) * w;
+                                    const py = ((extBb[3] - pt[1]) / spanLat) * h;
+                                    if (idx === 0) mCtx.moveTo(px, py);
+                                    else mCtx.lineTo(px, py);
+                                });
+                                mCtx.closePath();
+                            });
+                        };
+                        clipMasks.forEach(pm => {
+                            if (pm.geometry.type === 'Polygon') tracePoly(pm.geometry.coordinates);
+                            else if (pm.geometry.type === 'MultiPolygon') pm.geometry.coordinates.forEach(tracePoly);
+                        });
+                        mCtx.fill('evenodd');
+                        maskData = mCtx.getImageData(0, 0, w, h).data;
+                    }
+
+                    // 3. Interpolación IDW rápida sobre grilla Float32 (distancia métrica en plano tangente)
+                    const values = new Float32Array(w * h);
+                    const sLen = samples.length;
+                    const sX = new Float64Array(sLen), sY = new Float64Array(sLen), sZ = new Float64Array(sLen);
+                    for (let i = 0; i < sLen; i++) {
+                        sX[i] = samples[i].c[0];
+                        sY[i] = samples[i].c[1];
+                        sZ[i] = samples[i].z;
+                    }
+                    const halfPow = power / 2;
+                    const scaleX = cosMidExt * 111320;
+                    const scaleY = 111320;
+                    const lon0 = extBb[0], dLon = (extBb[2] - extBb[0]) / w;
+                    const latTop = extBb[3], dLat = (extBb[3] - extBb[1]) / h;
+                    let validCount = 0;
+
+                    for (let y = 0; y < h; y++) {
+                        const lat = latTop - (y + 0.5) * dLat;
+                        const rowOff = y * w;
+                        for (let x = 0; x < w; x++) {
+                            const idx = rowOff + x;
+                            if (maskData && maskData[idx * 4 + 3] === 0) {
+                                values[idx] = NaN;
+                                continue;
+                            }
+                            const lon = lon0 + (x + 0.5) * dLon;
+                            let num = 0, den = 0, exact = false;
+                            for (let s = 0; s < sLen; s++) {
+                                const dx = (lon - sX[s]) * scaleX;
+                                const dy = (lat - sY[s]) * scaleY;
+                                const d2 = dx * dx + dy * dy;
+                                if (d2 < 1e-4) {
+                                    values[idx] = sZ[s];
+                                    exact = true;
+                                    break;
+                                }
+                                const wt = halfPow === 1 ? (1 / d2) : Math.pow(d2, -halfPow);
+                                num += wt * sZ[s];
+                                den += wt;
+                            }
+                            if (!exact) values[idx] = den > 0 ? (num / den) : zMin;
+                            validCount++;
+                        }
+                    }
+
+                    if (validCount === 0) throw new Error('Ningún píxel quedó dentro de la capa de recorte.');
+
+                    if (typeof ensureProj4Def === 'function' && targetCrs.startsWith('EPSG:')) {
+                        try { await ensureProj4Def(targetCrs.replace('EPSG:', '')); } catch (_) {}
+                    }
+                    const canvas = _renderGridToCanvas(values, w, h, rasterPalette);
+                    const finalName = customOutName || `IDW_${zField}_${layer.name}`;
+                    await addProcessedRasterLayer({
+                        name: finalName,
+                        canvas,
+                        bounds: [[extBb[1], extBb[0]], [extBb[3], extBb[2]]],
+                        bands: 1,
+                        format: 'GeoTIFF',
+                        gridData: { width: w, height: h, values, bands: [values], noDataValue: NaN },
+                        epsg: targetCrs,
+                        crs: targetCrs,
+                        coordInfo: targetCrs === 'EPSG:4326' ? 'EPSG:4326 (WGS 84)' : `${targetCrs} (visualización WGS84)`,
+                        renderer: 'pseudocolor',
+                        rendererParams: { colormap: rasterPalette, bands: [0] }
+                    });
+                    toast(`Ráster IDW "${finalName}" generado (${w}×${h} px · ${targetCrs}).`, 'success');
+                } else if (outMode === 'grid') {
                     const diagM = turf.distance([extBb[0], extBb[1]], [extBb[2], extBb[3]], { units: 'meters' });
-                    const cellM = Math.max(15, diagM / 22);
+                    const nAcross = resUnit === 'px' ? Math.max(6, Math.min(80, Math.round(resVal / 6))) : 22;
+                    const cellM = resUnit === 'm' ? Math.max(5, resVal) : Math.max(10, diagM / nAcross);
                     const hexFc = turf.hexGrid(extBb, cellM, { units: 'meters' });
                     hexFc.features.forEach((cell, idx) => {
                         const ctr = turf.centroid(cell).geometry.coordinates;
@@ -60836,7 +60999,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     });
                     toast(`"${res.finalName}" generada: ${res.count} celdas (${targetCrs}).`, 'success');
                 } else {
-                    const nx = 28, ny = 28;
+                    const baseN = resUnit === 'm'
+                        ? Math.round(Math.max(groundW, groundH) / Math.max(1, resVal))
+                        : (resVal >= 120 ? Math.round(resVal / 6) : Math.round(resVal));
+                    const gridRes = Math.max(16, Math.min(90, baseN || 28));
+                    const aspect = Math.max(0.25, Math.min(4, groundW / groundH));
+                    const nx = aspect >= 1 ? gridRes : Math.max(16, Math.round(gridRes * aspect));
+                    const ny = aspect >= 1 ? Math.max(16, Math.round(gridRes / aspect)) : gridRes;
                     const gridPts = [];
                     for (let ix = 0; ix <= nx; ix++) {
                         for (let iy = 0; iy <= ny; iy++) {
@@ -68682,47 +68851,55 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     // Helper: Add a generated Canvas Raster layer to map and state
-    function addProcessedRasterLayer({ name, canvas, bounds, bands = 1, format = 'GeoTIFF', gridData = null }) {
-        canvas.toBlob(blob => {
-            const url = URL.createObjectURL(blob);
-            const layerId = ++idCounter;
-            const newLayer = {
-                id: layerId,
-                name: name,
-                type: 'raster',
-                visible: true,
-                opacity: 1,
-                blendMode: 'normal',
-                bounds: bounds,
-                imageUrl: url,
-                width: canvas.width,
-                height: canvas.height,
-                bands: bands,
-                format: format,
-                lossless: true,
-                _gridData: gridData
-            };
+    function addProcessedRasterLayer({ name, canvas, bounds, bands = 1, format = 'GeoTIFF', gridData = null, epsg = '', crs = '', coordInfo = '', renderer = '', rendererParams = null, skipFit = false }) {
+        return new Promise((resolve) => {
+            canvas.toBlob(blob => {
+                const url = URL.createObjectURL(blob);
+                const layerId = ++idCounter;
+                const newLayer = {
+                    id: layerId,
+                    name: name,
+                    type: 'raster',
+                    visible: true,
+                    opacity: 1,
+                    blendMode: 'normal',
+                    bounds: bounds,
+                    imageUrl: url,
+                    width: canvas.width,
+                    height: canvas.height,
+                    bands: bands,
+                    format: format,
+                    lossless: true,
+                    epsg: epsg || '',
+                    crs: crs || epsg || '',
+                    coordInfo: coordInfo || (epsg ? `${epsg} (visualización WGS84)` : ''),
+                    renderer: renderer || 'pseudocolor',
+                    rendererParams: rendererParams || null,
+                    _gridData: gridData
+                };
 
-            newLayer.mapLayer = L.imageOverlay(newLayer.imageUrl, newLayer.bounds, {
-                opacity: 1,
-                interactive: true,
-                alt: newLayer.name,
-                zIndex: 550
-            });
+                newLayer.mapLayer = L.imageOverlay(newLayer.imageUrl, newLayer.bounds, {
+                    opacity: 1,
+                    interactive: true,
+                    alt: newLayer.name,
+                    zIndex: 550
+                });
 
-            const mapRef = (typeof state !== 'undefined' && state.map) ? state.map : window.map;
-            if (mapRef) {
-                newLayer.mapLayer.addTo(mapRef);
-                if (bounds) mapRef.fitBounds(bounds);
-            }
+                const mapRef = (typeof state !== 'undefined' && state.map) ? state.map : window.map;
+                if (mapRef) {
+                    newLayer.mapLayer.addTo(mapRef);
+                    if (bounds && !skipFit) mapRef.fitBounds(bounds);
+                }
 
-            state.layers.unshift(newLayer);
-            updateLayersSidebar();
-            if (window.layerControl) {
-                window.layerControl.addOverlay(newLayer.mapLayer, newLayer.name);
-            }
-            toast(`Capa raster "${name}" creada exitosamente.`, 'success');
-        }, 'image/png');
+                state.layers.unshift(newLayer);
+                updateLayersSidebar();
+                if (window.layerControl) {
+                    window.layerControl.addOverlay(newLayer.mapLayer, newLayer.name);
+                }
+                toast(`Capa raster "${name}" creada exitosamente.`, 'success');
+                resolve(newLayer);
+            }, 'image/png');
+        });
     }
 
     const _arcgisRasterToolsSet = new Set([
