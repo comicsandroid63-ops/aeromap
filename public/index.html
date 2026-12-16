@@ -9841,12 +9841,12 @@
           </div>
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
-              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Resolución de Interpolación</label>
-              <input type="number" id="singleVectorIdwResVal" value="256" min="1" step="any" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-900 outline-none">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Resolución (máx. 1600 px)</label>
+              <input type="number" id="singleVectorIdwResVal" value="600" min="1" step="any" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-900 outline-none">
             </div>
             <div class="space-y-1">
               <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Unidad de Resolución</label>
-              <select id="singleVectorIdwResUnit" onchange="const inp=document.getElementById('singleVectorIdwResVal'); if(inp){ inp.value = this.value==='m' ? 30 : 256; }" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+              <select id="singleVectorIdwResUnit" onchange="const inp=document.getElementById('singleVectorIdwResVal'); if(inp){ inp.value = this.value==='m' ? 30 : 600; }" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
                 <option value="px" selected>Píxeles / Celdas (lado máx.)</option>
                 <option value="m">Tamaño de píxel / celda (metros)</option>
               </select>
@@ -42478,11 +42478,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
       };
 
+      const method = params.interpolation || 'linear';
+      const isContinuous = !layer.isClassified && !gd.isCategorical && params.colormap !== 'categorical';
+      const targetMaxPx = (renderer === 'pseudocolor' && (method === 'discrete' || method === 'exact')) ? 960 : 720;
+      const srcMaxSide = Math.max(w, h);
+      const upFactor = (isContinuous && renderer !== 'rgb' && renderer !== 'multiband' && srcMaxSide < targetMaxPx)
+        ? Math.min(4, targetMaxPx / srcMaxSide)
+        : 1;
+      const outW = upFactor > 1.05 ? Math.round(w * upFactor) : w;
+      const outH = upFactor > 1.05 ? Math.round(h * upFactor) : h;
+      const outN = outW * outH;
+
       const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = outW;
+      canvas.height = outH;
       const ctx = canvas.getContext('2d');
-      const imgData = ctx.createImageData(w, h);
+      const imgData = ctx.createImageData(outW, outH);
       const out = imgData.data;
 
       const bands = (Array.isArray(params.bands) && params.bands.length) ? params.bands : [0];
@@ -42522,7 +42533,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           : _getGridBandRange(arr, noData);
         const span = Math.max(1e-9, rng.max - rng.min);
         const invert = !!params.invert;
-        const method = params.interpolation || 'linear';
         const hasCustom = Array.isArray(params.customColors) && params.customColors.length >= 2;
         const numCls = hasCustom ? params.customColors.length : Math.max(2, parseInt(params.classes || 5, 10) || 5);
 
@@ -42542,36 +42552,70 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         const isCategoricalRaw = (renderer === 'pseudocolor' && params.colormap === 'categorical' && !hasCustom && method === 'exact');
         const hues = [[239,68,68],[59,130,246],[16,185,129],[245,158,11],[139,92,246],[236,72,153],[20,184,166]];
+        const useBilinear = (outW !== w || outH !== h);
 
-        for (let i = 0; i < n; i++) {
-          const v = arr[i];
-          const p = i * 4;
-          if (!isValidVal(v)) {
-            out[p + 3] = 0;
-            continue;
-          }
-          let norm = Math.max(0, Math.min(1, (v - rng.min) / span));
-          if (invert && !hasCustom) norm = 1 - norm;
-          if (renderer === 'pseudocolor') {
-            if (isCategoricalRaw) {
-              const c = hues[Math.abs(Math.round(v)) % hues.length];
-              out[p] = adj(c[0]);
-              out[p + 1] = adj(c[1]);
-              out[p + 2] = adj(c[2]);
+        for (let oy = 0; oy < outH; oy++) {
+          const sy = useBilinear ? ((oy + 0.5) / outH) * h - 0.5 : oy;
+          const y0 = Math.max(0, Math.min(h - 1, Math.floor(sy)));
+          const y1 = Math.min(h - 1, y0 + 1);
+          const wy1 = useBilinear ? Math.max(0, Math.min(1, sy - y0)) : 0;
+          const wy0 = 1 - wy1;
+          const row0 = y0 * w, row1 = y1 * w;
+          const outRow = oy * outW;
+
+          for (let ox = 0; ox < outW; ox++) {
+            const p = (outRow + ox) * 4;
+            let v;
+            if (!useBilinear) {
+              v = arr[row0 + ox];
+              if (!isValidVal(v)) {
+                out[p + 3] = 0;
+                continue;
+              }
             } else {
-              const rgb = _sampleColorRampRgb(cmap, norm, method, numCls, hasCustom);
-              out[p] = adj(rgb[0]);
-              out[p + 1] = adj(rgb[1]);
-              out[p + 2] = adj(rgb[2]);
+              const sx = ((ox + 0.5) / outW) * w - 0.5;
+              const x0 = Math.max(0, Math.min(w - 1, Math.floor(sx)));
+              const x1 = Math.min(w - 1, x0 + 1);
+              const wx1 = Math.max(0, Math.min(1, sx - x0));
+              const wx0 = 1 - wx1;
+              const v00 = arr[row0 + x0], v10 = arr[row0 + x1];
+              const v01 = arr[row1 + x0], v11 = arr[row1 + x1];
+              let sum = 0, wSum = 0;
+              const w00 = wx0 * wy0, w10 = wx1 * wy0, w01 = wx0 * wy1, w11 = wx1 * wy1;
+              if (isValidVal(v00)) { sum += v00 * w00; wSum += w00; }
+              if (isValidVal(v10)) { sum += v10 * w10; wSum += w10; }
+              if (isValidVal(v01)) { sum += v01 * w01; wSum += w01; }
+              if (isValidVal(v11)) { sum += v11 * w11; wSum += w11; }
+              if (wSum < 0.45) {
+                out[p + 3] = 0;
+                continue;
+              }
+              v = sum / wSum;
             }
-          } else {
-            const gVal = Math.round(norm * 255);
-            const gAdj = adj(gVal);
-            out[p] = gAdj;
-            out[p + 1] = gAdj;
-            out[p + 2] = gAdj;
+
+            let norm = Math.max(0, Math.min(1, (v - rng.min) / span));
+            if (invert && !hasCustom) norm = 1 - norm;
+            if (renderer === 'pseudocolor') {
+              if (isCategoricalRaw) {
+                const c = hues[Math.abs(Math.round(v)) % hues.length];
+                out[p] = adj(c[0]);
+                out[p + 1] = adj(c[1]);
+                out[p + 2] = adj(c[2]);
+              } else {
+                const rgb = _sampleColorRampRgb(cmap, norm, method, numCls, hasCustom);
+                out[p] = adj(rgb[0]);
+                out[p + 1] = adj(rgb[1]);
+                out[p + 2] = adj(rgb[2]);
+              }
+            } else {
+              const gVal = Math.round(norm * 255);
+              const gAdj = adj(gVal);
+              out[p] = gAdj;
+              out[p + 1] = gAdj;
+              out[p + 2] = gAdj;
+            }
+            out[p + 3] = 235;
           }
-          out[p + 3] = 235;
         }
       }
 
@@ -42636,7 +42680,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             renderLayoutRasterChart();
           }
         };
-        if ((canvas.width * canvas.height) <= 650000) {
+        if ((canvas.width * canvas.height) <= 950000) {
           applyRenderedUrl(canvas.toDataURL('image/png'));
           return;
         }
@@ -61208,15 +61252,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         w = Math.round(groundW / cellM);
                         h = Math.round(groundH / cellM);
                         const maxSide = Math.max(w, h);
-                        if (maxSide > 600) {
-                            const f = 600 / maxSide;
+                        if (maxSide > 1600) {
+                            const f = 1600 / maxSide;
                             w = Math.round(w * f);
                             h = Math.round(h * f);
                         }
                         w = Math.max(24, w);
                         h = Math.max(24, h);
                     } else {
-                        const targetPx = Math.max(24, Math.min(600, Math.round(resVal)));
+                        const targetPx = Math.max(24, Math.min(1600, Math.round(resVal)));
                         if (aspect >= 1) {
                             w = targetPx;
                             h = Math.max(24, Math.round(targetPx / aspect));
