@@ -15905,13 +15905,14 @@
   <!-- Layer Context Menu -->
   <div id="layerContextMenu" style="display: none" class="fixed z-[7000] bg-white rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.18)] border border-zinc-200/80 pb-1.5 min-w-[245px] max-w-[290px] overflow-hidden">
     <!-- Resumen rápido de metadatos y CRS de la capa -->
-    <div id="ctxLayerMetaHeader" class="px-3.5 py-2 bg-zinc-50 border-b border-zinc-200/80 flex flex-col gap-0.5">
+    <div id="ctxLayerMetaHeader" class="px-3.5 py-2.5 bg-zinc-50 border-b border-zinc-200/80 flex flex-col gap-0.5">
       <div class="flex items-center justify-between gap-2">
         <span id="ctxMetaTitle" class="text-[10.5px] font-black text-zinc-900 truncate">Capa</span>
         <span id="ctxMetaTypeBadge" class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-white shrink-0">Vector</span>
       </div>
       <div id="ctxMetaCrsLine" class="text-[9px] font-bold text-indigo-700 truncate">CRS: EPSG:4326 (WGS 84)</div>
-      <div id="ctxMetaExtraLine" class="text-[8.5px] font-medium text-zinc-500 truncate">Cargando metadatos...</div>
+      <div id="ctxMetaExtraLine" class="text-[8.5px] font-semibold text-zinc-700 truncate">Cargando metadatos...</div>
+      <div id="ctxMetaDetailLine" class="text-[8px] font-medium text-zinc-500 truncate"></div>
     </div>
     <div class="flex flex-col text-[11px] font-medium text-zinc-700 pt-1">
       <button onclick="ctxOpenLayerMetadata()" class="px-4 py-2 flex items-center gap-3 hover:bg-indigo-50 text-indigo-700 font-bold transition-colors text-left">
@@ -40653,14 +40654,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             infoHtml += `
               <div class="grid grid-cols-2 gap-2">
                 <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
-                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Entidades</p>
-                  <p class="text-[10px] font-bold text-black">${featureCount} registros</p>
+                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Entidades / Vértices</p>
+                  <p class="text-[10px] font-bold text-black">${featureCount} reg.${m?.vertexCount ? ' · ' + m.vertexCount.toLocaleString('es-ES') + ' vért.' : ''}</p>
                 </div>
                 <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
-                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Geometría</p>
-                  <p class="text-[10px] font-bold text-black truncate">${m?.geometryTypes || 'GeoJSON'}</p>
+                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Geometría / Campos</p>
+                  <p class="text-[10px] font-bold text-black truncate">${m?.geometryTypes || 'GeoJSON'} (${m?.attrFields?.length || 0})</p>
                 </div>
               </div>`;
+          }
+          if (m && (m.vectorMetricText || m.fileSizeText || m.sensorText || m.compressionText)) {
+            const detailBits = [m.vectorMetricText, m.dataTypeText, m.compressionText, m.fileSizeText, m.sensorText].filter(Boolean).join(' · ');
+            if (detailBits) {
+              infoHtml += `
+                <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100 space-y-1">
+                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Métricas y Estructura</p>
+                  <p class="text-[9.5px] font-bold text-zinc-800 leading-snug">${detailBits}</p>
+                </div>`;
+            }
           }
           if (m && m.extentText) {
             infoHtml += `
@@ -42570,35 +42581,122 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const isVector = layer.type === 'vector';
       const isWMS = !!(layer.isWMS || layer.wmsUrl);
       let geometryTypes = '';
+      let geomBreakdown = '';
       let featureCount = 0;
       let vertexCount = 0;
       let attrFields = [];
+      let vectorMetricText = '';
+      let vectorStyleText = '';
       let pixelSizeText = '';
       let noDataVal = '';
       let dataTypeText = '';
+      let compressionText = '';
+      let photometryText = '';
+      let tileOrgText = '';
+      let originResText = '';
+      let tiffDateSoftware = '';
+      let fileSizeText = '';
+      let sensorText = '';
+      let bandsConfigText = '';
+
+      const fmtBytes = (bytes) => {
+        const bVal = Number(bytes);
+        if (!Number.isFinite(bVal) || bVal <= 0) return '';
+        if (bVal >= 1024 * 1024) return `${(bVal / (1024 * 1024)).toFixed(2)} MB`;
+        if (bVal >= 1024) return `${(bVal / 1024).toFixed(1)} KB`;
+        return `${bVal} B`;
+      };
+
+      const rawSizeBytes = layer.ztifSize || layer.origSize || layer.file?.size || (isVector && layer.geoJson ? JSON.stringify(layer.geoJson).length : 0);
+      if (rawSizeBytes > 0) {
+        fileSizeText = fmtBytes(rawSizeBytes);
+        if (layer.savingsPercent > 0 && layer.origSize && layer.ztifSize) {
+          fileSizeText = `${fmtBytes(layer.ztifSize)} (orig. ${fmtBytes(layer.origSize)}, -${Number(layer.savingsPercent).toFixed(0)}%)`;
+        }
+      }
 
       if (isVector && layer.geoJson) {
         const feats = Array.isArray(layer.geoJson.features) ? layer.geoJson.features : [];
         featureCount = feats.length;
-        const gSet = new Set();
-        const fieldMap = new Map();
+        const gCounts = {};
+        const fieldStats = new Map();
         const countCoords = (c) => (!Array.isArray(c) ? 0 : (typeof c[0] === 'number' ? 1 : c.reduce((s, x) => s + countCoords(x), 0)));
-        const maxScan = Math.min(feats.length, 500);
+        const maxScan = Math.min(feats.length, 3000);
+        let totalAreaM2 = 0;
+        let totalLenKm = 0;
+        const hasTurf = typeof turf !== 'undefined';
+
         for (let i = 0; i < maxScan; i++) {
           const f = feats[i];
-          if (f?.geometry?.type) gSet.add(f.geometry.type);
-          if (f?.geometry?.coordinates && i < 200) vertexCount += countCoords(f.geometry.coordinates);
+          const gt = f?.geometry?.type;
+          if (gt) gCounts[gt] = (gCounts[gt] || 0) + 1;
+          if (f?.geometry?.coordinates) vertexCount += countCoords(f.geometry.coordinates);
+
+          if (hasTurf && f?.geometry && i < 1000) {
+            try {
+              if (gt === 'Polygon' || gt === 'MultiPolygon') {
+                const a = turf.area(f);
+                if (Number.isFinite(a)) totalAreaM2 += a;
+                const p = turf.length(turf.polygonToLine(f), { units: 'kilometers' });
+                if (Number.isFinite(p)) totalLenKm += p;
+              } else if (gt === 'LineString' || gt === 'MultiLineString') {
+                const lKm = turf.length(f, { units: 'kilometers' });
+                if (Number.isFinite(lKm)) totalLenKm += lKm;
+              }
+            } catch (_) {}
+          }
+
           if (f?.properties) {
             for (const [k, v] of Object.entries(f.properties)) {
-              if (!fieldMap.has(k) && !k.startsWith('_')) {
-                const t = v === null || v === undefined ? 'Null' : (typeof v === 'number' ? 'Numérico' : (typeof v === 'boolean' ? 'Booleano' : 'Texto'));
-                fieldMap.set(k, { name: k, type: t, sample: v != null ? String(v).slice(0, 32) : '—' });
+              if (k.startsWith('_')) continue;
+              let fs = fieldStats.get(k);
+              if (!fs) {
+                fs = { name: k, nums: 0, strs: 0, nulls: 0, min: Infinity, max: -Infinity, sum: 0, uniq: new Set(), sample: '' };
+                fieldStats.set(k, fs);
+              }
+              if (v === null || v === undefined || v === '') {
+                fs.nulls++;
+              } else {
+                if (fs.uniq.size < 500) fs.uniq.add(String(v));
+                if (!fs.sample) fs.sample = String(v).slice(0, 28);
+                if (typeof v === 'number' && Number.isFinite(v)) {
+                  fs.nums++;
+                  if (v < fs.min) fs.min = v;
+                  if (v > fs.max) fs.max = v;
+                  fs.sum += v;
+                } else {
+                  fs.strs++;
+                }
               }
             }
           }
         }
-        geometryTypes = Array.from(gSet).join(', ') || 'Sin geometría';
-        attrFields = Array.from(fieldMap.values());
+        geometryTypes = Object.keys(gCounts).join(', ') || 'Sin geometría';
+        geomBreakdown = Object.entries(gCounts).map(([t, c]) => `${t} (${c})`).join(', ');
+        if (totalAreaM2 > 0) {
+          const areaStr = totalAreaM2 >= 1e6 ? `${(totalAreaM2 / 1e6).toFixed(2)} km² (${(totalAreaM2 / 10000).toFixed(1)} ha)` : `${(totalAreaM2 / 10000).toFixed(2)} ha (${Math.round(totalAreaM2).toLocaleString('es-ES')} m²)`;
+          vectorMetricText = `Área real: ${areaStr}` + (totalLenKm > 0 ? ` · Perímetro: ${totalLenKm.toFixed(2)} km` : '');
+        } else if (totalLenKm > 0) {
+          vectorMetricText = totalLenKm >= 1 ? `Longitud total: ${totalLenKm.toFixed(2)} km` : `Longitud total: ${(totalLenKm * 1000).toFixed(0)} m`;
+        }
+
+        attrFields = Array.from(fieldStats.values()).map(fs => {
+          const isNum = fs.nums > 0 && fs.strs === 0;
+          const typeStr = isNum ? 'Numérico' : (fs.nums > 0 ? 'Mixto' : 'Texto');
+          const summary = isNum && Number.isFinite(fs.min)
+            ? `Mín: ${Number.isInteger(fs.min) ? fs.min : fs.min.toFixed(2)} · Máx: ${Number.isInteger(fs.max) ? fs.max : fs.max.toFixed(2)} · Prom: ${(fs.sum / fs.nums).toFixed(2)}`
+            : `Ej: ${fs.sample || '—'}`;
+          return { name: fs.name, type: typeStr, uniqueCount: fs.uniq.size, nullCount: fs.nulls, summary, sample: fs.sample || '—' };
+        });
+
+        const symNames = { single: 'Símbolo único', categorized: 'Categorizado', graduated: 'Graduado', rules: 'Por reglas' };
+        const symDesc = symNames[layer.symbologyType] || layer.symbologyType || 'Único';
+        const symFld = layer.symbologyField ? ` (${layer.symbologyField})` : '';
+        const lblDesc = layer.showLabels && layer.labelField ? `Etiquetas: ${layer.labelField} (${layer.labelSize || 12}px)` : 'Etiquetas: No';
+        const extras = [];
+        if (layer.pointChart && layer.pointChart.type && layer.pointChart.type !== 'none') extras.push(`Gráfica: ${layer.pointChart.type}`);
+        if (layer.lineArrow) extras.push('Flecha direccional');
+        vectorStyleText = `${symDesc}${symFld} · ${lblDesc}${extras.length ? ' · ' + extras.join(', ') : ''}`;
       } else if (!isWMS) {
         const w = Number(layer.width) || 0;
         const h = Number(layer.height) || 0;
@@ -42614,8 +42712,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           const bits = Array.isArray(fileDir.BitsPerSample) ? fileDir.BitsPerSample[0] : fileDir.BitsPerSample;
           const sf = Array.isArray(fileDir.SampleFormat) ? fileDir.SampleFormat[0] : fileDir.SampleFormat;
           const sfName = sf === 3 ? 'Float' : (sf === 2 ? 'Int' : 'UInt');
-          if (bits) dataTypeText = `${sfName}${bits}`;
+          if (bits) dataTypeText = `${sfName}${bits} (${bits} bits)`;
+
+          const compMap = { 1: 'Sin compresión', 5: 'LZW', 7: 'JPEG', 8: 'DEFLATE', 32773: 'PackBits', 50000: 'ZSTD' };
+          if (fileDir.Compression != null) compressionText = compMap[fileDir.Compression] || `Codec ${fileDir.Compression}`;
+          const photoMap = { 0: 'WhiteIsZero', 1: 'Escala de grises', 2: 'RGB', 3: 'Paleta / Colormap', 6: 'YCbCr' };
+          if (fileDir.PhotometricInterpretation != null) photometryText = photoMap[fileDir.PhotometricInterpretation] || '';
+
+          const ovCount = Array.isArray(geoObj?.overviews) ? geoObj.overviews.length : 0;
+          if (fileDir.TileWidth && fileDir.TileLength) {
+            tileOrgText = `Teselas ${fileDir.TileWidth}×${fileDir.TileLength}px` + (ovCount ? ` · ${ovCount} pirámides` : '');
+          } else if (ovCount) {
+            tileOrgText = `${ovCount} niveles piramidales`;
+          }
+          const dt = fileDir.DateTime ? `Fecha tag: ${fileDir.DateTime}` : '';
+          const sw = fileDir.Software ? `Software: ${fileDir.Software}` : '';
+          tiffDateSoftware = [dt, sw].filter(Boolean).join(' · ');
         }
+        if (Array.isArray(geoObj?.origin) && Array.isArray(geoObj?.resolution)) {
+          originResText = `Origen: (${Number(geoObj.origin[0]).toFixed(3)}, ${Number(geoObj.origin[1]).toFixed(3)}) · Paso: (${Number(geoObj.resolution[0]).toExponential(2)}, ${Number(geoObj.resolution[1]).toExponential(2)})`;
+        }
+        if (layer.sensor) {
+          sensorText = [layer.sensor.platform || layer.sensor.name || layer.sensor.provider, layer.sensor.date].filter(Boolean).join(' · ');
+        }
+        const renBands = Array.isArray(layer.rendererParams?.bands) ? layer.rendererParams.bands.map(bi => `B${Number(bi) + 1}`).join('/') : '';
+        bandsConfigText = [layer.renderer || 'multiband', renBands ? `Bandas: ${renBands}` : '', layer.rendererParams?.colormap ? `Paleta: ${layer.rendererParams.colormap}` : ''].filter(Boolean).join(' · ');
       }
 
       const refInfo = typeof _extractLayerReferenceInfo === 'function' ? _extractLayerReferenceInfo(layer) : null;
@@ -42639,15 +42760,27 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         centroidText,
         approxSizeText,
         geometryTypes,
+        geomBreakdown,
         featureCount,
         vertexCount,
         attrFields,
+        vectorMetricText,
+        vectorStyleText,
         width: layer.width || null,
         height: layer.height || null,
         bands: layer.bands || 1,
         pixelSizeText,
         noDataVal,
         dataTypeText,
+        compressionText,
+        photometryText,
+        tileOrgText,
+        originResText,
+        tiffDateSoftware,
+        fileSizeText,
+        sensorText,
+        bandsConfigText,
+        classesList: Array.isArray(layer.classes) ? layer.classes : null,
         renderer: layer.renderer || '',
         sensor: layer.sensor || null,
         symbologyType: layer.symbologyType || 'single',
@@ -42685,27 +42818,38 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       const attrRowsHtml = m.attrFields.length > 0 ? `
         <div class="space-y-1.5">
-          <div class="text-[9.5px] font-black uppercase tracking-wider text-zinc-500">Campos de Atributos (${m.attrFields.length})</div>
-          <div class="max-h-40 overflow-y-auto border border-zinc-200 rounded-xl">
+          <div class="text-[9.5px] font-black uppercase tracking-wider text-zinc-500">Estructura y Estadística de Atributos (${m.attrFields.length} campos)</div>
+          <div class="max-h-48 overflow-y-auto border border-zinc-200 rounded-xl">
             <table class="w-full text-[10.5px] border-collapse">
               <thead class="bg-zinc-100 sticky top-0">
-                <tr><th class="p-2 text-left border-b border-zinc-200">Campo</th><th class="p-2 text-left border-b border-zinc-200">Tipo</th><th class="p-2 text-left border-b border-zinc-200">Ejemplo</th></tr>
+                <tr><th class="p-2 text-left border-b border-zinc-200">Campo</th><th class="p-2 text-left border-b border-zinc-200">Tipo</th><th class="p-2 text-left border-b border-zinc-200">Únicos / Nulos</th><th class="p-2 text-left border-b border-zinc-200">Rango / Ejemplo</th></tr>
               </thead>
               <tbody>
                 ${m.attrFields.map(f => `<tr class="border-b border-zinc-100 last:border-0">
                   <td class="p-1.5 px-2 font-bold text-zinc-900">${esc(f.name)}</td>
                   <td class="p-1.5 px-2 text-zinc-500">${esc(f.type)}</td>
-                  <td class="p-1.5 px-2 font-mono text-[9.5px] text-zinc-600">${esc(f.sample)}</td>
+                  <td class="p-1.5 px-2 font-mono text-[9.5px] text-zinc-600">${f.uniqueCount} / ${f.nullCount}</td>
+                  <td class="p-1.5 px-2 font-mono text-[9.5px] text-zinc-700">${esc(f.summary)}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
           </div>
         </div>` : '';
 
+      const classesHtml = (m.classesList && m.classesList.length > 0) ? `
+        <div class="space-y-1.5">
+          <div class="text-[9.5px] font-black uppercase tracking-wider text-zinc-500">Clases Temáticas (${m.classesList.length})</div>
+          <div class="flex flex-wrap gap-1.5 p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
+            ${m.classesList.map(c => `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 bg-white border border-zinc-200 rounded-lg text-[10px] font-bold text-zinc-800"><span class="w-2.5 h-2.5 rounded-sm border border-black/20" style="background:${esc(c.color || '#64748b')}"></span>${esc(c.name || c.label || 'Clase')}</span>`).join('')}
+          </div>
+        </div>` : '';
+
       const specCards = layer.type === 'vector' ? `
-        ${rowCard('Geometría', m.geometryTypes)}
-        ${rowCard('Entidades (Features)', `${m.featureCount} registros`)}
-        ${rowCard('Simbología / Vértices', `${m.symbologyType}${m.vertexCount ? ' · ' + m.vertexCount + ' vértices' : ''}`)}
+        ${rowCard('Geometría (Desglose)', m.geomBreakdown || m.geometryTypes)}
+        ${rowCard('Entidades y Vértices', `${m.featureCount.toLocaleString('es-ES')} reg. · ${m.vertexCount.toLocaleString('es-ES')} vért.`)}
+        ${rowCard('Métrica Geodésica Real', m.vectorMetricText || 'Geometría puntual')}
+        ${rowCard('Cartografía y Etiquetas', m.vectorStyleText || m.symbologyType)}
+        ${rowCard('Campos / Peso aprox.', `${m.attrFields.length} campos · ${m.fileSizeText || '—'}`)}
       ` : (layer.isWMS ? `
         ${rowCard('Capa WMS', layer.wmsLayerName || '—', true)}
         ${rowCard('URL Servicio', m.storageUrl || '—', true)}
@@ -42713,6 +42857,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         ${rowCard('Dimensiones (px)', `${m.width || '—'} × ${m.height || '—'} px`)}
         ${rowCard('Bandas / Tipo de Dato', `${m.bands} banda(s)${m.dataTypeText ? ' · ' + m.dataTypeText : ''}`)}
         ${rowCard('Tamaño de Píxel / NoData', `${m.pixelSizeText || '—'} · NoData: ${m.noDataVal}`)}
+        ${rowCard('Renderizador y Bandas', m.bandsConfigText || m.renderer || '—')}
+        ${rowCard('Compresión / Estructura', [m.compressionText, m.photometryText, m.tileOrgText].filter(Boolean).join(' · ') || '—')}
+        ${rowCard('Tamaño / Sensor', [m.fileSizeText, m.sensorText].filter(Boolean).join(' · ') || '—')}
       `);
 
       window._lastLayerFullMetadataJson = JSON.stringify(m, null, 2);
@@ -42760,12 +42907,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               </div>
             </div>
 
+            ${m.originResText || m.tiffDateSoftware ? `
+            <div class="p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80 space-y-1 text-[10px] font-mono text-zinc-700">
+              ${m.originResText ? `<div>${esc(m.originResText)}</div>` : ''}
+              ${m.tiffDateSoftware ? `<div>${esc(m.tiffDateSoftware)}</div>` : ''}
+            </div>` : ''}
+
             ${m.storageUrl || m.dbId ? `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               ${m.dbId ? rowCard('ID en Base de Datos', m.dbId, true) : ''}
               ${m.storageUrl ? rowCard('Almacenamiento / URL', m.storageUrl, true) : ''}
             </div>` : ''}
 
+            ${classesHtml}
             ${attrRowsHtml}
           </div>
           <div class="p-4 border-t border-zinc-100 bg-zinc-50 flex flex-wrap items-center justify-between gap-2">
@@ -42812,13 +42966,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const bEl = document.getElementById('ctxMetaTypeBadge');
         const cEl = document.getElementById('ctxMetaCrsLine');
         const eEl = document.getElementById('ctxMetaExtraLine');
+        const dEl = document.getElementById('ctxMetaDetailLine');
         if (tEl) tEl.textContent = meta.name;
         if (bEl) bEl.textContent = meta.typeLabel;
         if (cEl) cEl.textContent = `CRS: ${meta.crsCode} — ${meta.crsName}`;
         if (eEl) {
           eEl.textContent = layer.type === 'vector'
-            ? `${meta.geometryTypes} · ${meta.featureCount} entidades`
+            ? `${meta.geometryTypes} · ${meta.featureCount} entidades · ${meta.attrFields.length} campos`
             : (layer.isWMS ? `WMS: ${layer.wmsLayerName || 'Servicio OGC'}` : `${meta.width || '—'}×${meta.height || '—'} px · ${meta.bands} bandas${meta.pixelSizeText ? ' · ' + meta.pixelSizeText : ''}`);
+        }
+        if (dEl) {
+          dEl.textContent = layer.type === 'vector'
+            ? [meta.vectorMetricText || meta.approxSizeText, meta.fileSizeText, meta.sourceText].filter(Boolean).join(' · ')
+            : [meta.dataTypeText, meta.compressionText, meta.fileSizeText, meta.sensorText].filter(Boolean).join(' · ');
         }
       }
       menu.style.display = 'block';
