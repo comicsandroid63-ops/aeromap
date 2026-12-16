@@ -15903,8 +15903,21 @@
   <div class="toast-container fixed bottom-32 right-6 z-[9000] flex flex-col gap-3" id="toastContainer"></div>
   
   <!-- Layer Context Menu -->
-  <div id="layerContextMenu" style="display: none" class="fixed z-[7000] bg-white rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] border border-zinc-100 py-1.5 min-w-[200px] overflow-hidden">
-    <div class="flex flex-col text-[11px] font-medium text-zinc-700">
+  <div id="layerContextMenu" style="display: none" class="fixed z-[7000] bg-white rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.18)] border border-zinc-200/80 pb-1.5 min-w-[245px] max-w-[290px] overflow-hidden">
+    <!-- Resumen rápido de metadatos y CRS de la capa -->
+    <div id="ctxLayerMetaHeader" class="px-3.5 py-2 bg-zinc-50 border-b border-zinc-200/80 flex flex-col gap-0.5">
+      <div class="flex items-center justify-between gap-2">
+        <span id="ctxMetaTitle" class="text-[10.5px] font-black text-zinc-900 truncate">Capa</span>
+        <span id="ctxMetaTypeBadge" class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-white shrink-0">Vector</span>
+      </div>
+      <div id="ctxMetaCrsLine" class="text-[9px] font-bold text-indigo-700 truncate">CRS: EPSG:4326 (WGS 84)</div>
+      <div id="ctxMetaExtraLine" class="text-[8.5px] font-medium text-zinc-500 truncate">Cargando metadatos...</div>
+    </div>
+    <div class="flex flex-col text-[11px] font-medium text-zinc-700 pt-1">
+      <button onclick="ctxOpenLayerMetadata()" class="px-4 py-2 flex items-center gap-3 hover:bg-indigo-50 text-indigo-700 font-bold transition-colors text-left">
+        <span class="material-symbols-outlined text-[16px]">public</span> Ver todos los metadatos (CRS)
+      </button>
+      <div class="h-[1px] bg-zinc-100 my-1 mx-2"></div>
       <button onclick="ctxZoomToLayer()" class="px-4 py-2 flex items-center gap-3 hover:bg-zinc-50 transition-colors">
         <span class="material-symbols-outlined text-[16px]">zoom_in_map</span> Zoom a la capa
       </button>
@@ -40575,17 +40588,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       // Panel Info Dinámico (Siempre al final para no bloquear)
       if ($layerInfoContent) {
+          const m = typeof _collectLayerFullMetadata === 'function' ? _collectLayerFullMetadata(layer) : null;
           let infoHtml = '';
-          if (layer.type === 'raster') {
+          if (m) {
             infoHtml = `
+              <div class="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200/80 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[8.5px] font-black uppercase tracking-wider text-indigo-900 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">public</span> Sistema de Coordenadas
+                  </span>
+                  <span class="text-[9px] font-mono font-black px-1.5 py-0.5 bg-white text-indigo-800 rounded border border-indigo-200">${m.crsCode}</span>
+                </div>
+                <p class="text-[10px] font-bold text-indigo-950 leading-snug">${m.crsName}</p>
+                <p class="text-[8.5px] text-indigo-800/80 font-medium">${m.crsType} · Unidades: ${m.units}${m.datum ? ' · Datum: ' + m.datum : ''}</p>
+              </div>`;
+          }
+          if (layer.type === 'raster') {
+            infoHtml += `
               <div class="grid grid-cols-2 gap-2">
                 <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
                   <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Resolución</p>
-                  <p class="text-[10px] font-bold text-black">${layer.width} × ${layer.height} px</p>
+                  <p class="text-[10px] font-bold text-black">${layer.width || '—'} × ${layer.height || '—'} px</p>
                 </div>
                 <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
-                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Bandas</p>
-                  <p class="text-[10px] font-bold text-black">${layer.bands}</p>
+                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Bandas / Píxel</p>
+                  <p class="text-[10px] font-bold text-black">${layer.bands || 1} banda(s)${m?.pixelSizeText ? ' · ' + m.pixelSizeText : ''}</p>
                 </div>
               </div>`;
             if (layer.splitInfo && layer.splitInfo.isSplit) {
@@ -40623,12 +40650,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
           } else {
             const featureCount = layer.geoJson?.features?.length || 0;
-            infoHtml = `
-              <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
-                <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Entidades (Features)</p>
-                <p class="text-[10px] font-bold text-black">${featureCount} registros</p>
+            infoHtml += `
+              <div class="grid grid-cols-2 gap-2">
+                <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Entidades</p>
+                  <p class="text-[10px] font-bold text-black">${featureCount} registros</p>
+                </div>
+                <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100">
+                  <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Geometría</p>
+                  <p class="text-[10px] font-bold text-black truncate">${m?.geometryTypes || 'GeoJSON'}</p>
+                </div>
               </div>`;
           }
+          if (m && m.extentText) {
+            infoHtml += `
+              <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-100 space-y-1">
+                <p class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Extensión Geográfica</p>
+                <p class="text-[9px] font-mono text-zinc-700 leading-relaxed">${m.extentText}</p>
+                ${m.approxSizeText ? `<p class="text-[8.5px] font-semibold text-zinc-500">Cobertura aprox.: ${m.approxSizeText}</p>` : ''}
+              </div>`;
+          }
+          infoHtml += `
+            <button type="button" onclick="openLayerMetadataModal(${layer.id})" class="w-full py-2 px-3 bg-zinc-900 hover:bg-black text-white rounded-xl text-[9.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined text-[14px]">info</span> Ver Ficha Completa de Metadatos
+            </button>`;
           $layerInfoContent.innerHTML = infoHtml;
       }
     }
@@ -42417,6 +42462,343 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       ctx.putImageData(imgData, 0, 0);
       return { canvas };
     }
+    function _describeEpsgMetadata(rawCrs, layer) {
+      let s = String(rawCrs || '').trim();
+      if (!s || s === 'undefined' || s === 'null') {
+        const nameHint = String(layer?.name || '').match(/EPSG[_:\-\s]?(\d{4,5})/i);
+        if (nameHint) s = 'EPSG:' + nameHint[1];
+      }
+      s = s.replace('urn:ogc:def:crs:OGC:1.3:CRS84', 'EPSG:4326')
+           .replace('urn:ogc:def:crs:EPSG::', 'EPSG:');
+      if (/^\d{4,5}$/.test(s)) s = 'EPSG:' + s;
+      if (!s) s = 'EPSG:4326';
+
+      const mCode = s.match(/EPSG:(\d{4,5})/i);
+      const codeNum = mCode ? parseInt(mCode[1], 10) : null;
+      const crsCode = codeNum ? `EPSG:${codeNum}` : s;
+
+      const known = {
+        4326: { name: 'WGS 84', datum: 'WGS84', type: 'Geográfica (Lat/Lon)', units: 'Grados (°)' },
+        3857: { name: 'WGS 84 / Pseudo-Mercator', datum: 'WGS84', type: 'Proyectada Mercator', units: 'Metros (m)' },
+        9377: { name: 'MAGNA-SIRGAS / Origen Nacional (CTM12)', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Proyectada Transversa de Mercator', units: 'Metros (m)' },
+        4686: { name: 'MAGNA-SIRGAS', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Geográfica (Lat/Lon)', units: 'Grados (°)' },
+        3114: { name: 'MAGNA-SIRGAS / Colombia Far West', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Proyectada Gauss-Krüger', units: 'Metros (m)' },
+        3115: { name: 'MAGNA-SIRGAS / Colombia West', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Proyectada Gauss-Krüger', units: 'Metros (m)' },
+        3116: { name: 'MAGNA-SIRGAS / Colombia Bogota', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Proyectada Gauss-Krüger', units: 'Metros (m)' },
+        3117: { name: 'MAGNA-SIRGAS / Colombia East-Central', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Proyectada Gauss-Krüger', units: 'Metros (m)' },
+        3118: { name: 'MAGNA-SIRGAS / Colombia East', datum: 'MAGNA-SIRGAS (GRS80)', type: 'Proyectada Gauss-Krüger', units: 'Metros (m)' },
+        4258: { name: 'ETRS89', datum: 'ETRS89 (GRS80)', type: 'Geográfica (Lat/Lon)', units: 'Grados (°)' },
+        4269: { name: 'NAD83', datum: 'NAD83 (GRS80)', type: 'Geográfica (Lat/Lon)', units: 'Grados (°)' }
+      };
+
+      let info = codeNum && known[codeNum] ? { ...known[codeNum] } : null;
+      if (!info && codeNum) {
+        if (codeNum >= 32601 && codeNum <= 32660) {
+          info = { name: `WGS 84 / UTM Zona ${codeNum - 32600}N`, datum: 'WGS84', type: 'Proyectada UTM Norte', units: 'Metros (m)' };
+        } else if (codeNum >= 32701 && codeNum <= 32760) {
+          info = { name: `WGS 84 / UTM Zona ${codeNum - 32700}S`, datum: 'WGS84', type: 'Proyectada UTM Sur', units: 'Metros (m)' };
+        } else if (codeNum >= 25828 && codeNum <= 25838) {
+          info = { name: `ETRS89 / UTM Zona ${codeNum - 25800}N`, datum: 'ETRS89', type: 'Proyectada UTM Europa', units: 'Metros (m)' };
+        } else {
+          // Consultar opciones de CRS del proyecto en el DOM si existen
+          const opt = document.querySelector(`select option[value="EPSG:${codeNum}"]`);
+          const labelTxt = opt ? opt.textContent.trim() : `Sistema EPSG:${codeNum}`;
+          info = { name: labelTxt, datum: 'Ver definición PROJ4', type: 'Proyectada / Geodésica', units: 'Ver PROJ4' };
+        }
+      }
+      if (!info) {
+        info = { name: s || 'WGS 84', datum: 'WGS84', type: 'Sistema de Coordenadas', units: 'Grados (°)' };
+      }
+
+      let proj4Def = '';
+      try {
+        if (typeof proj4 !== 'undefined' && proj4.defs && proj4.defs(crsCode)) {
+          const defObj = proj4.defs(crsCode);
+          proj4Def = typeof defObj === 'string' ? defObj : (defObj?.projName ? `+proj=${defObj.projName} (+datum=${defObj.datumCode || info.datum})` : '');
+        }
+      } catch (_) {}
+
+      return { crsCode, ...info, proj4Def };
+    }
+
+    function _collectLayerFullMetadata(layer) {
+      if (!layer) return null;
+      const geoObj = layer.clientGeo || layer._clientGeo || layer._geotiffTileLayer?.geo || layer.mapLayer?.geo || null;
+      const f0Props = layer.geoJson?.features?.[0]?.properties || {};
+      const rawCrs = layer.epsg || layer.crs || layer._sourceCrs || layer.sourceCrs ||
+        geoObj?.epsg || layer.geoJson?.crs?.properties?.name || f0Props.crs_source || f0Props.proj_crs || '';
+      const crsMeta = _describeEpsgMetadata(rawCrs, layer);
+
+      let gk = null;
+      try {
+        if (geoObj?.image?.getGeoKeys) gk = geoObj.image.getGeoKeys();
+      } catch (_) {}
+      const fileDir = geoObj?.image?.fileDirectory || null;
+      const geoCitation = gk?.GTCitationGeoKey || gk?.GeogCitationGeoKey || '';
+
+      // Extensión / Bounding Box en WGS84 (para visualización en mapa)
+      let b = null;
+      try {
+        const nb = typeof getNormalizedLayerBounds === 'function' ? getNormalizedLayerBounds(layer) : layer.bounds;
+        if (nb && typeof nb.getSouth === 'function' && nb.isValid()) {
+          b = { south: nb.getSouth(), west: nb.getWest(), north: nb.getNorth(), east: nb.getEast() };
+        } else if (nb && nb._southWest && nb._northEast) {
+          b = { south: nb._southWest.lat, west: nb._southWest.lng, north: nb._northEast.lat, east: nb._northEast.lng };
+        } else if (nb && nb.west != null) {
+          b = { south: Number(nb.south), west: Number(nb.west), north: Number(nb.north), east: Number(nb.east) };
+        } else if (Array.isArray(nb) && nb.length === 2) {
+          b = { south: Number(nb[0][0]), west: Number(nb[0][1]), north: Number(nb[1][0]), east: Number(nb[1][1]) };
+        }
+      } catch (_) {}
+
+      let extentText = '';
+      let centroidText = '';
+      let approxSizeText = '';
+      if (b && [b.south, b.west, b.north, b.east].every(Number.isFinite)) {
+        extentText = `N: ${b.north.toFixed(5)}° · S: ${b.south.toFixed(5)}° · O: ${b.west.toFixed(5)}° · E: ${b.east.toFixed(5)}°`;
+        const cLat = (b.north + b.south) / 2;
+        const cLng = (b.east + b.west) / 2;
+        centroidText = `${cLat.toFixed(5)}°, ${cLng.toFixed(5)}°`;
+        const kmH = Math.abs(b.north - b.south) * 111.32;
+        const kmW = Math.abs(b.east - b.west) * 111.32 * Math.max(0.05, Math.cos(cLat * Math.PI / 180));
+        const areaKm2 = kmW * kmH;
+        const areaStr = areaKm2 < 1 ? `${(areaKm2 * 100).toFixed(2)} ha` : `${areaKm2.toFixed(2)} km²`;
+        approxSizeText = `${kmW.toFixed(2)} × ${kmH.toFixed(2)} km (~${areaStr})`;
+      }
+
+      // Información específica por tipo
+      const isVector = layer.type === 'vector';
+      const isWMS = !!(layer.isWMS || layer.wmsUrl);
+      let geometryTypes = '';
+      let featureCount = 0;
+      let vertexCount = 0;
+      let attrFields = [];
+      let pixelSizeText = '';
+      let noDataVal = '';
+      let dataTypeText = '';
+
+      if (isVector && layer.geoJson) {
+        const feats = Array.isArray(layer.geoJson.features) ? layer.geoJson.features : [];
+        featureCount = feats.length;
+        const gSet = new Set();
+        const fieldMap = new Map();
+        const countCoords = (c) => (!Array.isArray(c) ? 0 : (typeof c[0] === 'number' ? 1 : c.reduce((s, x) => s + countCoords(x), 0)));
+        const maxScan = Math.min(feats.length, 500);
+        for (let i = 0; i < maxScan; i++) {
+          const f = feats[i];
+          if (f?.geometry?.type) gSet.add(f.geometry.type);
+          if (f?.geometry?.coordinates && i < 200) vertexCount += countCoords(f.geometry.coordinates);
+          if (f?.properties) {
+            for (const [k, v] of Object.entries(f.properties)) {
+              if (!fieldMap.has(k) && !k.startsWith('_')) {
+                const t = v === null || v === undefined ? 'Null' : (typeof v === 'number' ? 'Numérico' : (typeof v === 'boolean' ? 'Booleano' : 'Texto'));
+                fieldMap.set(k, { name: k, type: t, sample: v != null ? String(v).slice(0, 32) : '—' });
+              }
+            }
+          }
+        }
+        geometryTypes = Array.from(gSet).join(', ') || 'Sin geometría';
+        attrFields = Array.from(fieldMap.values());
+      } else if (!isWMS) {
+        const w = Number(layer.width) || 0;
+        const h = Number(layer.height) || 0;
+        if (b && w > 0 && h > 0) {
+          const cLat = (b.north + b.south) / 2;
+          const mX = (Math.abs(b.east - b.west) * 111320 * Math.max(0.05, Math.cos(cLat * Math.PI / 180))) / w;
+          const mY = (Math.abs(b.north - b.south) * 111320) / h;
+          pixelSizeText = `${mX.toFixed(2)} × ${mY.toFixed(2)} m`;
+        }
+        const rawNd = geoObj?.noDataValue ?? fileDir?.GDAL_NODATA;
+        noDataVal = rawNd !== undefined && rawNd !== null ? String(rawNd).trim() : 'No definido / NaN';
+        if (fileDir) {
+          const bits = Array.isArray(fileDir.BitsPerSample) ? fileDir.BitsPerSample[0] : fileDir.BitsPerSample;
+          const sf = Array.isArray(fileDir.SampleFormat) ? fileDir.SampleFormat[0] : fileDir.SampleFormat;
+          const sfName = sf === 3 ? 'Float' : (sf === 2 ? 'Int' : 'UInt');
+          if (bits) dataTypeText = `${sfName}${bits}`;
+        }
+      }
+
+      const refInfo = typeof _extractLayerReferenceInfo === 'function' ? _extractLayerReferenceInfo(layer) : null;
+      const typeLabel = isWMS ? 'Servicio WMS' : (isVector ? 'Vector' : (layer.isClassified ? 'Ráster Clasificado' : 'Ráster'));
+      const formatLabel = isWMS ? 'OGC WMS' : (layer.format || (isVector ? 'GeoJSON / Vector' : 'GeoTIFF / ZTIF'));
+
+      return {
+        name: layer.name || 'Sin nombre',
+        typeLabel,
+        formatLabel,
+        crsCode: crsMeta.crsCode,
+        crsName: crsMeta.name,
+        datum: crsMeta.datum,
+        crsType: crsMeta.type,
+        units: crsMeta.units,
+        proj4Def: crsMeta.proj4Def,
+        geoCitation,
+        coordInfoNote: layer.coordInfo || '',
+        bounds: b,
+        extentText,
+        centroidText,
+        approxSizeText,
+        geometryTypes,
+        featureCount,
+        vertexCount,
+        attrFields,
+        width: layer.width || null,
+        height: layer.height || null,
+        bands: layer.bands || 1,
+        pixelSizeText,
+        noDataVal,
+        dataTypeText,
+        renderer: layer.renderer || '',
+        sensor: layer.sensor || null,
+        symbologyType: layer.symbologyType || 'single',
+        visible: layer.visible !== false,
+        opacityPct: Math.round((layer.opacity ?? 1) * 100),
+        blendMode: layer.blendMode || 'normal',
+        storageUrl: layer.storageUrl || layer.wmsUrl || '',
+        dbId: layer.dbId || null,
+        sourceText: refInfo?.source || '',
+        sourceYear: refInfo?.year || ''
+      };
+    }
+
+    function openLayerMetadataModal(layerId) {
+      const layer = state.layers.find(l => String(l.id) === String(layerId));
+      if (!layer) return;
+      const m = _collectLayerFullMetadata(layer);
+      if (!m) return;
+
+      let modal = document.getElementById('layerFullMetadataModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'layerFullMetadataModal';
+        modal.className = 'fixed inset-0 z-[10065] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans';
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.style.display = 'none'; });
+        document.body.appendChild(modal);
+      }
+
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      const rowCard = (k, v, mono = false) => `
+        <div class="p-2.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
+          <div class="text-[8.5px] font-black uppercase tracking-wider text-zinc-400 mb-0.5">${esc(k)}</div>
+          <div class="text-[11px] font-bold text-zinc-900 break-words ${mono ? 'font-mono text-[10px]' : ''}">${esc(v || '—')}</div>
+        </div>`;
+
+      const attrRowsHtml = m.attrFields.length > 0 ? `
+        <div class="space-y-1.5">
+          <div class="text-[9.5px] font-black uppercase tracking-wider text-zinc-500">Campos de Atributos (${m.attrFields.length})</div>
+          <div class="max-h-40 overflow-y-auto border border-zinc-200 rounded-xl">
+            <table class="w-full text-[10.5px] border-collapse">
+              <thead class="bg-zinc-100 sticky top-0">
+                <tr><th class="p-2 text-left border-b border-zinc-200">Campo</th><th class="p-2 text-left border-b border-zinc-200">Tipo</th><th class="p-2 text-left border-b border-zinc-200">Ejemplo</th></tr>
+              </thead>
+              <tbody>
+                ${m.attrFields.map(f => `<tr class="border-b border-zinc-100 last:border-0">
+                  <td class="p-1.5 px-2 font-bold text-zinc-900">${esc(f.name)}</td>
+                  <td class="p-1.5 px-2 text-zinc-500">${esc(f.type)}</td>
+                  <td class="p-1.5 px-2 font-mono text-[9.5px] text-zinc-600">${esc(f.sample)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>` : '';
+
+      const specCards = layer.type === 'vector' ? `
+        ${rowCard('Geometría', m.geometryTypes)}
+        ${rowCard('Entidades (Features)', `${m.featureCount} registros`)}
+        ${rowCard('Simbología / Vértices', `${m.symbologyType}${m.vertexCount ? ' · ' + m.vertexCount + ' vértices' : ''}`)}
+      ` : (layer.isWMS ? `
+        ${rowCard('Capa WMS', layer.wmsLayerName || '—', true)}
+        ${rowCard('URL Servicio', m.storageUrl || '—', true)}
+      ` : `
+        ${rowCard('Dimensiones (px)', `${m.width || '—'} × ${m.height || '—'} px`)}
+        ${rowCard('Bandas / Tipo de Dato', `${m.bands} banda(s)${m.dataTypeText ? ' · ' + m.dataTypeText : ''}`)}
+        ${rowCard('Tamaño de Píxel / NoData', `${m.pixelSizeText || '—'} · NoData: ${m.noDataVal}`)}
+      `);
+
+      window._lastLayerFullMetadataJson = JSON.stringify(m, null, 2);
+
+      modal.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-zinc-200">
+          <div class="p-5 bg-zinc-900 text-white flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-indigo-500 text-white text-[9px] font-black uppercase">${esc(m.typeLabel)}</span>
+                <span class="px-2 py-0.5 rounded bg-white/15 text-zinc-200 text-[9px] font-mono font-bold">${esc(m.crsCode)}</span>
+              </div>
+              <h3 class="text-sm font-black tracking-tight truncate mt-1.5">${esc(m.name)}</h3>
+            </div>
+            <button onclick="document.getElementById('layerFullMetadataModal').style.display='none'" class="w-8 h-8 rounded-full hover:bg-white/15 flex items-center justify-center text-zinc-300 shrink-0">
+              <span class="material-symbols-outlined text-base">close</span>
+            </button>
+          </div>
+          <div class="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+            <div class="p-3.5 bg-indigo-50/70 rounded-xl border border-indigo-200 space-y-2">
+              <div class="text-[9.5px] font-black uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px]">public</span> Sistema de Referencia Espacial (CRS)
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${rowCard('Código EPSG / CRS', m.crsCode, true)}
+                ${rowCard('Sistema / Proyección', m.crsName)}
+                ${rowCard('Datum / Elipsoide', m.datum)}
+                ${rowCard('Tipo y Unidades', `${m.crsType} · ${m.units}`)}
+              </div>
+              ${m.geoCitation ? `<div class="text-[10px] text-indigo-950 font-medium"><strong>Citación GeoTIFF:</strong> ${esc(m.geoCitation)}</div>` : ''}
+              ${m.coordInfoNote ? `<div class="text-[10px] text-indigo-950 font-medium"><strong>Nota CRS de capa:</strong> ${esc(m.coordInfoNote)}</div>` : ''}
+              ${m.proj4Def ? `<div class="p-2 bg-white/90 rounded-lg border border-indigo-200/80 font-mono text-[9.5px] text-zinc-700 break-all"><strong>PROJ4:</strong> ${esc(m.proj4Def)}</div>` : ''}
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-[9.5px] font-black uppercase tracking-wider text-zinc-500">Propiedades Generales y Extensión</div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                ${rowCard('Formato', m.formatLabel)}
+                ${rowCard('Visibilidad / Opacidad', `${m.visible ? 'Visible' : 'Oculta'} · ${m.opacityPct}%`)}
+                ${rowCard('Fuente / Origen', `${m.sourceText || 'Local'}${m.sourceYear ? ' (' + m.sourceYear + ')' : ''}`)}
+                ${specCards}
+                ${rowCard('Extensión (WGS84)', m.extentText || '—', true)}
+                ${rowCard('Centroide', m.centroidText || '—', true)}
+                ${rowCard('Área / Dimensión Envolvente', m.approxSizeText || '—')}
+              </div>
+            </div>
+
+            ${m.storageUrl || m.dbId ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${m.dbId ? rowCard('ID en Base de Datos', m.dbId, true) : ''}
+              ${m.storageUrl ? rowCard('Almacenamiento / URL', m.storageUrl, true) : ''}
+            </div>` : ''}
+
+            ${attrRowsHtml}
+          </div>
+          <div class="p-4 border-t border-zinc-100 bg-zinc-50 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="copyLayerMetadataJson()" class="px-3.5 py-2 bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-800 text-[11px] font-bold rounded-xl flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[14px]">content_copy</span> Copiar Metadatos (JSON)
+              </button>
+              ${layer.type === 'raster' && !layer.isWMS ? `
+              <button type="button" onclick="document.getElementById('layerFullMetadataModal').style.display='none'; openRasterMetadataInspector(); if(document.getElementById('rmMetaLayerSelect')){document.getElementById('rmMetaLayerSelect').value='${layer.id}'; inspectSelectedRasterMetadata('${layer.id}');}" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-xl flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[14px]">analytics</span> Estadísticas por Banda
+              </button>` : ''}
+            </div>
+            <button type="button" onclick="document.getElementById('layerFullMetadataModal').style.display='none'" class="px-5 py-2 bg-zinc-900 hover:bg-black text-white text-[11px] font-bold rounded-xl">Cerrar</button>
+          </div>
+        </div>`;
+      modal.style.display = 'flex';
+    }
+    window.openLayerMetadataModal = openLayerMetadataModal;
+
+    function copyLayerMetadataJson() {
+      const txt = window._lastLayerFullMetadataJson || '';
+      if (!txt) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(txt).then(() => toast('Metadatos copiados al portapapeles.', 'success')).catch(() => {});
+      }
+    }
+
+    function ctxOpenLayerMetadata() {
+      hideContextMenu();
+      if (state.ctxLayerId != null) openLayerMetadataModal(state.ctxLayerId);
+    }
+    window.ctxOpenLayerMetadata = ctxOpenLayerMetadata;
+
     // ══════════════════════════════════════════
     //  CONTEXT MENU LOGIC
     // ══════════════════════════════════════════
@@ -42424,6 +42806,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       state.ctxLayerId = id;
       const layer = state.layers.find(l => l.id === id);
       const menu = document.getElementById('layerContextMenu');
+      const meta = layer ? _collectLayerFullMetadata(layer) : null;
+      if (meta) {
+        const tEl = document.getElementById('ctxMetaTitle');
+        const bEl = document.getElementById('ctxMetaTypeBadge');
+        const cEl = document.getElementById('ctxMetaCrsLine');
+        const eEl = document.getElementById('ctxMetaExtraLine');
+        if (tEl) tEl.textContent = meta.name;
+        if (bEl) bEl.textContent = meta.typeLabel;
+        if (cEl) cEl.textContent = `CRS: ${meta.crsCode} — ${meta.crsName}`;
+        if (eEl) {
+          eEl.textContent = layer.type === 'vector'
+            ? `${meta.geometryTypes} · ${meta.featureCount} entidades`
+            : (layer.isWMS ? `WMS: ${layer.wmsLayerName || 'Servicio OGC'}` : `${meta.width || '—'}×${meta.height || '—'} px · ${meta.bands} bandas${meta.pixelSizeText ? ' · ' + meta.pixelSizeText : ''}`);
+        }
+      }
       menu.style.display = 'block';
 
       // Only show 3D button for raster layers
@@ -42462,8 +42859,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       let left = rect.right + 10;
       
       // Flip if overflow
-      if (left + 200 > window.innerWidth) left = rect.left - 210;
-      if (top + 400 > window.innerHeight) top = window.innerHeight - 410;
+      const menuW = menu.offsetWidth || 245;
+      const menuH = menu.offsetHeight || 440;
+      if (left + menuW > window.innerWidth - 8) left = Math.max(8, rect.left - menuW - 8);
+      if (top + menuH > window.innerHeight - 8) top = Math.max(8, window.innerHeight - menuH - 8);
       
       menu.style.top = top + 'px';
       menu.style.left = left + 'px';
