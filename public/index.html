@@ -9828,6 +9828,51 @@
               <input type="number" id="singleVectorIdwPower" value="2" min="0.5" max="6" step="0.5" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs font-bold text-zinc-900 outline-none">
             </div>
           </div>
+          <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-zinc-100">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Extensión de Interpolación</label>
+              <select id="singleVectorIdwExtentMode" onchange="document.getElementById('singleVectorIdwExtentLayerWrap')?.classList.toggle('hidden', this.value !== 'layer')" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="points" selected>Extensión de la capa de puntos (+12%)</option>
+                <option value="map_view">Extensión de la vista actual del mapa</option>
+                <option value="clip_layer">Igual a la capa de recorte elegida</option>
+                <option value="layer">Igual a otra capa de extensión</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Capa de Recorte (Opcional)</label>
+              <select id="singleVectorIdwClipLayer" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="">Sin recorte (toda la extensión)</option>
+              </select>
+            </div>
+          </div>
+          <div id="singleVectorIdwExtentLayerWrap" class="space-y-1 hidden">
+            <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Capa de Extensión (Bounding Box)</label>
+            <select id="singleVectorIdwExtentLayer" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-zinc-100">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Sistema de Coordenadas (CRS)</label>
+              <select id="singleVectorIdwCrs" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-semibold outline-none">
+                <option value="EPSG:4326" selected>EPSG:4326 — WGS 84 (Geográficas)</option>
+                <option value="EPSG:9377">EPSG:9377 — MAGNA-SIRGAS Origen Nacional</option>
+                <option value="EPSG:3116">EPSG:3116 — MAGNA-SIRGAS Colombia Bogotá</option>
+                <option value="EPSG:3115">EPSG:3115 — MAGNA-SIRGAS Colombia Oeste</option>
+                <option value="EPSG:3117">EPSG:3117 — MAGNA-SIRGAS Colombia Este-Central</option>
+                <option value="EPSG:3118">EPSG:3118 — MAGNA-SIRGAS Colombia Este</option>
+                <option value="EPSG:32617">EPSG:32617 — WGS 84 UTM Zona 17N</option>
+                <option value="EPSG:32618">EPSG:32618 — WGS 84 UTM Zona 18N</option>
+                <option value="EPSG:32619">EPSG:32619 — WGS 84 UTM Zona 19N</option>
+                <option value="EPSG:32717">EPSG:32717 — WGS 84 UTM Zona 17S</option>
+                <option value="EPSG:32718">EPSG:32718 — WGS 84 UTM Zona 18S</option>
+                <option value="EPSG:3857">EPSG:3857 — Web Mercator</option>
+                <option value="EPSG:25830">EPSG:25830 — ETRS89 UTM Zona 30N</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Nombre del Resultado</label>
+              <input type="text" id="singleVectorIdwOutName" placeholder="Ej: Interpolacion_IDW" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 text-xs font-bold text-zinc-900 outline-none focus:ring-1 focus:ring-amber-500">
+            </div>
+          </div>
         </div>
 
         <!-- Dynamic Option: Cuñas / Sectores Direccionales (Wedges) -->
@@ -30406,7 +30451,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         strokeWidth: strokeWidth,
         mapLayer: null,
         bounds: null,
-        coordInfo: 'WGS84 (Shapefile-js)',
+        coordInfo: opts.coordInfo || 'WGS84 (Shapefile-js)',
+        epsg: opts.epsg || '',
+        crs: opts.crs || '',
         showLabels: opts.showLabels || false,
         labelField: opts.labelField || '',
         labelSize: opts.labelSize || 12,
@@ -58897,6 +58944,36 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (idwField) idwField.value = numKey;
                 if (cartoF) cartoF.value = numKey;
             }
+            // Poblar capas de extensión y recorte para Interpolación IDW
+            const idwExtSel = document.getElementById('singleVectorIdwExtentLayer');
+            const idwClipSel = document.getElementById('singleVectorIdwClipLayer');
+            const idwCrsSel = document.getElementById('singleVectorIdwCrs');
+            const idwNameInp = document.getElementById('singleVectorIdwOutName');
+            if (idwExtSel) {
+                const allExtLayers = (state.layers || []).filter(l => l.geoJson || l.bounds);
+                idwExtSel.innerHTML = allExtLayers.map(l => `<option value="${l.id}">${l.name} (${l.type === 'raster' ? 'Ráster' : 'Vector'})</option>`).join('') || '<option value="">Sin capas disponibles</option>';
+            }
+            if (idwClipSel) {
+                const polyLayers = vectorLayers.filter(l => l.id !== lid);
+                const fallbackAll = polyLayers.length > 0 ? polyLayers : vectorLayers;
+                idwClipSel.innerHTML = '<option value="">Sin recorte (toda la extensión)</option>' +
+                    fallbackAll.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+            }
+            if (idwCrsSel && lyr) {
+                const rawSrcCrs = String(lyr.epsg || lyr.crs || 'EPSG:4326').toUpperCase();
+                if (Array.from(idwCrsSel.options).some(o => o.value === rawSrcCrs)) {
+                    idwCrsSel.value = rawSrcCrs;
+                }
+            }
+            if (idwNameInp) {
+                idwNameInp.value = '';
+                const fz = idwField?.value || 'z';
+                idwNameInp.placeholder = lyr ? `IDW_${fz}_${lyr.name}` : 'Resultado_Interpolacion_IDW';
+            }
+            const extModeSel = document.getElementById('singleVectorIdwExtentMode');
+            if (extModeSel) {
+                document.getElementById('singleVectorIdwExtentLayerWrap')?.classList.toggle('hidden', extModeSel.value !== 'layer');
+            }
         };
         sel.onchange = _syncFieldSelects;
         _syncFieldSelects();
@@ -60530,6 +60607,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const outMode = document.getElementById('singleVectorIdwOutput')?.value || 'isobands';
                 const nBreaks = Math.max(3, Math.min(20, parseInt(document.getElementById('singleVectorIdwBreaks')?.value || '6', 10) || 6));
                 const power = Math.max(0.5, parseFloat(document.getElementById('singleVectorIdwPower')?.value || '2') || 2);
+                const extentMode = document.getElementById('singleVectorIdwExtentMode')?.value || 'points';
+                const clipLayerId = document.getElementById('singleVectorIdwClipLayer')?.value || '';
+                const extLayerId = document.getElementById('singleVectorIdwExtentLayer')?.value || '';
+                const targetCrs = document.getElementById('singleVectorIdwCrs')?.value || 'EPSG:4326';
+                const customOutName = (document.getElementById('singleVectorIdwOutName')?.value || '').trim();
                 if (!zField) throw new Error('Selecciona el campo numérico Z a interpolar.');
 
                 const rawFeats = Array.isArray(layer.geoJson.features) ? layer.geoJson.features : [layer.geoJson];
@@ -60562,11 +60644,156 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const ramp = ['#2563eb', '#06b6d4', '#10b981', '#84cc16', '#eab308', '#f97316', '#dc2626'];
                 const pickColor = (t) => ramp[Math.min(ramp.length - 1, Math.max(0, Math.floor(t * (ramp.length - 0.001))))];
 
-                const bb = turf.bbox(layer.geoJson);
-                const spanX = Math.max(0.002, bb[2] - bb[0]);
-                const spanY = Math.max(0.002, bb[3] - bb[1]);
-                const padX = spanX * 0.12, padY = spanY * 0.12;
-                const extBb = [bb[0] - padX, bb[1] - padY, bb[2] + padX, bb[3] + padY];
+                const _layerToBbox = (refLyr) => {
+                    if (!refLyr) return null;
+                    if (refLyr.geoJson) {
+                        try { return turf.bbox(refLyr.geoJson); } catch (_) {}
+                    }
+                    const nb = typeof getNormalizedLayerBounds === 'function' ? getNormalizedLayerBounds(refLyr) : refLyr.bounds;
+                    if (nb && typeof nb.getWest === 'function' && nb.isValid()) {
+                        return [nb.getWest(), nb.getSouth(), nb.getEast(), nb.getNorth()];
+                    }
+                    return null;
+                };
+
+                const clipLyr = clipLayerId ? state.layers.find(l => String(l.id) === String(clipLayerId)) : null;
+                const extLyr = extLayerId ? state.layers.find(l => String(l.id) === String(extLayerId)) : null;
+
+                let extBb = null;
+                if (extentMode === 'map_view' && state.map) {
+                    const vb = typeof _getMainMapVisibleBounds === 'function' ? _getMainMapVisibleBounds() : state.map.getBounds();
+                    if (vb && vb.isValid()) extBb = [vb.getWest(), vb.getSouth(), vb.getEast(), vb.getNorth()];
+                } else if (extentMode === 'clip_layer') {
+                    if (!clipLyr) throw new Error('Selecciona la capa de recorte para usar su extensión.');
+                    extBb = _layerToBbox(clipLyr);
+                } else if (extentMode === 'layer') {
+                    if (!extLyr) throw new Error('Selecciona la capa de extensión.');
+                    extBb = _layerToBbox(extLyr);
+                }
+                if (!extBb || extBb.length < 4 || !extBb.every(Number.isFinite)) {
+                    const bb = turf.bbox(layer.geoJson);
+                    const spanX = Math.max(0.002, bb[2] - bb[0]);
+                    const spanY = Math.max(0.002, bb[3] - bb[1]);
+                    const padX = spanX * 0.12, padY = spanY * 0.12;
+                    extBb = [bb[0] - padX, bb[1] - padY, bb[2] + padX, bb[3] + padY];
+                }
+
+                // Preparar máscaras poligonales si se eligió capa de recorte
+                let clipMasks = [];
+                if (clipLyr?.geoJson) {
+                    const cFeats = Array.isArray(clipLyr.geoJson.features) ? clipLyr.geoJson.features : [clipLyr.geoJson];
+                    clipMasks = cFeats.filter(f => f?.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'));
+                    if (clipMasks.length === 0) {
+                        const cbb = _layerToBbox(clipLyr);
+                        if (cbb) clipMasks = [turf.bboxPolygon(cbb)];
+                    }
+                }
+
+                const _applyClipToFeatures = (feats, modeType) => {
+                    if (!clipMasks || clipMasks.length === 0) return feats;
+                    const clipped = [];
+                    if (modeType === 'isolines') {
+                        const polyBnds = [];
+                        clipMasks.forEach(pm => {
+                            try {
+                                const ln = turf.polygonToLine(pm);
+                                if (ln?.type === 'FeatureCollection') polyBnds.push(...ln.features);
+                                else if (ln) polyBnds.push(ln);
+                            } catch (_) {}
+                        });
+                        for (const f of feats) {
+                            const lines = f.geometry?.type === 'MultiLineString'
+                                ? f.geometry.coordinates.map(coords => turf.lineString(coords, f.properties))
+                                : [f];
+                            for (const ln of lines) {
+                                try {
+                                    let pieces = [ln];
+                                    for (const bnd of polyBnds) {
+                                        const nextPieces = [];
+                                        for (const pc of pieces) {
+                                            try {
+                                                const sp = turf.lineSplit(pc, bnd);
+                                                if (sp?.features?.length) nextPieces.push(...sp.features);
+                                                else nextPieces.push(pc);
+                                            } catch (_) { nextPieces.push(pc); }
+                                        }
+                                        pieces = nextPieces;
+                                    }
+                                    for (const pc of pieces) {
+                                        const coords = pc.geometry?.coordinates || [];
+                                        if (coords.length < 2) continue;
+                                        const mid = coords[Math.floor(coords.length / 2)];
+                                        const inside = clipMasks.some(pm => { try { return turf.booleanPointInPolygon(turf.point(mid), pm); } catch (_) { return false; } });
+                                        if (inside) {
+                                            pc.properties = { ...(f.properties || {}) };
+                                            clipped.push(pc);
+                                        }
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+                    } else {
+                        for (const f of feats) {
+                            for (const pm of clipMasks) {
+                                try {
+                                    const inter = turf.intersect(f, pm);
+                                    if (inter && inter.geometry) {
+                                        inter.properties = { ...(f.properties || {}) };
+                                        clipped.push(inter);
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+                    }
+                    return clipped;
+                };
+
+                const _stampResultCrsAndSave = async (outFeats, defaultTitle, styleOpts) => {
+                    if (typeof proj4 !== 'undefined') {
+                        proj4.defs('EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs');
+                        proj4.defs('EPSG:3857', '+proj=merc +a=6378137 +b=6378137 +lat_ts=0.0 +lon_0=0.0 +x_0=0.0 +y_0=0 +k=1.0 +units=m +nadgrids=@null +wktext +no_defs');
+                        proj4.defs('EPSG:9377', '+proj=tmerc +lat_0=4.0 +lon_0=-73.0 +k=0.9992 +x_0=5000000 +y_0=2000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+                        proj4.defs('EPSG:3116', '+proj=tmerc +lat_0=4.596200416666666 +lon_0=-74.07750791666666 +k=1 +x_0=1000000 +y_0=1000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+                        proj4.defs('EPSG:3115', '+proj=tmerc +lat_0=4.596200416666666 +lon_0=-77.07750791666666 +k=1 +x_0=1000000 +y_0=1000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+                        proj4.defs('EPSG:3117', '+proj=tmerc +lat_0=4.596200416666666 +lon_0=-71.07750791666666 +k=1 +x_0=1000000 +y_0=1000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+                        proj4.defs('EPSG:3118', '+proj=tmerc +lat_0=4.596200416666666 +lon_0=-68.07750791666666 +k=1 +x_0=1000000 +y_0=1000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+                        proj4.defs('EPSG:32617', '+proj=utm +zone=17 +datum=WGS84 +units=m +no_defs');
+                        proj4.defs('EPSG:32618', '+proj=utm +zone=18 +datum=WGS84 +units=m +no_defs');
+                        proj4.defs('EPSG:32619', '+proj=utm +zone=19 +datum=WGS84 +units=m +no_defs');
+                        proj4.defs('EPSG:32717', '+proj=utm +zone=17 +south +datum=WGS84 +units=m +no_defs');
+                        proj4.defs('EPSG:32718', '+proj=utm +zone=18 +south +datum=WGS84 +units=m +no_defs');
+                        proj4.defs('EPSG:25830', '+proj=utm +zone=30 +ellps=GRS80 +units=m +no_defs');
+                        if (typeof ensureProj4Def === 'function' && targetCrs.startsWith('EPSG:')) {
+                            try { await ensureProj4Def(targetCrs.replace('EPSG:', '')); } catch (_) {}
+                        }
+                    }
+                    outFeats.forEach(ft => {
+                        if (!ft.properties) ft.properties = {};
+                        ft.properties.crs_resultado = targetCrs;
+                        if (targetCrs !== 'EPSG:4326' && typeof proj4 !== 'undefined') {
+                            try {
+                                const ctr = turf.centroid(ft).geometry.coordinates;
+                                const p = proj4('EPSG:4326', targetCrs, [ctr[0], ctr[1]]);
+                                ft.properties.crs_x = parseFloat(p[0].toFixed(3));
+                                ft.properties.crs_y = parseFloat(p[1].toFixed(3));
+                            } catch (_) {}
+                        }
+                    });
+                    const fc = turf.featureCollection(outFeats);
+                    fc.crs = { type: 'name', properties: { name: targetCrs } };
+                    const finalName = customOutName || defaultTitle;
+                    const created = await addVectorLayer(fc, finalName, {
+                        ...styleOpts,
+                        epsg: targetCrs,
+                        crs: targetCrs,
+                        coordInfo: targetCrs === 'EPSG:4326' ? 'EPSG:4326 (WGS 84)' : `${targetCrs} (visualización WGS84)`
+                    });
+                    if (created) {
+                        created.epsg = targetCrs;
+                        created.crs = targetCrs;
+                    }
+                    return { finalName, count: outFeats.length };
+                };
 
                 const breaks = [];
                 for (let k = 0; k <= nBreaks; k++) {
@@ -60587,10 +60814,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             color: pickColor(norm)
                         };
                     });
-                    await addVectorLayer(hexFc, `Malla IDW (${zField}) - ${layer.name}`, {
+                    const clippedHex = _applyClipToFeatures(hexFc.features, 'grid');
+                    if (clippedHex.length === 0) throw new Error('Ninguna celda de la malla quedó dentro de la capa de recorte.');
+                    const res = await _stampResultCrsAndSave(clippedHex, `Malla IDW (${zField}) - ${layer.name}`, {
                         color: '#f59e0b', fillOpacity: 0.55, strokeWidth: 1
                     });
-                    toast(`Malla IDW generada: ${hexFc.features.length} celdas.`, 'success');
+                    toast(`"${res.finalName}" generada: ${res.count} celdas (${targetCrs}).`, 'success');
                 } else {
                     const nx = 28, ny = 28;
                     const gridPts = [];
@@ -60605,17 +60834,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (outMode === 'isolines') {
                         const innerBreaks = breaks.slice(1, -1);
                         const iso = turf.isolines(ptGridFc, innerBreaks.length ? innerBreaks : breaks, { zProperty: 'z_val' });
-                        const valid = (iso?.features || []).filter(f => f?.geometry && f.geometry.coordinates?.length > 0);
+                        let valid = (iso?.features || []).filter(f => f?.geometry && f.geometry.coordinates?.length > 0);
                         valid.forEach((f, idx) => {
                             const zv = parseFloat(f.properties?.z_val ?? breaks[idx] ?? zMin);
                             const norm = (zv - zMin) / (zMax - zMin);
                             f.properties = { cota_z: zv, campo: zField, color: pickColor(norm) };
                         });
-                        if (valid.length === 0) throw new Error('No se generaron isolíneas en el rango actual.');
-                        await addVectorLayer(turf.featureCollection(valid), `Isolíneas IDW (${zField}) - ${layer.name}`, {
+                        valid = _applyClipToFeatures(valid, 'isolines');
+                        if (valid.length === 0) throw new Error('No se generaron isolíneas en el rango/recorte actual.');
+                        const res = await _stampResultCrsAndSave(valid, `Isolíneas IDW (${zField}) - ${layer.name}`, {
                             color: '#d97706', strokeWidth: 2.5
                         });
-                        toast(`Isolíneas IDW generadas: ${valid.length} curvas.`, 'success');
+                        toast(`"${res.finalName}" generada: ${res.count} curvas (${targetCrs}).`, 'success');
                     } else {
                         // Isobandas rellenas (con margen extra en extremos para cubrir 100% de la malla)
                         const bandBreaks = [zMin - 1, ...breaks.slice(1, -1), zMax + 1];
@@ -60633,10 +60863,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                                     color: pickColor(norm)
                                 };
                             });
-                            await addVectorLayer(turf.featureCollection(valid), `Isobandas IDW (${zField}) - ${layer.name}`, {
+                            valid = _applyClipToFeatures(valid, 'isobands');
+                            if (valid.length === 0) throw new Error('Ningún contorno quedó dentro de la capa de recorte.');
+                            const res = await _stampResultCrsAndSave(valid, `Isobandas IDW (${zField}) - ${layer.name}`, {
                                 color: '#f97316', fillOpacity: 0.5, strokeWidth: 1.5
                             });
-                            toast(`Isobandas IDW generadas: ${valid.length} contornos rellenos.`, 'success');
+                            toast(`"${res.finalName}" generada: ${res.count} contornos (${targetCrs}).`, 'success');
                         } else {
                             // Fallback seguro a malla cuadrada IDW si turf.isobands devuelve vacío
                             const diagM = turf.distance([extBb[0], extBb[1]], [extBb[2], extBb[3]], { units: 'meters' });
@@ -60645,10 +60877,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                                 const zv = evalIdw(turf.centroid(cell).geometry.coordinates);
                                 cell.properties = { cell_id: idx + 1, [`idw_${zField}`]: parseFloat(zv.toFixed(3)), color: pickColor((zv - zMin) / (zMax - zMin)) };
                             });
-                            await addVectorLayer(sqFc, `Isobandas IDW (${zField}) - ${layer.name}`, {
+                            const clippedSq = _applyClipToFeatures(sqFc.features, 'isobands');
+                            if (clippedSq.length === 0) throw new Error('Ninguna celda quedó dentro de la capa de recorte.');
+                            const res = await _stampResultCrsAndSave(clippedSq, `Isobandas IDW (${zField}) - ${layer.name}`, {
                                 color: '#f97316', fillOpacity: 0.5, strokeWidth: 1
                             });
-                            toast(`Superficie IDW generada: ${sqFc.features.length} celdas.`, 'success');
+                            toast(`"${res.finalName}" generada: ${res.count} celdas (${targetCrs}).`, 'success');
                         }
                     }
                 }
