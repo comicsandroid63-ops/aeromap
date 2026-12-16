@@ -47962,7 +47962,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const curRefs = _readLayoutBoxMm('layoutReferencesContainer', 'references');
             if (!curRefs) return;
 
-            const neededH = _measureReferencesNeededMm(curRefs.width);
+            let neededH = _measureReferencesNeededMm(curRefs.width);
             const mapBox = layoutConfig.elements?.mapFrame !== false ? _readLayoutBoxMm('layoutMapFrame', 'mapFrame') : null;
             const ovBox = layoutConfig.elements?.overview !== false ? _readLayoutBoxMm('layoutOverviewContainer', 'overview') : null;
             const metaBox = layoutConfig.elements?.metadata !== false ? _readLayoutBoxMm('layoutMetadataContainer', 'metadata') : null;
@@ -47971,6 +47971,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const titleBox = layoutConfig.elements?.title === true ? _readLayoutBoxMm('layoutTitleContainer', 'titleProps') : null;
             const scaleBox = layoutConfig.elements?.scale !== false ? _readLayoutBoxMm('layoutScaleContainer', 'scale') : null;
             const compassBox = layoutConfig.elements?.compass !== false ? _readLayoutBoxMm('layoutCompass', 'compass') : null;
+
+            // Si en modo vertical la Leyenda tiene espacio libre debajo y Referencias está en la columna derecha,
+            // mover Referencias debajo de la Leyenda para eliminar huecos vacíos y balancear columnas.
+            if (dims.h > dims.w && legBox && curRefs.left > legBox.left + legBox.width - 5) {
+                const legContentH = _measureLegendNeededMm(legBox.width);
+                const refsLeftH = _measureReferencesNeededMm(legBox.width);
+                if (legBox.top + legContentH + gap + refsLeftH <= maxBottom + 4 || legBox.height > legContentH + 12) {
+                    legBox.height = Math.max(28, legContentH);
+                    _writeLayoutBoxMm('layoutLegendContainer', 'legend', legBox);
+                    curRefs.left = legBox.left;
+                    curRefs.width = legBox.width;
+                    curRefs.top = legBox.top + legBox.height + gap;
+                    curRefs.height = refsLeftH;
+                    neededH = refsLeftH;
+                }
+            }
 
             const minTopAllowed = titleBox ? (titleBox.top + titleBox.height + 3) : margin;
             const minMapH = 65;
@@ -48503,7 +48519,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const rightWithRefsNeedH = rightBoxesMeta.reduce((acc, b) => acc + b.prefH, 0) + Math.max(0, rightBoxesMeta.length - 1) * gap;
 
                 const leftStackedH = (hasLegend && hasRefs) ? (legMeasure.h + gap + refsLeftH) : legMeasure.h;
-                const placeRefsUnderLegend = Boolean(hasLegend && hasRefs && rightWithoutRefsMeta.length > 0 && leftStackedH <= Math.max(rightWithoutRefsNeedH + 14, rightWithRefsNeedH - 6));
+                const twoColMaxH = Math.max(leftStackedH, rightWithoutRefsNeedH);
+                const oneColMaxH = Math.max(legMeasure.h, rightWithRefsNeedH);
+                const placeRefsUnderLegend = Boolean(hasLegend && hasRefs && rightWithoutRefsMeta.length > 0 && twoColMaxH <= oneColMaxH + 4);
 
                 const activeRightMeta = placeRefsUnderLegend ? rightWithoutRefsMeta : rightBoxesMeta;
                 const activeRightNeedH = placeRefsUnderLegend ? rightWithoutRefsNeedH : rightWithRefsNeedH;
@@ -48543,7 +48561,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             height: refsH
                         });
                     } else {
-                        const compactLegH = (legMeasure.h + 14 < bottomH) ? Math.max(30, legMeasure.h + 2) : bottomH;
+                        const compactLegH = Math.max(28, Math.min(bottomH, legMeasure.h + 1));
                         _writeLayoutBoxMm('layoutLegendContainer', 'legend', {
                             top: bottomTop,
                             left: margin,
