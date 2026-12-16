@@ -249,8 +249,12 @@
     .leaflet-tile-container img {
       outline: none !important;
       border: none !important;
-      margin: -1px !important;
-      padding: 1px !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      box-sizing: content-box !important;
+    }
+    #layoutModal #layoutMapContainer.leaflet-container {
+      background: #1a1a1e !important;
     }
     .crisp-tiles .leaflet-tile {
       image-rendering: pixelated !important;
@@ -49181,6 +49185,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.layoutLayersGroup = null;
 
     function ensureLayoutMapInit() {
+        if (typeof L !== 'undefined' && L.GridLayer && !L.GridLayer.prototype._tileSeamFixed) {
+            const origInitTile = L.GridLayer.prototype._initTile;
+            L.GridLayer.prototype._initTile = function(tile) {
+                origInitTile.call(this, tile);
+                if (tile && tile.tagName === 'IMG') {
+                    const sz = this.getTileSize();
+                    tile.style.width = (sz.x + 1) + 'px';
+                    tile.style.height = (sz.y + 1) + 'px';
+                }
+            };
+            L.GridLayer.prototype._tileSeamFixed = true;
+        }
         const container = document.getElementById('layoutMapContainer');
         if (!container) return;
 
