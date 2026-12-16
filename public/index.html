@@ -42014,10 +42014,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
     function updateRasterBandUI(layer) {
       const $container = document.getElementById('rasterBandConfig');
-      if (!$container) return;
+      if (!$container || !layer) return;
+      layer.rendererParams = layer.rendererParams || {};
+      if (!Array.isArray(layer.rendererParams.bands) || layer.rendererParams.bands.length === 0) {
+        layer.rendererParams.bands = [0];
+      }
+      const bandCount = Math.max(1, layer.bands || (layer._gridData?.bands?.length) || 1);
       let html = '';
       if (layer.renderer === 'rgb' || layer.renderer === 'multiband') {
-        const bands = layer.rendererParams?.bands || [0, 1, 2];
+        const bands = layer.rendererParams.bands.length >= 3 ? layer.rendererParams.bands : [0, Math.min(1, bandCount - 1), Math.min(2, bandCount - 1)];
         html = `
         <div class="flex flex-col gap-2">
           <label class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Combinaciones Rápidas (Presets)</label>
@@ -42033,7 +42038,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               <div class="flex flex-col gap-1">
                 <label class="text-[8px] font-bold text-zinc-400">${label}</label>
                 <select onchange="updateRasterBand(${i}, this.value)" class="bg-zinc-100 rounded p-1 text-[9px] border-none outline-none">
-                  ${Array.from({length: Math.max(3, layer.bands || 3)}, (_, bIdx) => `<option value="${bIdx}" ${bands[i] == bIdx ? 'selected' : ''}>B${bIdx+1} ${getBandNameHint(layer, bIdx)}</option>`).join('')}
+                  ${Array.from({length: Math.max(bandCount, 1)}, (_, bIdx) => `<option value="${bIdx}" ${bands[i] == bIdx ? 'selected' : ''}>B${bIdx+1} ${getBandNameHint(layer, bIdx)}</option>`).join('')}
                 </select>
               </div>`).join('')}
           </div>
@@ -42043,29 +42048,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         html = `<div class="flex flex-col gap-1">
           <label class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Banda</label>
           <select onchange="updateRasterBand(0, this.value)" class="bg-zinc-100 rounded p-1 text-[10px] font-bold border-none outline-none">
-            ${Array.from({length: layer.bands}, (_, bIdx) => `<option value="${bIdx}" ${band == bIdx ? 'selected' : ''}>Banda ${bIdx+1}</option>`).join('')}
+            ${Array.from({length: bandCount}, (_, bIdx) => `<option value="${bIdx}" ${band == bIdx ? 'selected' : ''}>Banda ${bIdx+1}</option>`).join('')}
           </select></div>`;
         if (layer.renderer === 'pseudocolor') {
-          const ramps = [
-            'viridis', 'magma', 'inferno', 'plasma', 'cividis', 'turbo', 'spectral', 
-            'blues', 'greens', 'greys', 'oranges', 'purples', 'reds', 
-            'brbg', 'prgn', 'piyg', 'rdbu', 'rdgy', 'rdpu', 'rdylbu', 'rdylgn', 
-            'bugn', 'bupu', 'gnbu', 'orrd', 'pubu', 'pubugn', 'puor', 'purd', 
-            'ylgn', 'ylgnbu', 'ylorbr', 'ylorrd', 'mako', 'rocket'
-          ];
+          const ramps = Object.keys(COLOR_RAMPS);
+          const isInv = !!layer.rendererParams.invert;
           html += `<div class="flex flex-col gap-1 mt-2">
             <div class="grid grid-cols-2 gap-2 mb-1">
               <div class="flex flex-col gap-0.5">
                 <label class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Interpolación</label>
                 <select onchange="updateRasterInterpolation(this.value)" class="bg-zinc-100 rounded p-1 text-[9px] font-bold border-none outline-none">
-                  <option value="linear" ${layer.rendererParams.interpolation === 'linear' ? 'selected' : ''}>Lineal</option>
+                  <option value="linear" ${(layer.rendererParams.interpolation || 'linear') === 'linear' ? 'selected' : ''}>Lineal</option>
                   <option value="discrete" ${layer.rendererParams.interpolation === 'discrete' ? 'selected' : ''}>Discreto</option>
                   <option value="exact" ${layer.rendererParams.interpolation === 'exact' ? 'selected' : ''}>Exacto</option>
                 </select>
               </div>
                <div class="flex flex-col gap-0.5">
                 <label class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Invertir</label>
-                <button onclick="toggleInvertColormap()" class="h-full bg-zinc-100 rounded flex items-center justify-center hover:bg-zinc-200" title="Invertir rampa">
+                <button onclick="toggleInvertColormap()" class="h-full rounded flex items-center justify-center transition-colors ${isInv ? 'bg-zinc-900 text-white' : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800'}" title="Invertir rampa">
                   <span class="material-symbols-outlined text-[14px]">swap_vert</span>
                 </button>
               </div>
@@ -42074,7 +42074,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             <label class="text-[8px] font-bold text-zinc-400 uppercase tracking-widest">Rampa de Color</label>
             <div class="flex gap-2">
               <select onchange="updateRasterColormap(this.value)" class="flex-1 bg-zinc-100 rounded p-1 text-[10px] font-bold border-none outline-none">
-                ${ramps.map(r => `<option value="${r}" ${layer.rendererParams.colormap === r ? 'selected' : ''}>${r.charAt(0).toUpperCase() + r.slice(1)}</option>`).join('')}
+                ${ramps.map(r => `<option value="${r}" ${(layer.rendererParams.colormap || 'viridis') === r ? 'selected' : ''}>${r.charAt(0).toUpperCase() + r.slice(1)}</option>`).join('')}
               </select>
             </div>
             <div class="flex flex-col gap-1 mt-2">
@@ -42214,42 +42214,79 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function toggleInvertColormap() {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
+      layer.rendererParams = layer.rendererParams || { bands: [0] };
       layer.rendererParams.invert = !layer.rendererParams.invert;
       layer.rendererParams.customColors = null;
-      renderRasterClassColorsUI(layer);
+      updateRasterBandUI(layer);
       rebuildRasterLayer(layer);
+      if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+    }
+
+    function _getGridBandRange(arr, noDataValue) {
+      let min = Infinity, max = -Infinity;
+      const n = arr ? arr.length : 0;
+      const step = n > 200000 ? Math.max(1, Math.floor(n / 100000)) : 1;
+      for (let i = 0; i < n; i += step) {
+        const v = arr[i];
+        if (Number.isFinite(v) && (noDataValue == null || Number.isNaN(noDataValue) || Math.abs(v - noDataValue) > 1e-6) && v > -1e29 && v < 1e29) {
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+      }
+      if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 1 };
+      return { min, max };
     }
 
     async function updateRasterRangeDisplay(layer) {
       const minEl = document.getElementById('rasterMinVal');
       const maxEl = document.getElementById('rasterMaxVal');
-      if (!minEl || !maxEl) return;
+      const modMinEl = document.getElementById('modalRasterMinVal');
+      const modMaxEl = document.getElementById('modalRasterMaxVal');
+      if (!minEl && !maxEl && !modMinEl && !modMaxEl) return;
+      const setRangeText = (mn, mx) => {
+        const mnTxt = Number(mn).toFixed(2);
+        const mxTxt = Number(mx).toFixed(2);
+        if (minEl) minEl.textContent = mnTxt;
+        if (maxEl) maxEl.textContent = mxTxt;
+        if (modMinEl) modMinEl.textContent = mnTxt;
+        if (modMaxEl) modMaxEl.textContent = mxTxt;
+      };
       if (!layer.rasters) {
+        if (layer._gridData) {
+          const gd = layer._gridData;
+          const bIdx = layer.rendererParams?.bands?.[0] || 0;
+          const arr = (gd.bands && gd.bands[bIdx]) || gd.values;
+          if (arr && arr.length) {
+            const r = (bIdx === 0 && Number.isFinite(gd.min) && Number.isFinite(gd.max))
+              ? { min: gd.min, max: gd.max }
+              : _getGridBandRange(arr, gd.noDataValue);
+            setRangeText(r.min, r.max);
+            renderRasterClassColorsUI(layer);
+          }
+          return;
+        }
         if (layer._geotiffTileLayer && typeof layer._geotiffTileLayer._getGlobalStats === 'function') {
           try {
             const st = await layer._geotiffTileLayer._getGlobalStats();
             if (st && st.minV != null && st.maxV != null && isFinite(st.minV) && isFinite(st.maxV)) {
-              minEl.textContent = Number(st.minV).toFixed(2);
-              maxEl.textContent = Number(st.maxV).toFixed(2);
+              setRangeText(st.minV, st.maxV);
               renderRasterClassColorsUI(layer);
             } else if (st && st.p2 != null && st.p98 != null) {
-              minEl.textContent = Number(st.p2).toFixed(2);
-              maxEl.textContent = Number(st.p98).toFixed(2);
+              setRangeText(st.p2, st.p98);
               renderRasterClassColorsUI(layer);
             }
           } catch (_) {}
         }
         return;
       }
-      const band = layer.rasters[layer.rendererParams.bands[0] || 0];
+      const band = layer.rasters[(layer.rendererParams?.bands?.[0]) || 0];
       const step = Math.max(1, Math.floor(band.length / 2000));
       let min = Infinity, max = -Infinity;
       for (let i = 0; i < band.length; i += step) {
         if (band[i] < min) min = band[i];
         if (band[i] > max) max = band[i];
       }
-      minEl.textContent = min.toFixed(2);
-      maxEl.textContent = max.toFixed(2);
+      setRangeText(min, max);
     }
 
     function updateRasterRenderer() {
@@ -42257,8 +42294,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (!layer) return;
       layer.renderer = document.getElementById('propRasterRenderer').value;
       layer.rendererParams = layer.rendererParams || {};
-      if (layer.renderer === 'rgb') layer.rendererParams.bands = layer.sensor?.defaultBands || [0, 1, 2];
-      if (layer.renderer === 'multiband' && (!layer.rendererParams.bands || layer.rendererParams.bands.length < 3)) layer.rendererParams.bands = layer.sensor?.defaultBands || [0,1,2];
+      if (!Array.isArray(layer.rendererParams.bands) || !layer.rendererParams.bands.length) layer.rendererParams.bands = [0];
+      if (layer.renderer === 'rgb') layer.rendererParams.bands = layer.sensor?.defaultBands || (layer.bands >= 3 ? [0, 1, 2] : [0, 0, 0]);
+      if (layer.renderer === 'multiband' && (!layer.rendererParams.bands || layer.rendererParams.bands.length < 3)) layer.rendererParams.bands = layer.sensor?.defaultBands || (layer.bands >= 3 ? [0, 1, 2] : [0, 0, 0]);
       if (layer.renderer === 'pseudocolor') {
         if (!layer.rendererParams.colormap) layer.rendererParams.colormap = 'viridis';
         if (!layer.rendererParams.classes || layer.rendererParams.classes < 2) layer.rendererParams.classes = 5;
@@ -42273,84 +42311,93 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function updateRasterBand(idx, bIdx) {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
-      layer.rendererParams.bands[idx] = parseInt(bIdx);
+      layer.rendererParams = layer.rendererParams || {};
+      if (!Array.isArray(layer.rendererParams.bands)) layer.rendererParams.bands = [0];
+      layer.rendererParams.bands[idx] = parseInt(bIdx, 10) || 0;
       if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
       rebuildRasterLayer(layer);
       if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) renderLayoutRasterChart();
-      saveLayerToDatabase(layer); // PERSISTIR
+      if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function updateRasterColormap(cmap) {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
+      layer.rendererParams = layer.rendererParams || { bands: [0] };
       layer.rendererParams.colormap = cmap;
       layer.rendererParams.customColors = null;
       renderRasterClassColorsUI(layer);
       rebuildRasterLayer(layer);
       if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) renderLayoutRasterChart();
-      saveLayerToDatabase(layer); // PERSISTIR
+      if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function updateRasterInterpolation(mode) {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
+      layer.rendererParams = layer.rendererParams || { bands: [0] };
       layer.rendererParams.interpolation = mode;
       rebuildRasterLayer(layer);
       if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) renderLayoutRasterChart();
-      saveLayerToDatabase(layer); // PERSISTIR
+      if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function updateRasterClasses(val) {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
-      layer.rendererParams.classes = parseInt(val);
+      layer.rendererParams = layer.rendererParams || { bands: [0] };
+      layer.rendererParams.classes = parseInt(val, 10) || 5;
       layer.rendererParams.customColors = null;
-      document.getElementById('rasterClassesVal').textContent = val;
+      const cv = document.getElementById('rasterClassesVal'); if (cv) cv.textContent = val;
       renderRasterClassColorsUI(layer);
       rebuildRasterLayer(layer);
       if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) renderLayoutRasterChart();
-      saveLayerToDatabase(layer);
+      if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+    }
+
+    function _applyInstantCssAdjustFilter(layer, br, ct) {
+      if (!layer) return;
+      const filterStr = (br === 0 && ct === 0) ? '' : `brightness(${Math.max(5, 100 + br)}%) contrast(${Math.max(5, 100 + ct)}%)`;
+      const target = layer._geotiffTileLayer || layer.mapLayer;
+      if (!target) return;
+      if (typeof target.setAdjustments === 'function') {
+        target.setAdjustments({ brightness: br, contrast: ct });
+      }
+      const container = (typeof target.getContainer === 'function') ? target.getContainer()
+        : (typeof target.getElement === 'function' ? target.getElement() : null);
+      if (container) {
+        container.style.filter = filterStr;
+      } else if (target.eachLayer) {
+        target.eachLayer(sub => {
+          if (typeof sub.setAdjustments === 'function') sub.setAdjustments({ brightness: br, contrast: ct });
+          const sc = (typeof sub.getContainer === 'function') ? sub.getContainer()
+            : (typeof sub.getElement === 'function' ? sub.getElement() : null);
+          if (sc) sc.style.filter = filterStr;
+        });
+      }
     }
 
     let _adjTo = null;
+    let _adjPendingLayerId = null;
     function applyRasterAdjustments() {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
-      layer.rendererParams = layer.rendererParams || {};
-      const br = parseInt(document.getElementById('propBrightness')?.value || 0);
-      const ct = parseInt(document.getElementById('propContrast')?.value || 0);
+      layer.rendererParams = layer.rendererParams || { bands: [0] };
+      const br = parseInt(document.getElementById('propBrightness')?.value || 0, 10) || 0;
+      const ct = parseInt(document.getElementById('propContrast')?.value || 0, 10) || 0;
       layer.rendererParams.brightness = br;
       layer.rendererParams.contrast = ct;
-      
-      // Aplicación instantánea por GPU sobre la capa activa
-      const updateFilterOnLayer = (lyr) => {
-        if (!lyr) return;
-        const target = lyr._geotiffTileLayer || lyr.mapLayer;
-        if (target) {
-          if (typeof target.setAdjustments === 'function') {
-            target.setAdjustments({ brightness: br, contrast: ct });
-          }
-          const container = (typeof target.getContainer === 'function') ? target.getContainer() : null;
-          if (container) {
-            container.style.filter = `brightness(${100 + br}%) contrast(${100 + ct}%)`;
-          } else if (target.eachLayer) {
-            target.eachLayer(sub => {
-              if (typeof sub.setAdjustments === 'function') sub.setAdjustments({ brightness: br, contrast: ct });
-              const sc = (typeof sub.getContainer === 'function') ? sub.getContainer() : null;
-              if (sc) sc.style.filter = `brightness(${100 + br}%) contrast(${100 + ct}%)`;
-            });
-          }
-        }
-      };
-      updateFilterOnLayer(layer);
+      _applyInstantCssAdjustFilter(layer, br, ct);
 
       clearTimeout(_adjTo);
+      _adjPendingLayerId = layer.id;
       _adjTo = setTimeout(() => {
-          if (layer.rasters) {
+          _adjPendingLayerId = null;
+          if (layer.rasters || layer._gridData) {
             rebuildRasterLayer(layer);
           }
           if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
-      }, 200);
+      }, 150);
     }
 
     window.applyPresetAntiGlare = function() {
@@ -42379,7 +42426,161 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (typeof toast === 'function') toast('Ajustes de imagen restablecidos', 'info');
     };
 
+    function _sampleColorRampRgb(cmap, norm, method, numCls, hasCustom) {
+      if (hasCustom && (method === 'discrete' || method === 'exact')) {
+        const clsIdx = Math.min(numCls - 1, Math.floor(norm * numCls));
+        const st = cmap[clsIdx] || cmap[0];
+        return [st[1], st[2], st[3]];
+      }
+      let effNorm = norm;
+      if (method === 'discrete') {
+        const clsIdx = Math.min(numCls - 1, Math.floor(effNorm * numCls));
+        effNorm = numCls > 1 ? (clsIdx / (numCls - 1)) : 0;
+      } else if (method === 'exact' && cmap.length <= 2) {
+        const clsIdx = Math.min(numCls - 1, Math.floor(effNorm * numCls));
+        effNorm = numCls > 1 ? (clsIdx / (numCls - 1)) : 0;
+      }
+      let low = cmap[0], high = cmap[cmap.length - 1];
+      for (let j = 0; j < cmap.length - 1; j++) {
+        if (effNorm >= cmap[j][0] && effNorm <= cmap[j + 1][0]) {
+          low = cmap[j]; high = cmap[j + 1]; break;
+        }
+      }
+      if (method === 'exact' && cmap.length > 2) {
+        return [low[1], low[2], low[3]];
+      }
+      const rSpan = (high[0] - low[0]) || 1;
+      const t = (effNorm - low[0]) / rSpan;
+      return [
+        Math.round(low[1] + (high[1] - low[1]) * t),
+        Math.round(low[2] + (high[2] - low[2]) * t),
+        Math.round(low[3] + (high[3] - low[3]) * t)
+      ];
+    }
+
+    function _renderGridRasterSymbologyCanvas(layer) {
+      const gd = layer._gridData;
+      const w = gd.width || layer.width || 128;
+      const h = gd.height || layer.height || 128;
+      const n = w * h;
+      const params = layer.rendererParams || {};
+      const renderer = layer.renderer || 'pseudocolor';
+      const noData = gd.noDataValue;
+      const isValidVal = (v) => Number.isFinite(v) && (noData == null || Number.isNaN(noData) || Math.abs(v - noData) > 1e-6) && v > -1e29 && v < 1e29;
+
+      const br = parseFloat(params.brightness || 0) || 0;
+      const ct = parseFloat(params.contrast || 0) || 0;
+      const brMul = Math.max(0.05, 1 + br / 100);
+      const ctVal = Math.max(-99, Math.min(99, ct)) * 2.55;
+      const cF = (259 * (ctVal + 255)) / (255 * (259 - ctVal));
+      const adj = (ch) => {
+        const v = cF * (ch * brMul - 128) + 128;
+        return v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
+      };
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.createImageData(w, h);
+      const out = imgData.data;
+
+      const bands = (Array.isArray(params.bands) && params.bands.length) ? params.bands : [0];
+      const getBandArr = (bIdx) => (gd.bands && gd.bands[bIdx]) || gd.values;
+
+      if (renderer === 'rgb' || renderer === 'multiband') {
+        const b0 = bands[0] || 0;
+        const b1 = bands[1] ?? Math.min(1, (gd.bands?.length || 1) - 1);
+        const b2 = bands[2] ?? Math.min(2, (gd.bands?.length || 1) - 1);
+        const rArr = getBandArr(b0), gArr = getBandArr(b1), bArr = getBandArr(b2);
+        const rRng = _getGridBandRange(rArr, noData);
+        const gRng = _getGridBandRange(gArr, noData);
+        const bRng = _getGridBandRange(bArr, noData);
+        const rSpan = Math.max(1e-9, rRng.max - rRng.min);
+        const gSpan = Math.max(1e-9, gRng.max - gRng.min);
+        const bSpan = Math.max(1e-9, bRng.max - bRng.min);
+        for (let i = 0; i < n; i++) {
+          const p = i * 4;
+          const rv = rArr[i], gv = gArr[i], bv = bArr[i];
+          if (!isValidVal(rv) || !isValidVal(gv) || !isValidVal(bv)) {
+            out[p + 3] = 0;
+            continue;
+          }
+          const nr = Math.max(0, Math.min(1, (rv - rRng.min) / rSpan)) * 255;
+          const ng = Math.max(0, Math.min(1, (gv - gRng.min) / gSpan)) * 255;
+          const nb = Math.max(0, Math.min(1, (bv - bRng.min) / bSpan)) * 255;
+          out[p] = adj(nr);
+          out[p + 1] = adj(ng);
+          out[p + 2] = adj(nb);
+          out[p + 3] = 235;
+        }
+      } else {
+        const bIdx = bands[0] || 0;
+        const arr = getBandArr(bIdx);
+        const rng = (bIdx === 0 && Number.isFinite(gd.min) && Number.isFinite(gd.max) && gd.max > gd.min)
+          ? { min: gd.min, max: gd.max }
+          : _getGridBandRange(arr, noData);
+        const span = Math.max(1e-9, rng.max - rng.min);
+        const invert = !!params.invert;
+        const method = params.interpolation || 'linear';
+        const hasCustom = Array.isArray(params.customColors) && params.customColors.length >= 2;
+        const numCls = hasCustom ? params.customColors.length : Math.max(2, parseInt(params.classes || 5, 10) || 5);
+
+        let cmap = COLOR_RAMPS[params.colormap || 'viridis'] || COLOR_RAMPS.viridis;
+        if (hasCustom) {
+          const cLen = params.customColors.length;
+          cmap = params.customColors.map((hex, ci) => {
+            const hNorm = String(hex || '#38bdf8').replace('#', '');
+            return [
+              cLen > 1 ? ci / (cLen - 1) : 0,
+              parseInt(hNorm.slice(0, 2), 16) || 0,
+              parseInt(hNorm.slice(2, 4), 16) || 0,
+              parseInt(hNorm.slice(4, 6), 16) || 0
+            ];
+          });
+        }
+
+        const isCategoricalRaw = (renderer === 'pseudocolor' && params.colormap === 'categorical' && !hasCustom && method === 'exact');
+        const hues = [[239,68,68],[59,130,246],[16,185,129],[245,158,11],[139,92,246],[236,72,153],[20,184,166]];
+
+        for (let i = 0; i < n; i++) {
+          const v = arr[i];
+          const p = i * 4;
+          if (!isValidVal(v)) {
+            out[p + 3] = 0;
+            continue;
+          }
+          let norm = Math.max(0, Math.min(1, (v - rng.min) / span));
+          if (invert && !hasCustom) norm = 1 - norm;
+          if (renderer === 'pseudocolor') {
+            if (isCategoricalRaw) {
+              const c = hues[Math.abs(Math.round(v)) % hues.length];
+              out[p] = adj(c[0]);
+              out[p + 1] = adj(c[1]);
+              out[p + 2] = adj(c[2]);
+            } else {
+              const rgb = _sampleColorRampRgb(cmap, norm, method, numCls, hasCustom);
+              out[p] = adj(rgb[0]);
+              out[p + 1] = adj(rgb[1]);
+              out[p + 2] = adj(rgb[2]);
+            }
+          } else {
+            const gVal = Math.round(norm * 255);
+            const gAdj = adj(gVal);
+            out[p] = gAdj;
+            out[p + 1] = gAdj;
+            out[p + 2] = gAdj;
+          }
+          out[p + 3] = 235;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
     async function rebuildRasterLayer(layer) {
+      if (!layer) return;
       if (layer._geotiffTileLayer) {
         if (typeof layer._geotiffTileLayer.setStyle === 'function') {
           layer._geotiffTileLayer.setStyle(layer.renderer, layer.rendererParams);
@@ -42401,17 +42602,46 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         rebuildTileLayer(layer);
         return;
       }
-      if (!layer.rasters) {
-        if (layer._geotiffTileLayer && layer._geotiffTileLayer.setBands) {
-          layer._geotiffTileLayer.setBands(layer.rendererParams?.bands);
+      if (layer._gridData) {
+        const canvas = _renderGridRasterSymbologyCanvas(layer);
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        if (!blob) return;
+        const oldUrl = layer.imageUrl;
+        const newUrl = URL.createObjectURL(blob);
+        layer.imageUrl = newUrl;
+        if (layer.mapLayer && typeof layer.mapLayer.setUrl === 'function') {
+          layer.mapLayer.setUrl(newUrl);
+          if (typeof layer.mapLayer.getElement === 'function') {
+            const el = layer.mapLayer.getElement();
+            if (el) el.style.filter = '';
+          }
+          if (typeof layer.mapLayer.setOpacity === 'function') {
+            layer.mapLayer.setOpacity(layer.opacity ?? 1);
+          }
+        } else {
+          renderLayersOnMap();
+        }
+        if (oldUrl && String(oldUrl).startsWith('blob:')) {
+          setTimeout(() => { try { URL.revokeObjectURL(oldUrl); } catch (_) {} }, 1500);
+        }
+        if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
+        if (window.layoutLeafletMap && typeof syncLayoutMapLayers === 'function') {
+          syncLayoutMapLayers();
+        }
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+        if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) {
+          renderLayoutRasterChart();
         }
         return;
       }
+      if (!layer.rasters) return;
       const res = rastersToStylizedImageData(layer.rasters, layer.width, layer.height, layer.bands, layer.renderer, layer.rendererParams);
       const blob = await new Promise(r => res.canvas.toBlob(r, 'image/png'));
-      if (layer.imageUrl) URL.revokeObjectURL(layer.imageUrl);
+      if (layer.imageUrl && String(layer.imageUrl).startsWith('blob:')) URL.revokeObjectURL(layer.imageUrl);
       layer.imageUrl = URL.createObjectURL(blob);
       renderLayersOnMap();
+      if (window.layoutLeafletMap && typeof syncLayoutMapLayers === 'function') syncLayoutMapLayers();
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
     }
 
     const COLOR_RAMPS = {
@@ -42422,6 +42652,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       cividis: [[0, 0, 32, 70], [0.25, 75, 75, 108], [0.5, 118, 120, 124], [0.75, 175, 175, 117], [1, 254, 233, 68]],
       turbo: [[0, 48, 18, 59], [0.25, 71, 148, 255], [0.5, 162, 255, 162], [0.75, 255, 153, 58], [1, 144, 12, 0]],
       spectral: [[0, 158, 1, 66], [0.2, 213, 62, 79], [0.4, 253, 174, 97], [0.6, 230, 245, 152], [0.8, 102, 194, 165], [1, 94, 79, 162]],
+      heat: [[0, 0, 0, 80], [0.3, 150, 0, 56], [0.65, 255, 134, 28], [1, 255, 255, 0]],
+      terrain: [[0, 40, 140, 60], [0.5, 135, 230, 80], [0.7, 173, 194, 60], [1, 230, 140, 102]],
+      hydro: [[0, 220, 240, 180], [0.5, 110, 170, 217], [1, 0, 100, 255]],
+      diverging: [[0, 60, 40, 220], [0.5, 220, 220, 220], [1, 220, 40, 40]],
+      categorical: [[0, 239, 68, 68], [0.16, 59, 130, 246], [0.33, 16, 185, 129], [0.5, 245, 158, 11], [0.67, 139, 92, 246], [0.83, 236, 72, 153], [1, 20, 184, 166]],
       blues: [[0, 247, 251, 255], [1, 8, 48, 107]],
       greens: [[0, 247, 252, 245], [1, 0, 68, 27]],
       greys: [[0, 255, 255, 255], [1, 0, 0, 0]],
@@ -43284,10 +43519,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             
             const $rasterUI = document.getElementById('symRasterUI');
             $rasterUI.style.display = 'block';
+
+            layer.rendererParams = layer.rendererParams || {};
+            if (!Array.isArray(layer.rendererParams.bands) || layer.rendererParams.bands.length === 0) {
+                layer.rendererParams.bands = [0];
+            }
+            if (!layer.renderer) {
+                layer.renderer = layer._gridData ? 'pseudocolor' : 'multiband';
+            }
+            if (layer.renderer === 'pseudocolor') {
+                if (!layer.rendererParams.colormap) layer.rendererParams.colormap = 'viridis';
+                if (!layer.rendererParams.interpolation) layer.rendererParams.interpolation = 'linear';
+                if (!layer.rendererParams.classes || layer.rendererParams.classes < 2) layer.rendererParams.classes = 5;
+            }
             
-            document.getElementById('modalRasterRenderer').value = layer.renderer || 'multiband';
-            document.getElementById('modalBrightness').value = layer.rendererParams?.brightness || 0;
-            document.getElementById('modalContrast').value = layer.rendererParams?.contrast || 0;
+            document.getElementById('modalRasterRenderer').value = layer.renderer || 'pseudocolor';
+            document.getElementById('modalBrightness').value = layer.rendererParams.brightness || 0;
+            document.getElementById('modalContrast').value = layer.rendererParams.contrast || 0;
             
             updateModalRasterBandUI(layer);
         }
@@ -43298,18 +43546,25 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function updateModalRasterBandUI(layer) {
         const $container = document.getElementById('modalRasterBandConfig');
-        if (!$container) return;
+        if (!$container || !layer) return;
+        layer.rendererParams = layer.rendererParams || {};
+        if (!Array.isArray(layer.rendererParams.bands) || layer.rendererParams.bands.length === 0) {
+            layer.rendererParams.bands = [0];
+        }
+        const bandCount = Math.max(1, layer.bands || (layer._gridData?.bands?.length) || 1);
         let html = '';
         
         if (layer.renderer === 'rgb') {
             html = '<div class="text-xs text-zinc-400 p-3 bg-zinc-50 rounded-xl">RGB Composite (bandas fijas: 0,1,2)</div>';
         } else if (layer.renderer === 'multiband') {
-             const bands = layer.rendererParams.bands || [0, 1, 2];
+             const bands = layer.rendererParams.bands.length >= 3
+               ? layer.rendererParams.bands
+               : [0, Math.min(1, bandCount - 1), Math.min(2, bandCount - 1)];
              html = `<div class="grid grid-cols-3 gap-3">${['R','G','B'].map((label, i) => `
                 <div class="flex flex-col gap-1">
                     <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">${label}</label>
                     <select onchange="updateModalRasterBand(${i}, this.value)" class="bg-zinc-50 border border-zinc-100 rounded-xl p-3 text-xs font-bold font-mono">
-                        ${Array.from({length: layer.bands}, (_, bIdx) => `<option value="${bIdx}" ${bands[i] == bIdx ? 'selected' : ''}>B${bIdx+1}</option>`).join('')}
+                        ${Array.from({length: bandCount}, (_, bIdx) => `<option value="${bIdx}" ${bands[i] == bIdx ? 'selected' : ''}>B${bIdx+1}</option>`).join('')}
                     </select>
                 </div>`).join('')}</div>`;
         } else {
@@ -43317,24 +43572,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              html = `<div class="flex flex-col gap-1">
                 <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Banda Seleccionada (Gris)</label>
                 <select onchange="updateModalRasterBand(0, this.value)" class="w-full bg-zinc-50 border border-zinc-100 rounded-xl p-3 text-xs font-bold">
-                    ${Array.from({length: layer.bands}, (_, bIdx) => `<option value="${bIdx}" ${band == bIdx ? 'selected' : ''}>Banda ${bIdx+1}</option>`).join('')}
+                    ${Array.from({length: bandCount}, (_, bIdx) => `<option value="${bIdx}" ${band == bIdx ? 'selected' : ''}>Banda ${bIdx+1}</option>`).join('')}
                 </select></div>`;
              
              if (layer.renderer === 'pseudocolor') {
                  const ramps = Object.keys(COLOR_RAMPS);
+                 const activeCmap = layer.rendererParams.colormap || 'viridis';
+                 const interp = layer.rendererParams.interpolation || 'linear';
+                 const isInv = !!layer.rendererParams.invert;
+                 const clsCount = Math.max(2, parseInt(layer.rendererParams.classes || 5, 10) || 5);
                  html += `<div class="flex flex-col gap-3 mt-4 p-4 bg-zinc-50 rounded-2xl border border-zinc-100">
                     <div class="grid grid-cols-2 gap-4">
                         <div class="flex flex-col gap-1">
                             <label class="text-[8px] font-black text-zinc-400 uppercase">Interpolación</label>
                             <select onchange="updateModalRasterInterpolation(this.value)" class="bg-white rounded-lg p-2 text-[10px] font-bold border border-zinc-200">
-                                <option value="linear" ${layer.rendererParams.interpolation === 'linear' ? 'selected' : ''}>Lineal</option>
-                                <option value="discrete" ${layer.rendererParams.interpolation === 'discrete' ? 'selected' : ''}>Discreto</option>
-                                <option value="exact" ${layer.rendererParams.interpolation === 'exact' ? 'selected' : ''}>Exacto</option>
+                                <option value="linear" ${interp === 'linear' ? 'selected' : ''}>Lineal</option>
+                                <option value="discrete" ${interp === 'discrete' ? 'selected' : ''}>Discreto</option>
+                                <option value="exact" ${interp === 'exact' ? 'selected' : ''}>Exacto</option>
                             </select>
                         </div>
                         <div class="flex flex-col gap-1">
                             <label class="text-[8px] font-black text-zinc-400 uppercase">Invertir Rampa</label>
-                            <button onclick="toggleModalInvertColormap()" class="h-full bg-white border border-zinc-200 rounded-lg flex items-center justify-center hover:bg-zinc-50">
+                            <button type="button" onclick="toggleModalInvertColormap()" class="h-full border rounded-lg flex items-center justify-center transition-colors ${isInv ? 'bg-black text-white border-black' : 'bg-white border-zinc-200 hover:bg-zinc-50 text-zinc-800'}" title="${isInv ? 'Invertida (clic para normal)' : 'Invertir rampa'}">
                                 <span class="material-symbols-outlined text-[16px]">swap_vert</span>
                             </button>
                         </div>
@@ -43342,64 +43601,140 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     <div class="flex flex-col gap-1">
                         <label class="text-[8px] font-black text-zinc-400 uppercase">Seleccionar Rampa</label>
                         <select onchange="updateModalRasterColormap(this.value)" class="w-full bg-white rounded-lg p-2 text-[10px] font-bold border border-zinc-200">
-                            ${ramps.map(r => `<option value="${r}" ${layer.rendererParams.colormap === r ? 'selected' : ''}>${r.toUpperCase()}</option>`).join('')}
+                            ${ramps.map(r => `<option value="${r}" ${activeCmap === r ? 'selected' : ''}>${r.toUpperCase()}</option>`).join('')}
                         </select>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[8px] font-black text-zinc-400 uppercase">Clases (Discreto / Exacto)</label>
+                            <span id="modalRasterClassesVal" class="text-[9px] font-black text-zinc-700">${clsCount}</span>
+                        </div>
+                        <input type="range" min="2" max="20" value="${clsCount}" oninput="updateModalRasterClasses(this.value)" class="w-full h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer accent-black">
+                    </div>
+                    <div class="flex justify-between text-[8px] font-black text-zinc-500 uppercase pt-1 border-t border-zinc-200/70">
+                        <span>Min: <span id="modalRasterMinVal">...</span></span>
+                        <span>Max: <span id="modalRasterMaxVal">...</span></span>
                     </div>
                  </div>`;
              }
         }
         $container.innerHTML = html;
+        if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
     }
 
     function updateModalRasterRenderer() {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
         layer.renderer = document.getElementById('modalRasterRenderer').value;
-        if (layer.renderer === 'rgb') layer.rendererParams.bands = layer.sensor?.defaultBands || [0, 1, 2];
-        if (layer.renderer === 'multiband' && layer.rendererParams.bands.length < 3) layer.rendererParams.bands = layer.sensor?.defaultBands || [0,1,2];
+        layer.rendererParams = layer.rendererParams || {};
+        if (!Array.isArray(layer.rendererParams.bands) || layer.rendererParams.bands.length === 0) layer.rendererParams.bands = [0];
+        if (layer.renderer === 'rgb') layer.rendererParams.bands = layer.sensor?.defaultBands || (layer.bands >= 3 ? [0, 1, 2] : [0, 0, 0]);
+        if (layer.renderer === 'multiband' && layer.rendererParams.bands.length < 3) layer.rendererParams.bands = layer.sensor?.defaultBands || (layer.bands >= 3 ? [0, 1, 2] : [0, 0, 0]);
+        if (layer.renderer === 'pseudocolor') {
+            if (!layer.rendererParams.colormap) layer.rendererParams.colormap = 'viridis';
+            if (!layer.rendererParams.interpolation) layer.rendererParams.interpolation = 'linear';
+            if (!layer.rendererParams.classes || layer.rendererParams.classes < 2) layer.rendererParams.classes = 5;
+        }
+        const pRen = document.getElementById('propRasterRenderer');
+        if (pRen) pRen.value = layer.renderer;
         updateModalRasterBandUI(layer);
+        if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
         rebuildRasterLayer(layer);
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function updateModalRasterBand(idx, bIdx) {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
-        layer.rendererParams.bands[idx] = parseInt(bIdx);
+        layer.rendererParams = layer.rendererParams || {};
+        if (!Array.isArray(layer.rendererParams.bands)) layer.rendererParams.bands = [0];
+        layer.rendererParams.bands[idx] = parseInt(bIdx, 10) || 0;
+        if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
         rebuildRasterLayer(layer);
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function updateModalRasterColormap(cmap) {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
+        layer.rendererParams = layer.rendererParams || { bands: [0] };
         layer.rendererParams.colormap = cmap;
+        layer.rendererParams.customColors = null;
+        if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
         rebuildRasterLayer(layer);
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function toggleModalInvertColormap() {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
+        layer.rendererParams = layer.rendererParams || { bands: [0] };
         layer.rendererParams.invert = !layer.rendererParams.invert;
+        layer.rendererParams.customColors = null;
+        updateModalRasterBandUI(layer);
+        if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
         rebuildRasterLayer(layer);
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function updateModalRasterInterpolation(mode) {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
+        layer.rendererParams = layer.rendererParams || { bands: [0] };
         layer.rendererParams.interpolation = mode;
+        if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
         rebuildRasterLayer(layer);
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+    }
+
+    function updateModalRasterClasses(val) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer) return;
+        layer.rendererParams = layer.rendererParams || { bands: [0] };
+        layer.rendererParams.classes = Math.max(2, parseInt(val, 10) || 5);
+        layer.rendererParams.customColors = null;
+        const cv = document.getElementById('modalRasterClassesVal');
+        if (cv) cv.textContent = layer.rendererParams.classes;
+        if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
+        rebuildRasterLayer(layer);
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
     }
 
     function applyModalRasterAdjustments() {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer) return;
-        layer.rendererParams.brightness = parseInt(document.getElementById('modalBrightness').value);
-        layer.rendererParams.contrast = parseInt(document.getElementById('modalContrast').value);
+        layer.rendererParams = layer.rendererParams || { bands: [0] };
+        const br = parseInt(document.getElementById('modalBrightness').value, 10) || 0;
+        const ct = parseInt(document.getElementById('modalContrast').value, 10) || 0;
+        layer.rendererParams.brightness = br;
+        layer.rendererParams.contrast = ct;
+        const pBr = document.getElementById('propBrightness');
+        const brVal = document.getElementById('brightnessVal');
+        const pCt = document.getElementById('propContrast');
+        const ctVal = document.getElementById('contrastVal');
+        if (pBr) { pBr.value = br; if (brVal) brVal.textContent = br + '%'; }
+        if (pCt) { pCt.value = ct; if (ctVal) ctVal.textContent = ct + '%'; }
+        _applyInstantCssAdjustFilter(layer, br, ct);
         
         clearTimeout(_adjTo);
-        _adjTo = setTimeout(() => rebuildRasterLayer(layer), 150);
+        _adjPendingLayerId = layer.id;
+        _adjTo = setTimeout(() => {
+            _adjPendingLayerId = null;
+            rebuildRasterLayer(layer);
+            if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+        }, 120);
     }
 
     function closeSymbologyModal() {
+        if (_adjPendingLayerId != null) {
+            clearTimeout(_adjTo);
+            const pendingLyr = state.layers.find(l => l.id === _adjPendingLayerId);
+            _adjPendingLayerId = null;
+            if (pendingLyr) {
+                rebuildRasterLayer(pendingLyr);
+                if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(pendingLyr);
+            }
+        }
         const panel = document.getElementById('symbologyPanel');
         if (panel) panel.style.display = 'none';
     }
@@ -69030,13 +69365,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         canvas.width = w; canvas.height = h;
         const ctx = canvas.getContext('2d');
         const img = ctx.createImageData(w, h);
+        const rampStops = (typeof COLOR_RAMPS !== 'undefined' && palette !== 'categorical') ? COLOR_RAMPS[palette] : null;
+        const hues = [[239,68,68],[59,130,246],[16,185,129],[245,158,11],[139,92,246],[236,72,153],[20,184,166]];
         for (let i = 0; i < values.length; i++) {
             const v = values[i];
             const p = i * 4;
             if (!Number.isFinite(v)) { img.data[p + 3] = 0; continue; }
             const t = Math.max(0, Math.min(1, (v - min) / span));
             let r = 0, g = 0, b = 0;
-            if (palette === 'hydro') {
+            if (palette === 'categorical') {
+                const c = hues[Math.abs(Math.round(v)) % hues.length];
+                r = c[0]; g = c[1]; b = c[2];
+            } else if (rampStops && typeof _sampleColorRampRgb === 'function') {
+                const rgb = _sampleColorRampRgb(rampStops, t, 'linear', 5, false);
+                r = rgb[0]; g = rgb[1]; b = rgb[2];
+            } else if (palette === 'hydro') {
                 r = Math.round(220 * (1 - t)); g = Math.round(240 - 140 * t); b = Math.round(180 + 75 * t);
             } else if (palette === 'heat') {
                 r = Math.round(255 * Math.min(1, t * 1.6)); g = Math.round(255 * Math.max(0, Math.min(1, (t - 0.3) * 1.5))); b = Math.round(80 * (1 - t));
@@ -69046,14 +69389,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 b = t <= 0.5 ? 220 : Math.round(220 - 360 * (t - 0.5));
             } else if (palette === 'terrain') {
                 r = Math.round(40 + 190 * t); g = Math.round(140 + 90 * (1 - Math.abs(t - 0.5) * 2)); b = Math.round(60 + 140 * Math.max(0, t - 0.7));
-            } else if (palette === 'categorical') {
-                const hues = [[239,68,68],[59,130,246],[16,185,129],[245,158,11],[139,92,246],[236,72,153],[20,184,166]];
-                const c = hues[Math.abs(Math.round(v)) % hues.length];
-                r = c[0]; g = c[1]; b = c[2];
             } else {
                 r = Math.round(68 + 185 * t * t); g = Math.round(1 + 215 * t); b = Math.round(84 + 130 * Math.sin(t * Math.PI));
             }
-            img.data[p] = r; img.data[p + 1] = g; img.data[p + 2] = b; img.data[p + 3] = 230;
+            img.data[p] = r; img.data[p + 1] = g; img.data[p + 2] = b; img.data[p + 3] = 235;
         }
         ctx.putImageData(img, 0, 0);
         return { canvas, min, max };
