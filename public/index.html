@@ -13389,12 +13389,17 @@
         <!-- Scrollable Props Container -->
         <div id="layoutDrawerPropsBody" class="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-5">
             <!-- SECCIÓN UNIFICADA: CONTORNO Y BORDES DEL MARCO -->
-            <div id="layoutContourEditorSection" class="hidden flex-col gap-2.5 p-3 bg-zinc-50 rounded-xl border border-zinc-200">
-                <div class="flex items-center justify-between">
+            <div id="layoutContourEditorSection" data-dock-title="Contorno y Marco" class="hidden flex-col gap-2.5 p-3 bg-zinc-50 rounded-xl border border-zinc-200">
+                <div class="flex items-center justify-between gap-1.5">
                     <span class="text-[9px] font-black uppercase tracking-wider text-zinc-800 flex items-center gap-1.5">
                         <span class="material-symbols-outlined text-[15px] text-zinc-700">border_style</span> Contorno y Bordes del Marco
                     </span>
-                    <span id="contourElementBadge" class="text-[8px] font-mono font-bold bg-zinc-900 text-white px-2 py-0.5 rounded uppercase">Marco</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span id="contourElementBadge" class="text-[8px] font-mono font-bold bg-zinc-900 text-white px-2 py-0.5 rounded uppercase">Marco</span>
+                        <button type="button" onclick="toggleMapSectionLeftFloat('layoutContourEditorSection')" class="text-zinc-400 hover:text-zinc-900 transition-colors" title="Solapar al lado izquierdo del lienzo">
+                            <span class="material-symbols-outlined text-[14px]">dock_to_left</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Grosor de Borde -->
@@ -13476,7 +13481,7 @@
 
             <!-- 7. LOCALIZACIÓN (OVERVIEW INSET) PROPS -->
             <div id="props-overview" class="hidden flex-col gap-4">
-                <div class="flex flex-col gap-2.5 p-3 bg-zinc-50 rounded-xl border border-zinc-200">
+                <div id="overviewSec-context" data-dock-title="Nivel y Contexto" class="flex flex-col gap-2.5 p-3 bg-zinc-50 rounded-xl border border-zinc-200">
                     <span class="text-[9px] font-black uppercase tracking-wider text-zinc-800">Caja de Localización (Contexto)</span>
                     <div class="flex flex-col gap-1">
                         <label class="text-[8px] font-black text-zinc-500 uppercase">Título de la Caja</label>
@@ -13532,7 +13537,8 @@
                             </div>
                         </div>
                     </div>
-                    <div id="overviewMultiLevelPanel" class="hidden flex-col gap-2 p-2.5 bg-white rounded-lg border border-zinc-200">
+                </div>
+                    <div id="overviewMultiLevelPanel" data-dock-title="Multi-Escala Simultánea" class="hidden flex-col gap-2 p-2.5 bg-white rounded-lg border border-zinc-200">
                         <div class="flex items-center justify-between">
                             <span class="text-[8px] font-black text-zinc-700 uppercase">Escalas Simultáneas</span>
                             <button type="button" onclick="layoutOverviewSelectAllMultiLevels()" class="text-[7.5px] font-bold text-indigo-600 hover:underline">Todas (6)</button>
@@ -13592,6 +13598,8 @@
                             </div>
                         </div>
                     </div>
+                <div id="overviewSec-appearance" data-dock-title="Mapa Base y Elementos" class="flex flex-col gap-2.5 p-3 bg-zinc-50 rounded-xl border border-zinc-200">
+                    <span class="text-[9px] font-black uppercase tracking-wider text-zinc-800">Mapa Base y Elementos</span>
                     <div class="flex flex-col gap-1">
                         <label class="text-[8px] font-black text-zinc-500 uppercase">Mapa Base de Contexto</label>
                         <select id="overviewBasemapSelect" onchange="layoutUpdateOverviewOption('basemap', this.value)" class="w-full bg-white border border-zinc-200 rounded-lg p-2 text-xs font-bold text-zinc-800 outline-none">
@@ -13901,6 +13909,9 @@
                         </button>
                         <button onclick="toggleMapSectionLeftFloat('grid')" id="btnFloatSec-grid" class="px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-[8.5px] font-bold text-left flex items-center justify-between transition-colors">
                             <span>Red Coordenadas</span><span class="material-symbols-outlined text-[12px] text-emerald-400">open_in_new</span>
+                        </button>
+                        <button onclick="toggleMapSectionLeftFloat('layoutContourEditorSection')" id="btnFloatSec-layoutContourEditorSection" class="col-span-2 px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-[8.5px] font-bold text-left flex items-center justify-between transition-colors">
+                            <span>Contorno y Marco</span><span class="material-symbols-outlined text-[12px] text-emerald-400">open_in_new</span>
                         </button>
                     </div>
                 </div>
@@ -49781,11 +49792,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         btn.className = isOpen
             ? 'px-2 py-1 bg-emerald-500 text-zinc-950 rounded text-[8.5px] font-black text-left flex items-center justify-between transition-colors shadow-sm'
             : 'px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-[8.5px] font-bold text-left flex items-center justify-between transition-colors';
+        const ico = btn.querySelector('.material-symbols-outlined');
+        if (ico) {
+            ico.classList.toggle('text-zinc-950', isOpen);
+            ico.classList.toggle('text-emerald-400', !isOpen);
+        }
+    }
+
+    function _resolveLeftDockSectionEl(secKey) {
+        if (!secKey) return null;
+        return document.getElementById(`mapFrameSec-${secKey}`) || document.getElementById(secKey);
     }
 
     function openLeftMapPanel(secKey) {
         const host = document.getElementById('layoutLeftPanelsHost');
-        const secEl = document.getElementById(`mapFrameSec-${secKey}`);
+        const secEl = _resolveLeftDockSectionEl(secKey);
         if (!host || !secEl) return;
 
         const existing = document.getElementById(`leftFloatPanel-${secKey}`);
@@ -49800,12 +49821,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         // Placeholder in right sidebar so order & IDs remain intact
         const ph = document.createElement('div');
         ph.id = `mapFrameSecPlaceholder-${secKey}`;
-        ph.className = 'px-3 py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/70 flex items-center justify-between text-[9px] font-bold text-emerald-900';
+        ph.className = 'dock-left-placeholder px-3 py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/70 flex items-center justify-between text-[9px] font-bold text-emerald-900';
         ph.innerHTML = `<span class="truncate mr-2">${title} (Izquierda)</span><button type="button" onclick="closeLeftMapPanel('${secKey}')" class="text-emerald-700 hover:text-black underline shrink-0">Regresar</button>`;
         secEl.parentNode.insertBefore(ph, secEl);
 
         const panel = document.createElement('div');
         panel.id = `leftFloatPanel-${secKey}`;
+        panel.dataset.secKey = secKey;
         panel.className = 'layout-left-float-panel pointer-events-auto absolute bg-white/95 backdrop-blur-md rounded-2xl shadow-[0_18px_45px_rgba(0,0,0,0.22)] border border-zinc-300 flex flex-col overflow-hidden';
         panel.style.cssText = `left:${(openCount % 5) * 24}px; top:${(openCount % 6) * 34}px; width:278px; max-height:74vh; z-index:${++window._dockLeftZCounter};`;
 
@@ -49817,7 +49839,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 </div>
                 <button type="button" onclick="event.stopPropagation(); closeLeftMapPanel('${secKey}')" class="w-5 h-5 rounded-md bg-white/10 hover:bg-rose-500 text-white flex items-center justify-center text-xs font-bold transition-colors shrink-0" title="Cerrar panel">×</button>
             </div>
-            <div class="left-float-body p-2.5 overflow-y-auto custom-scrollbar flex-1"></div>
+            <div class="left-float-body p-2.5 overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-2"></div>
         `;
 
         panel.addEventListener('mousedown', () => {
@@ -49845,6 +49867,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             });
         }
 
+        if (secEl.classList.contains('hidden')) {
+            secEl.dataset.wasHiddenBeforeDock = '1';
+            secEl.classList.remove('hidden');
+            secEl.classList.add('flex');
+        }
         panel.querySelector('.left-float-body').appendChild(secEl);
         host.appendChild(panel);
         _updateLeftFloatBtnUI(secKey, true);
@@ -49852,11 +49879,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function closeLeftMapPanel(secKey) {
         const panel = document.getElementById(`leftFloatPanel-${secKey}`);
-        const secEl = document.getElementById(`mapFrameSec-${secKey}`);
+        const secEl = _resolveLeftDockSectionEl(secKey);
         const ph = document.getElementById(`mapFrameSecPlaceholder-${secKey}`);
         if (secEl && ph && ph.parentNode) {
             ph.parentNode.insertBefore(secEl, ph);
             ph.remove();
+            if (secEl.dataset.wasHiddenBeforeDock === '1') {
+                delete secEl.dataset.wasHiddenBeforeDock;
+                if (secKey === 'overviewMultiLevelPanel' && layoutConfig?.overview?.level !== 'multi') {
+                    secEl.classList.add('hidden');
+                    secEl.classList.remove('flex');
+                }
+            }
         }
         if (panel) panel.remove();
         _updateLeftFloatBtnUI(secKey, false);
@@ -49872,7 +49906,97 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function closeAllLeftMapPanels() {
-        ['lock', 'appearance', 'framing', 'grid'].forEach(k => closeLeftMapPanel(k));
+        const host = document.getElementById('layoutLeftPanelsHost');
+        const keys = new Set(['lock', 'appearance', 'framing', 'grid', 'layoutContourEditorSection']);
+        if (host) {
+            host.querySelectorAll('.layout-left-float-panel').forEach(p => {
+                if (p.dataset.secKey) keys.add(p.dataset.secKey);
+                else if (p.id && p.id.startsWith('leftFloatPanel-')) keys.add(p.id.replace('leftFloatPanel-', ''));
+            });
+        }
+        keys.forEach(k => closeLeftMapPanel(k));
+    }
+
+    function _ensureUniversalLeftDockingForPanel(key) {
+        if (!key || key === 'mapFrame') return;
+        let container = document.getElementById(`props-${key}`);
+        if (key === 'title') {
+            const touristPanel = document.getElementById('props-title-tourist');
+            const stdPanel = document.getElementById('props-title-standard');
+            container = (touristPanel && !touristPanel.classList.contains('hidden')) ? touristPanel : stdPanel;
+        }
+        if (!container) return;
+
+        // Evitar duplicar si ya fue inicializado
+        let quickbar = container.querySelector(':scope > .dock-left-quickbar');
+        const secMeta = [];
+        const rawChildren = Array.from(container.children).filter(el =>
+            !el.classList.contains('dock-left-quickbar') &&
+            !el.classList.contains('dock-left-placeholder') &&
+            !(el.id && el.id.startsWith('leftFloatPanel-'))
+        );
+
+        rawChildren.forEach((secEl, idx) => {
+            if (!secEl.id) {
+                secEl.id = `dockSec-${key}-${idx}`;
+            }
+            let title = secEl.getAttribute('data-dock-title');
+            if (!title) {
+                const heading = secEl.querySelector(':scope > span, :scope > label, :scope > div > span, :scope > div > label');
+                title = (heading ? heading.textContent : '').replace(/[:\n]+/g, ' ').trim().slice(0, 34) || `Apartado ${idx + 1}`;
+                secEl.setAttribute('data-dock-title', title);
+            }
+            // Inject dock button on section header if not yet added
+            if (!secEl.querySelector(`button[data-dock-trigger="${secEl.id}"]`)) {
+                const firstRow = secEl.querySelector(':scope > div.flex.items-center.justify-between, :scope > div.flex.justify-between.items-center');
+                const btnHtml = `<button type="button" data-dock-trigger="${secEl.id}" onclick="event.stopPropagation(); toggleMapSectionLeftFloat('${secEl.id}')" class="text-zinc-400 hover:text-zinc-900 transition-colors shrink-0" title="Solapar al lado izquierdo del lienzo"><span class="material-symbols-outlined text-[14px]">dock_to_left</span></button>`;
+                if (firstRow) {
+                    firstRow.insertAdjacentHTML('beforeend', btnHtml);
+                } else {
+                    const hdrRow = document.createElement('div');
+                    hdrRow.className = 'flex items-center justify-between gap-1.5';
+                    const firstLabel = secEl.querySelector(':scope > span, :scope > label');
+                    if (firstLabel) {
+                        secEl.insertBefore(hdrRow, firstLabel);
+                        hdrRow.appendChild(firstLabel);
+                        hdrRow.insertAdjacentHTML('beforeend', btnHtml);
+                    } else {
+                        hdrRow.innerHTML = `<span class="text-[8.5px] font-black uppercase tracking-wider text-zinc-600">${title}</span>${btnHtml}`;
+                        secEl.prepend(hdrRow);
+                    }
+                }
+            }
+            secMeta.push({ id: secEl.id, title });
+        });
+
+        const contourSec = document.getElementById('layoutContourEditorSection');
+        if (contourSec && !contourSec.classList.contains('hidden')) {
+            secMeta.push({ id: 'layoutContourEditorSection', title: 'Contorno y Marco' });
+        }
+
+        if (secMeta.length === 0) return;
+
+        const btnsHtml = secMeta.map(m => {
+            const isOpen = !!document.getElementById(`leftFloatPanel-${m.id}`);
+            const cls = isOpen
+                ? 'px-2 py-1 bg-emerald-500 text-zinc-950 rounded text-[8.5px] font-black text-left flex items-center justify-between transition-colors shadow-sm'
+                : 'px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-[8.5px] font-bold text-left flex items-center justify-between transition-colors';
+            return `<button type="button" onclick="toggleMapSectionLeftFloat('${m.id}')" id="btnFloatSec-${m.id}" class="${cls}">
+                <span class="truncate mr-1">${m.title}</span><span class="material-symbols-outlined text-[12px] ${isOpen ? 'text-zinc-950' : 'text-emerald-400'} shrink-0">open_in_new</span>
+            </button>`;
+        }).join('');
+
+        if (!quickbar) {
+            quickbar = document.createElement('div');
+            quickbar.className = 'dock-left-quickbar flex flex-col gap-1.5 p-2.5 bg-zinc-900 rounded-xl text-white';
+            container.prepend(quickbar);
+        }
+        quickbar.innerHTML = `
+            <div class="flex justify-between items-center">
+                <span class="text-[8px] font-black uppercase tracking-wider text-emerald-400">Solapar al Lado Izquierdo del Lienzo</span>
+                <button type="button" onclick="closeAllLeftMapPanels()" class="text-[8px] font-bold text-zinc-400 hover:text-white underline">Cerrar todos</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1">${btnsHtml}</div>`;
     }
 
     function layoutSetMapScale(denomStr) {
@@ -53496,7 +53620,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof layoutSyncDrawerValues === 'function') {
             layoutSyncDrawerValues(key);
         }
-        
+
+        // Asegurar botones de solapar al lado izquierdo para cada apartado del elemento abierto
+        if (typeof _ensureUniversalLeftDockingForPanel === 'function') {
+            _ensureUniversalLeftDockingForPanel(key);
+        }
+
         // Show drawer in the empty space
         drawer.classList.remove('hidden');
         drawer.classList.add('flex');
