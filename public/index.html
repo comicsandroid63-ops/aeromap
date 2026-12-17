@@ -31403,6 +31403,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const baseZIndex = 100;
         
         // Process layers in reverse order so that state.layers[0] ends up on top
+        let highestVectorZ = 0;
         [...state.layers].reverse().forEach((layer, index) => {
             if (layer.mapLayer && state.map.hasLayer(layer.mapLayer)) {
                 const zIndex = baseZIndex + index;
@@ -31411,20 +31412,37 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (layer.mapLayer.setZIndex) {
                     layer.mapLayer.setZIndex(zIndex);
                 }
+                const layerEl = typeof layer.mapLayer.getContainer === 'function'
+                    ? layer.mapLayer.getContainer()
+                    : (typeof layer.mapLayer.getElement === 'function' ? layer.mapLayer.getElement() : null);
+                if (layerEl) layerEl.style.zIndex = String(zIndex);
                 
-                // For vector layers, also set z-index on individual features
-                if (layer.type === 'vector' && layer.mapLayer.eachLayer) {
-                    layer.mapLayer.eachLayer(sublayer => {
-                        if (sublayer.setZIndex) {
-                            sublayer.setZIndex(zIndex);
-                        }
-                    });
+                // For vector layers, also set z-index on individual features and track highest vector z-index
+                if (layer.type === 'vector') {
+                    highestVectorZ = zIndex;
+                    if (layer.mapLayer.eachLayer) {
+                        layer.mapLayer.eachLayer(sublayer => {
+                            if (sublayer.setZIndex) {
+                                sublayer.setZIndex(zIndex);
+                            }
+                        });
+                    }
                 }
                 
                 // Bring to front to ensure proper stacking
-                layer.mapLayer.bringToFront();
+                if (typeof layer.mapLayer.bringToFront === 'function') {
+                    layer.mapLayer.bringToFront();
+                }
             }
         });
+
+        // Keep shared vector SVG/Canvas renderer ordered relative to overlay rasters (L.GridLayer / L.imageOverlay)
+        const ovPane = state.map.getPanes ? state.map.getPanes().overlayPane : null;
+        if (ovPane) {
+            ovPane.querySelectorAll('svg.leaflet-zoom-animated, canvas.leaflet-zoom-animated').forEach(vr => {
+                vr.style.zIndex = String(highestVectorZ > 0 ? highestVectorZ : 99);
+            });
+        }
         
         // Ensure drawing layers stay on top
         if (state.drawnItems && state.map.hasLayer(state.drawnItems)) {
@@ -42589,6 +42607,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const spanLat = Math.max(1e-9, north - south);
 
       const GridTileCls = L.GridLayer.extend({
+        onAdd: function(map) {
+          L.GridLayer.prototype.onAdd.call(this, map);
+          const c = this.getContainer ? this.getContainer() : this._container;
+          if (c) {
+            c.style.pointerEvents = 'none';
+            if (this.options.zIndex != null) c.style.zIndex = String(this.options.zIndex);
+          }
+        },
         createTile: function(coords) {
           const tile = document.createElement('canvas');
           tile.width = 256;
@@ -42761,6 +42787,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       });
 
       const tileLayer = new GridTileCls({
+        pane: 'overlayPane',
         tileSize: 256,
         bounds: latBounds,
         maxZoom: 24,
@@ -51134,9 +51161,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
         
+        let _layoutZIdx = 100;
+        let _highestLayoutVecZ = 0;
         for (const l of visibleLayers) {
+            const _curZ = _layoutZIdx++;
             try {
                                 if (l.type === 'vector' && l.geoJson) {
+                    _highestLayoutVecZ = _curZ;
                     const vLayer = L.geoJSON(l.geoJson, {
                         style: (feat) => {
                             return getVectorFeatureStyle(l, feat);
@@ -51177,11 +51208,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         window.layoutLayersGroup.addLayer(rTile);
                     } else if (l._gridData && l.bounds && typeof createGridDataTileLayer === 'function') {
                         const rGridTile = createGridDataTileLayer(l);
+                        if (typeof rGridTile.setZIndex === 'function') rGridTile.setZIndex(_curZ);
                         window.layoutLayersGroup.addLayer(rGridTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
-                            const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
+                            const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous', zIndex: _curZ });
                             window.layoutLayersGroup.addLayer(rImg);
                         }
                     } else if (l.mapLayer) {
@@ -51223,6 +51255,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
 
+        const _layoutOvPane = window.layoutLeafletMap.getPanes ? window.layoutLeafletMap.getPanes().overlayPane : null;
+        if (_layoutOvPane) {
+            _layoutOvPane.querySelectorAll('svg.leaflet-zoom-animated, canvas.leaflet-zoom-animated').forEach(vr => {
+                vr.style.zIndex = String(_highestLayoutVecZ > 0 ? _highestLayoutVecZ : 99);
+            });
+        }
         window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
         updateLayoutZoomBadges();
         if (typeof syncLayoutOverviewLayers === 'function') syncLayoutOverviewLayers();
@@ -52371,15 +52409,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         targetGroup.addLayer(rTile);
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                        window.layoutLayersGroup.addLayer(rTile);
+                        targetGroup.addLayer(rTile);
                     } else if (l._gridData && l.bounds && typeof createGridDataTileLayer === 'function') {
                         const rGridTile = createGridDataTileLayer(l);
-                        window.layoutLayersGroup.addLayer(rGridTile);
+                        targetGroup.addLayer(rGridTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
                             const rImg = L.imageOverlay(l.imageUrl, b, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
-                            window.layoutLayersGroup.addLayer(rImg);
+                            targetGroup.addLayer(rImg);
                         }
                     } else if (l.mapLayer) {
                         if (typeof l.mapLayer.getTileUrl === 'function' && l.mapLayer._url) {
@@ -69529,6 +69567,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
                 state.layers.unshift(newLayer);
                 updateLayersSidebar();
+                if (typeof syncLayerOrder === 'function') syncLayerOrder();
                 if (window.layerControl) {
                     window.layerControl.addOverlay(newLayer.mapLayer, newLayer.name);
                 }
