@@ -31557,6 +31557,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     className: 'classified-crisp-overlay geotiff-crisp-tile'
                   });
                 }
+            } else if (layer._gridData && layer.bounds && typeof createGridDataTileLayer === 'function') {
+                layer.mapLayer = createGridDataTileLayer(layer);
             } else if (layer.imageUrl && layer.bounds) {
                 layer.mapLayer = L.imageOverlay(layer.imageUrl, layer.bounds, {
                     opacity: layer.opacity,
@@ -31566,6 +31568,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     className: layer.isClassified ? 'classified-crisp-overlay geotiff-crisp-tile' : ''
                 });
             }
+        } else if (layer.type === 'raster' && layer._gridData && layer.mapLayer && typeof layer.mapLayer.redraw === 'function') {
+            if (typeof layer.mapLayer.setOpacity === 'function') layer.mapLayer.setOpacity(layer.opacity ?? 1);
         } else if (layer.type === 'raster' && layer.imageUrl) {
             if (layer.mapLayer.setUrl && !layer._tileLayer) {
                 const el = layer.mapLayer.getElement();
@@ -42458,11 +42462,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       ];
     }
 
-    function _renderGridRasterSymbologyCanvas(layer) {
+    function _resolveGridStyleState(layer) {
       const gd = layer._gridData;
-      const w = gd.width || layer.width || 128;
-      const h = gd.height || layer.height || 128;
-      const n = w * h;
       const params = layer.rendererParams || {};
       const renderer = layer.renderer || 'pseudocolor';
       const noData = gd.noDataValue;
@@ -42478,16 +42479,315 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
       };
 
+      const bands = (Array.isArray(params.bands) && params.bands.length) ? params.bands : [0];
+      const getBandArr = (bIdx) => (gd.bands && gd.bands[bIdx]) || gd.values;
+      const bIdx = bands[0] || 0;
+      const arr = getBandArr(bIdx);
+      const rng = (bIdx === 0 && Number.isFinite(gd.min) && Number.isFinite(gd.max) && gd.max > gd.min)
+        ? { min: gd.min, max: gd.max }
+        : _getGridBandRange(arr, noData);
+      const span = Math.max(1e-9, rng.max - rng.min);
       const method = params.interpolation || 'linear';
+      const invert = !!params.invert;
+      const hasCustom = Array.isArray(params.customColors) && params.customColors.length >= 2;
+      const numCls = hasCustom ? params.customColors.length : Math.max(2, parseInt(params.classes || 5, 10) || 5);
       const isContinuous = !layer.isClassified && !gd.isCategorical && params.colormap !== 'categorical';
-      const targetMaxPx = (renderer === 'pseudocolor' && (method === 'discrete' || method === 'exact')) ? 960 : 720;
+
+      let cmap = COLOR_RAMPS[params.colormap || 'viridis'] || COLOR_RAMPS.viridis;
+      if (hasCustom) {
+        const cLen = params.customColors.length;
+        cmap = params.customColors.map((hex, ci) => {
+          const hNorm = String(hex || '#38bdf8').replace('#', '');
+          return [
+            cLen > 1 ? ci / (cLen - 1) : 0,
+            parseInt(hNorm.slice(0, 2), 16) || 0,
+            parseInt(hNorm.slice(2, 4), 16) || 0,
+            parseInt(hNorm.slice(4, 6), 16) || 0
+          ];
+        });
+      }
+
+      const isCategoricalRaw = (renderer === 'pseudocolor' && params.colormap === 'categorical' && !hasCustom && method === 'exact');
+      const hues = [[239,68,68],[59,130,246],[16,185,129],[245,158,11],[139,92,246],[236,72,153],[20,184,166]];
+      const colorizeVal = (v, out, p) => {
+        let norm = Math.max(0, Math.min(1, (v - rng.min) / span));
+        if (invert && !hasCustom) norm = 1 - norm;
+        if (renderer === 'pseudocolor') {
+          if (isCategoricalRaw) {
+            const c = hues[Math.abs(Math.round(v)) % hues.length];
+            out[p] = adj(c[0]); out[p + 1] = adj(c[1]); out[p + 2] = adj(c[2]);
+          } else {
+            const rgb = _sampleColorRampRgb(cmap, norm, method, numCls, hasCustom);
+            out[p] = adj(rgb[0]); out[p + 1] = adj(rgb[1]); out[p + 2] = adj(rgb[2]);
+          }
+        } else {
+          const gAdj = adj(Math.round(norm * 255));
+          out[p] = gAdj; out[p + 1] = gAdj; out[p + 2] = gAdj;
+        }
+        out[p + 3] = 235;
+      };
+
+      return { gd, params, renderer, noData, isValidVal, adj, bands, getBandArr, bIdx, arr, rng, span, method, isContinuous, colorizeVal };
+    }
+
+    function _catmullRomSample(p0, p1, p2, p3, t) {
+      const t2 = t * t, t3 = t2 * t;
+      return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    }
+
+    function _sampleGridContinuous(arr, gw, gh, sx, sy, isValidVal) {
+      const x1 = Math.floor(sx), y1 = Math.floor(sy);
+      const tx = sx - x1, ty = sy - y1;
+      const cx0 = x1 < 0 ? 0 : (x1 >= gw ? gw - 1 : x1);
+      const cy0 = y1 < 0 ? 0 : (y1 >= gh ? gh - 1 : y1);
+      const cx1 = cx0 + 1 < gw ? cx0 + 1 : cx0;
+      const cy1 = cy0 + 1 < gh ? cy0 + 1 : cy0;
+      const row0 = cy0 * gw, row1 = cy1 * gw;
+      const v11 = arr[row0 + cx0], v21 = arr[row0 + cx1];
+      const v12 = arr[row1 + cx0], v22 = arr[row1 + cx1];
+
+      // Bicubic Catmull-Rom when interior 4x4 neighborhood is completely valid (C1 smooth contour curves)
+      if (x1 >= 1 && y1 >= 1 && x1 + 2 < gw && y1 + 2 < gh &&
+          isValidVal(v11) && isValidVal(v21) && isValidVal(v12) && isValidVal(v22)) {
+        const rm1 = (y1 - 1) * gw, rp2 = (y1 + 2) * gw;
+        const p00 = arr[rm1 + x1 - 1], p10 = arr[rm1 + x1], p20 = arr[rm1 + x1 + 1], p30 = arr[rm1 + x1 + 2];
+        const p01 = arr[row0 + x1 - 1], p31 = arr[row0 + x1 + 2];
+        const p02 = arr[row1 + x1 - 1], p32 = arr[row1 + x1 + 2];
+        const p03 = arr[rp2 + x1 - 1], p13 = arr[rp2 + x1], p23 = arr[rp2 + x1 + 1], p33 = arr[rp2 + x1 + 2];
+        if (isValidVal(p00) && isValidVal(p10) && isValidVal(p20) && isValidVal(p30) &&
+            isValidVal(p01) && isValidVal(p31) && isValidVal(p02) && isValidVal(p32) &&
+            isValidVal(p03) && isValidVal(p13) && isValidVal(p23) && isValidVal(p33)) {
+          const q0 = _catmullRomSample(p00, p10, p20, p30, tx);
+          const q1 = _catmullRomSample(p01, v11, v21, p31, tx);
+          const q2 = _catmullRomSample(p02, v12, v22, p32, tx);
+          const q3 = _catmullRomSample(p03, p13, p23, p33, tx);
+          const val = _catmullRomSample(q0, q1, q2, q3, ty);
+          const lo = Math.min(v11, v21, v12, v22);
+          const hi = Math.max(v11, v21, v12, v22);
+          return val < lo ? lo : (val > hi ? hi : val);
+        }
+      }
+
+      // Bilinear fallback near borders / NoData clip mask
+      const wx1 = Math.max(0, Math.min(1, sx - cx0)), wx0 = 1 - wx1;
+      const wy1 = Math.max(0, Math.min(1, sy - cy0)), wy0 = 1 - wy1;
+      let sum = 0, wSum = 0;
+      const w00 = wx0 * wy0, w10 = wx1 * wy0, w01 = wx0 * wy1, w11 = wx1 * wy1;
+      if (isValidVal(v11)) { sum += v11 * w00; wSum += w00; }
+      if (isValidVal(v21)) { sum += v21 * w10; wSum += w10; }
+      if (isValidVal(v12)) { sum += v12 * w01; wSum += w01; }
+      if (isValidVal(v22)) { sum += v22 * w11; wSum += w11; }
+      return wSum >= 0.45 ? (sum / wSum) : NaN;
+    }
+
+    function createGridDataTileLayer(layer) {
+      const normB = _normRasterBounds(layer.bounds);
+      const latBounds = L.latLngBounds(normB);
+      const south = latBounds.getSouth(), west = latBounds.getWest();
+      const north = latBounds.getNorth(), east = latBounds.getEast();
+      const spanLon = Math.max(1e-9, east - west);
+      const spanLat = Math.max(1e-9, north - south);
+
+      const GridTileCls = L.GridLayer.extend({
+        createTile: function(coords) {
+          const tile = document.createElement('canvas');
+          tile.width = 256;
+          tile.height = 256;
+          const gd = layer._gridData;
+          if (!gd || !gd.values) return tile;
+
+          const mapPx = 256 * Math.pow(2, coords.z);
+          const x0Px = coords.x * 256, y0Px = coords.y * 256;
+          const mercYToLat = (yp) => {
+            const n = Math.PI - 2 * Math.PI * (yp / mapPx);
+            return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+          };
+          const tileW = (x0Px / mapPx) * 360 - 180;
+          const tileE = ((x0Px + 256) / mapPx) * 360 - 180;
+          const tileN = mercYToLat(y0Px);
+          const tileS = mercYToLat(y0Px + 256);
+          if (tileE <= west || tileW >= east || tileN <= south || tileS >= north) return tile;
+
+          const st = _resolveGridStyleState(layer);
+          const gw = gd.width || layer.width || 128;
+          const gh = gd.height || layer.height || 128;
+          const ctx = tile.getContext('2d');
+          const imgData = ctx.createImageData(256, 256);
+          const out = imgData.data;
+
+          const colLon = new Float64Array(256);
+          const colSx = new Float64Array(256);
+          const colOk = new Uint8Array(256);
+          for (let px = 0; px < 256; px++) {
+            const lon = ((x0Px + px + 0.5) / mapPx) * 360 - 180;
+            colLon[px] = lon;
+            if (lon >= west && lon <= east) {
+              colOk[px] = 1;
+              colSx[px] = ((lon - west) / spanLon) * gw - 0.5;
+            }
+          }
+
+          const rowLat = new Float64Array(256);
+          const rowSy = new Float64Array(256);
+          const rowOk = new Uint8Array(256);
+          for (let py = 0; py < 256; py++) {
+            const lat = mercYToLat(y0Px + py + 0.5);
+            rowLat[py] = lat;
+            if (lat >= south && lat <= north) {
+              rowOk[py] = 1;
+              rowSy[py] = ((north - lat) / spanLat) * gh - 0.5;
+            }
+          }
+
+          // Crisp vector clip mask when IDW / raster stores source clip geometries
+          let clipAlpha = null;
+          const idwSpec = gd.idwSpec;
+          if (idwSpec && Array.isArray(idwSpec.clipPolys) && idwSpec.clipPolys.length > 0) {
+            const mC = document.createElement('canvas');
+            mC.width = 256; mC.height = 256;
+            const mCtx = mC.getContext('2d');
+            mCtx.fillStyle = '#ffffff';
+            mCtx.beginPath();
+            const projRing = (rings) => {
+              rings.forEach(ring => {
+                ring.forEach((pt, idx) => {
+                  const sinL = Math.max(-0.9999, Math.min(0.9999, Math.sin(pt[1] * Math.PI / 180)));
+                  const wx = ((pt[0] + 180) / 360) * mapPx - x0Px;
+                  const wy = (0.5 - Math.log((1 + sinL) / (1 - sinL)) / (4 * Math.PI)) * mapPx - y0Px;
+                  if (idx === 0) mCtx.moveTo(wx, wy);
+                  else mCtx.lineTo(wx, wy);
+                });
+                mCtx.closePath();
+              });
+            };
+            idwSpec.clipPolys.forEach(geom => {
+              if (!geom) return;
+              if (geom.type === 'Polygon') projRing(geom.coordinates);
+              else if (geom.type === 'MultiPolygon') geom.coordinates.forEach(projRing);
+            });
+            mCtx.fill('evenodd');
+            clipAlpha = mCtx.getImageData(0, 0, 256, 256).data;
+          }
+
+          if (st.renderer === 'rgb' || st.renderer === 'multiband') {
+            const b0 = st.bands[0] || 0;
+            const b1 = st.bands[1] ?? Math.min(1, (gd.bands?.length || 1) - 1);
+            const b2 = st.bands[2] ?? Math.min(2, (gd.bands?.length || 1) - 1);
+            const rArr = st.getBandArr(b0), gArr = st.getBandArr(b1), bArr = st.getBandArr(b2);
+            const rRng = _getGridBandRange(rArr, st.noData);
+            const gRng = _getGridBandRange(gArr, st.noData);
+            const bRng = _getGridBandRange(bArr, st.noData);
+            const rSpan = Math.max(1e-9, rRng.max - rRng.min);
+            const gSpan = Math.max(1e-9, gRng.max - gRng.min);
+            const bSpan = Math.max(1e-9, bRng.max - bRng.min);
+            for (let py = 0; py < 256; py++) {
+              if (!rowOk[py]) continue;
+              const sy = rowSy[py];
+              const rowP = py * 256;
+              for (let px = 0; px < 256; px++) {
+                if (!colOk[px]) continue;
+                const p = (rowP + px) * 4;
+                if (clipAlpha && clipAlpha[p + 3] < 128) continue;
+                const rv = _sampleGridContinuous(rArr, gw, gh, colSx[px], sy, st.isValidVal);
+                const gv = _sampleGridContinuous(gArr, gw, gh, colSx[px], sy, st.isValidVal);
+                const bv = _sampleGridContinuous(bArr, gw, gh, colSx[px], sy, st.isValidVal);
+                if (!Number.isFinite(rv) || !Number.isFinite(gv) || !Number.isFinite(bv)) continue;
+                out[p] = st.adj(Math.max(0, Math.min(1, (rv - rRng.min) / rSpan)) * 255);
+                out[p + 1] = st.adj(Math.max(0, Math.min(1, (gv - gRng.min) / gSpan)) * 255);
+                out[p + 2] = st.adj(Math.max(0, Math.min(1, (bv - bRng.min) / bSpan)) * 255);
+                out[p + 3] = 235;
+              }
+            }
+          } else {
+            const useExactIdw = !!(idwSpec && Array.isArray(idwSpec.samples) && idwSpec.samples.length > 0 && idwSpec.samples.length <= 80 && st.isContinuous && st.bIdx === 0);
+            if (useExactIdw) {
+              const sArr = idwSpec.samples;
+              const sLen = sArr.length;
+              const halfPow = (idwSpec.power || 2) / 2;
+              const sX = idwSpec.scaleX || 111320;
+              const sY = idwSpec.scaleY || 111320;
+              const zFallback = idwSpec.zMin ?? st.rng.min;
+              for (let py = 0; py < 256; py++) {
+                if (!rowOk[py]) continue;
+                const lat = rowLat[py], sy = rowSy[py];
+                const rowP = py * 256;
+                for (let px = 0; px < 256; px++) {
+                  if (!colOk[px]) continue;
+                  const p = (rowP + px) * 4;
+                  if (clipAlpha) {
+                    if (clipAlpha[p + 3] < 128) continue;
+                  } else if (!Number.isFinite(_sampleGridContinuous(st.arr, gw, gh, colSx[px], sy, st.isValidVal))) {
+                    continue;
+                  }
+                  const lon = colLon[px];
+                  let num = 0, den = 0, val = zFallback, exact = false;
+                  for (let s = 0; s < sLen; s++) {
+                    const dx = (lon - sArr[s][0]) * sX;
+                    const dy = (lat - sArr[s][1]) * sY;
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 < 1e-4) { val = sArr[s][2]; exact = true; break; }
+                    const wt = halfPow === 1 ? (1 / d2) : Math.pow(d2, -halfPow);
+                    num += wt * sArr[s][2];
+                    den += wt;
+                  }
+                  if (!exact) val = den > 0 ? (num / den) : zFallback;
+                  st.colorizeVal(val, out, p);
+                }
+              }
+            } else {
+              for (let py = 0; py < 256; py++) {
+                if (!rowOk[py]) continue;
+                const sy = rowSy[py];
+                const ny = Math.max(0, Math.min(gh - 1, Math.round(sy)));
+                const rowP = py * 256;
+                for (let px = 0; px < 256; px++) {
+                  if (!colOk[px]) continue;
+                  const p = (rowP + px) * 4;
+                  if (clipAlpha && clipAlpha[p + 3] < 128) continue;
+                  const sx = colSx[px];
+                  const val = st.isContinuous
+                    ? _sampleGridContinuous(st.arr, gw, gh, sx, sy, st.isValidVal)
+                    : st.arr[ny * gw + Math.max(0, Math.min(gw - 1, Math.round(sx)))];
+                  if (!st.isValidVal(val)) continue;
+                  st.colorizeVal(val, out, p);
+                }
+              }
+            }
+          }
+
+          ctx.putImageData(imgData, 0, 0);
+          return tile;
+        }
+      });
+
+      const tileLayer = new GridTileCls({
+        tileSize: 256,
+        bounds: latBounds,
+        maxZoom: 24,
+        maxNativeZoom: 24,
+        opacity: layer.opacity ?? 1,
+        zIndex: 550,
+        updateWhenIdle: false,
+        updateWhenZooming: true,
+        className: 'geotiff-crisp-tile'
+      });
+      tileLayer.getBounds = () => L.latLngBounds(_normRasterBounds(layer.bounds));
+      return tileLayer;
+    }
+
+    function _renderGridRasterSymbologyCanvas(layer) {
+      const st = _resolveGridStyleState(layer);
+      const gd = st.gd;
+      const w = gd.width || layer.width || 128;
+      const h = gd.height || layer.height || 128;
+      const n = w * h;
+      const targetMaxPx = (st.renderer === 'pseudocolor' && (st.method === 'discrete' || st.method === 'exact')) ? 960 : 720;
       const srcMaxSide = Math.max(w, h);
-      const upFactor = (isContinuous && renderer !== 'rgb' && renderer !== 'multiband' && srcMaxSide < targetMaxPx)
+      const upFactor = (st.isContinuous && st.renderer !== 'rgb' && st.renderer !== 'multiband' && srcMaxSide < targetMaxPx)
         ? Math.min(4, targetMaxPx / srcMaxSide)
         : 1;
       const outW = upFactor > 1.05 ? Math.round(w * upFactor) : w;
       const outH = upFactor > 1.05 ? Math.round(h * upFactor) : h;
-      const outN = outW * outH;
 
       const canvas = document.createElement('canvas');
       canvas.width = outW;
@@ -42496,125 +42796,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const imgData = ctx.createImageData(outW, outH);
       const out = imgData.data;
 
-      const bands = (Array.isArray(params.bands) && params.bands.length) ? params.bands : [0];
-      const getBandArr = (bIdx) => (gd.bands && gd.bands[bIdx]) || gd.values;
-
-      if (renderer === 'rgb' || renderer === 'multiband') {
-        const b0 = bands[0] || 0;
-        const b1 = bands[1] ?? Math.min(1, (gd.bands?.length || 1) - 1);
-        const b2 = bands[2] ?? Math.min(2, (gd.bands?.length || 1) - 1);
-        const rArr = getBandArr(b0), gArr = getBandArr(b1), bArr = getBandArr(b2);
-        const rRng = _getGridBandRange(rArr, noData);
-        const gRng = _getGridBandRange(gArr, noData);
-        const bRng = _getGridBandRange(bArr, noData);
+      if (st.renderer === 'rgb' || st.renderer === 'multiband') {
+        const b0 = st.bands[0] || 0;
+        const b1 = st.bands[1] ?? Math.min(1, (gd.bands?.length || 1) - 1);
+        const b2 = st.bands[2] ?? Math.min(2, (gd.bands?.length || 1) - 1);
+        const rArr = st.getBandArr(b0), gArr = st.getBandArr(b1), bArr = st.getBandArr(b2);
+        const rRng = _getGridBandRange(rArr, st.noData);
+        const gRng = _getGridBandRange(gArr, st.noData);
+        const bRng = _getGridBandRange(bArr, st.noData);
         const rSpan = Math.max(1e-9, rRng.max - rRng.min);
         const gSpan = Math.max(1e-9, gRng.max - gRng.min);
         const bSpan = Math.max(1e-9, bRng.max - bRng.min);
         for (let i = 0; i < n; i++) {
           const p = i * 4;
           const rv = rArr[i], gv = gArr[i], bv = bArr[i];
-          if (!isValidVal(rv) || !isValidVal(gv) || !isValidVal(bv)) {
+          if (!st.isValidVal(rv) || !st.isValidVal(gv) || !st.isValidVal(bv)) {
             out[p + 3] = 0;
             continue;
           }
-          const nr = Math.max(0, Math.min(1, (rv - rRng.min) / rSpan)) * 255;
-          const ng = Math.max(0, Math.min(1, (gv - gRng.min) / gSpan)) * 255;
-          const nb = Math.max(0, Math.min(1, (bv - bRng.min) / bSpan)) * 255;
-          out[p] = adj(nr);
-          out[p + 1] = adj(ng);
-          out[p + 2] = adj(nb);
+          out[p] = st.adj(Math.max(0, Math.min(1, (rv - rRng.min) / rSpan)) * 255);
+          out[p + 1] = st.adj(Math.max(0, Math.min(1, (gv - gRng.min) / gSpan)) * 255);
+          out[p + 2] = st.adj(Math.max(0, Math.min(1, (bv - bRng.min) / bSpan)) * 255);
           out[p + 3] = 235;
         }
       } else {
-        const bIdx = bands[0] || 0;
-        const arr = getBandArr(bIdx);
-        const rng = (bIdx === 0 && Number.isFinite(gd.min) && Number.isFinite(gd.max) && gd.max > gd.min)
-          ? { min: gd.min, max: gd.max }
-          : _getGridBandRange(arr, noData);
-        const span = Math.max(1e-9, rng.max - rng.min);
-        const invert = !!params.invert;
-        const hasCustom = Array.isArray(params.customColors) && params.customColors.length >= 2;
-        const numCls = hasCustom ? params.customColors.length : Math.max(2, parseInt(params.classes || 5, 10) || 5);
-
-        let cmap = COLOR_RAMPS[params.colormap || 'viridis'] || COLOR_RAMPS.viridis;
-        if (hasCustom) {
-          const cLen = params.customColors.length;
-          cmap = params.customColors.map((hex, ci) => {
-            const hNorm = String(hex || '#38bdf8').replace('#', '');
-            return [
-              cLen > 1 ? ci / (cLen - 1) : 0,
-              parseInt(hNorm.slice(0, 2), 16) || 0,
-              parseInt(hNorm.slice(2, 4), 16) || 0,
-              parseInt(hNorm.slice(4, 6), 16) || 0
-            ];
-          });
-        }
-
-        const isCategoricalRaw = (renderer === 'pseudocolor' && params.colormap === 'categorical' && !hasCustom && method === 'exact');
-        const hues = [[239,68,68],[59,130,246],[16,185,129],[245,158,11],[139,92,246],[236,72,153],[20,184,166]];
-        const useBilinear = (outW !== w || outH !== h);
-
+        const useInterp = (outW !== w || outH !== h);
         for (let oy = 0; oy < outH; oy++) {
-          const sy = useBilinear ? ((oy + 0.5) / outH) * h - 0.5 : oy;
-          const y0 = Math.max(0, Math.min(h - 1, Math.floor(sy)));
-          const y1 = Math.min(h - 1, y0 + 1);
-          const wy1 = useBilinear ? Math.max(0, Math.min(1, sy - y0)) : 0;
-          const wy0 = 1 - wy1;
-          const row0 = y0 * w, row1 = y1 * w;
+          const sy = useInterp ? ((oy + 0.5) / outH) * h - 0.5 : oy;
+          const row0 = Math.max(0, Math.min(h - 1, oy)) * w;
           const outRow = oy * outW;
-
           for (let ox = 0; ox < outW; ox++) {
             const p = (outRow + ox) * 4;
-            let v;
-            if (!useBilinear) {
-              v = arr[row0 + ox];
-              if (!isValidVal(v)) {
-                out[p + 3] = 0;
-                continue;
-              }
-            } else {
-              const sx = ((ox + 0.5) / outW) * w - 0.5;
-              const x0 = Math.max(0, Math.min(w - 1, Math.floor(sx)));
-              const x1 = Math.min(w - 1, x0 + 1);
-              const wx1 = Math.max(0, Math.min(1, sx - x0));
-              const wx0 = 1 - wx1;
-              const v00 = arr[row0 + x0], v10 = arr[row0 + x1];
-              const v01 = arr[row1 + x0], v11 = arr[row1 + x1];
-              let sum = 0, wSum = 0;
-              const w00 = wx0 * wy0, w10 = wx1 * wy0, w01 = wx0 * wy1, w11 = wx1 * wy1;
-              if (isValidVal(v00)) { sum += v00 * w00; wSum += w00; }
-              if (isValidVal(v10)) { sum += v10 * w10; wSum += w10; }
-              if (isValidVal(v01)) { sum += v01 * w01; wSum += w01; }
-              if (isValidVal(v11)) { sum += v11 * w11; wSum += w11; }
-              if (wSum < 0.45) {
-                out[p + 3] = 0;
-                continue;
-              }
-              v = sum / wSum;
+            const v = useInterp
+              ? _sampleGridContinuous(st.arr, w, h, ((ox + 0.5) / outW) * w - 0.5, sy, st.isValidVal)
+              : st.arr[row0 + ox];
+            if (!st.isValidVal(v)) {
+              out[p + 3] = 0;
+              continue;
             }
-
-            let norm = Math.max(0, Math.min(1, (v - rng.min) / span));
-            if (invert && !hasCustom) norm = 1 - norm;
-            if (renderer === 'pseudocolor') {
-              if (isCategoricalRaw) {
-                const c = hues[Math.abs(Math.round(v)) % hues.length];
-                out[p] = adj(c[0]);
-                out[p + 1] = adj(c[1]);
-                out[p + 2] = adj(c[2]);
-              } else {
-                const rgb = _sampleColorRampRgb(cmap, norm, method, numCls, hasCustom);
-                out[p] = adj(rgb[0]);
-                out[p + 1] = adj(rgb[1]);
-                out[p + 2] = adj(rgb[2]);
-              }
-            } else {
-              const gVal = Math.round(norm * 255);
-              const gAdj = adj(gVal);
-              out[p] = gAdj;
-              out[p + 1] = gAdj;
-              out[p + 2] = gAdj;
-            }
-            out[p + 3] = 235;
+            st.colorizeVal(v, out, p);
           }
         }
       }
@@ -42647,6 +42867,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return;
       }
       if (layer._gridData) {
+        if (layer.mapLayer && typeof layer.mapLayer.redraw === 'function') {
+          const cnt = typeof layer.mapLayer.getContainer === 'function' ? layer.mapLayer.getContainer() : null;
+          if (cnt) cnt.style.filter = '';
+          if (typeof layer.mapLayer.setOpacity === 'function') layer.mapLayer.setOpacity(layer.opacity ?? 1);
+          layer.mapLayer.redraw();
+        }
         const canvas = _renderGridRasterSymbologyCanvas(layer);
         const seq = (layer._rebuildSeq = (layer._rebuildSeq || 0) + 1);
         const applyRenderedUrl = (newUrl) => {
@@ -42665,7 +42891,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (typeof layer.mapLayer.setOpacity === 'function') {
               layer.mapLayer.setOpacity(layer.opacity ?? 1);
             }
-          } else {
+          } else if (!layer.mapLayer) {
             renderLayersOnMap();
           }
           if (oldUrl && String(oldUrl).startsWith('blob:')) {
@@ -50949,6 +51175,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
                         window.layoutLayersGroup.addLayer(rTile);
+                    } else if (l._gridData && l.bounds && typeof createGridDataTileLayer === 'function') {
+                        const rGridTile = createGridDataTileLayer(l);
+                        window.layoutLayersGroup.addLayer(rGridTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
@@ -52143,6 +52372,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     } else if (l._tileUrl) {
                         const rTile = L.tileLayer(l._tileUrl, { opacity: l.opacity ?? 1, crossOrigin: 'anonymous' });
                         window.layoutLayersGroup.addLayer(rTile);
+                    } else if (l._gridData && l.bounds && typeof createGridDataTileLayer === 'function') {
+                        const rGridTile = createGridDataTileLayer(l);
+                        window.layoutLayersGroup.addLayer(rGridTile);
                     } else if (l.imageUrl && l.bounds) {
                         const b = _normBounds(l.bounds);
                         if (b) {
@@ -61360,7 +61592,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         bounds: [[extBb[1], extBb[0]], [extBb[3], extBb[2]]],
                         bands: 1,
                         format: 'GeoTIFF',
-                        gridData: { width: w, height: h, values, bands: [values], noDataValue: NaN, min: ren?.min, max: ren?.max },
+                        gridData: {
+                            width: w, height: h, values, bands: [values], noDataValue: NaN, min: ren?.min, max: ren?.max,
+                            idwSpec: {
+                                samples: samples.map(sp => [sp.c[0], sp.c[1], sp.z]),
+                                power,
+                                zMin,
+                                scaleX,
+                                scaleY,
+                                clipPolys: clipMasks.map(pm => pm.geometry)
+                            }
+                        },
                         epsg: targetCrs,
                         crs: targetCrs,
                         coordInfo: targetCrs === 'EPSG:4326' ? 'EPSG:4326 (WGS 84)' : `${targetCrs} (visualización WGS84)`,
@@ -69270,12 +69512,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     _gridData: gridData
                 };
 
-                newLayer.mapLayer = L.imageOverlay(newLayer.imageUrl, newLayer.bounds, {
-                    opacity: 1,
-                    interactive: true,
-                    alt: newLayer.name,
-                    zIndex: 550
-                });
+                newLayer.mapLayer = (gridData && typeof createGridDataTileLayer === 'function')
+                    ? createGridDataTileLayer(newLayer)
+                    : L.imageOverlay(newLayer.imageUrl, newLayer.bounds, {
+                        opacity: 1,
+                        interactive: true,
+                        alt: newLayer.name,
+                        zIndex: 550
+                    });
 
                 const mapRef = (typeof state !== 'undefined' && state.map) ? state.map : window.map;
                 if (mapRef) {
