@@ -42155,18 +42155,35 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       return Array.from({ length: numCls }, (_, i) => _sampleRampHex(cmapName, numCls > 1 ? i / (numCls - 1) : 0, invert));
     }
 
-    function renderRasterClassColorsUI(layer) {
-      const listEl = document.getElementById('rasterClassColorsList');
-      if (!listEl || !layer) return;
+    function renderRasterClassColorsUI(layer, skipContainerId = '') {
+      const targets = [
+        document.getElementById('rasterClassColorsList'),
+        document.getElementById('modalRasterClassColorsList')
+      ].filter(el => el && el.id !== skipContainerId);
+      if (targets.length === 0 || !layer) return;
       const colors = _getEffectiveClassColors(layer);
       const numCls = colors.length;
       const classNames = Array.isArray(layer.rendererParams?.classNames) ? layer.rendererParams.classNames : [];
-      const minV = parseFloat(document.getElementById('rasterMinVal')?.textContent);
-      const maxV = parseFloat(document.getElementById('rasterMaxVal')?.textContent);
+      let minV = parseFloat(document.getElementById('modalRasterMinVal')?.textContent || document.getElementById('rasterMinVal')?.textContent);
+      let maxV = parseFloat(document.getElementById('modalRasterMaxVal')?.textContent || document.getElementById('rasterMaxVal')?.textContent);
+      if ((isNaN(minV) || isNaN(maxV)) && layer._gridData) {
+        const bIdx = layer.rendererParams?.bands?.[0] || 0;
+        const arr = (layer._gridData.bands && layer._gridData.bands[bIdx]) || layer._gridData.values;
+        if (bIdx === 0 && Number.isFinite(layer._gridData.min) && Number.isFinite(layer._gridData.max)) {
+          minV = layer._gridData.min; maxV = layer._gridData.max;
+        } else if (arr && typeof _getGridBandRange === 'function') {
+          const r = _getGridBandRange(arr, layer._gridData.noDataValue);
+          minV = r.min; maxV = r.max;
+        }
+      }
+      if ((isNaN(minV) || isNaN(maxV)) && Array.isArray(layer._bandStats)) {
+        const bs = layer._bandStats[layer.rendererParams?.bands?.[0] || 0];
+        if (bs && Number.isFinite(bs.min) && Number.isFinite(bs.max)) { minV = bs.min; maxV = bs.max; }
+      }
       const hasRange = !isNaN(minV) && !isNaN(maxV) && maxV > minV;
       const step = hasRange ? (maxV - minV) / numCls : 0;
 
-      listEl.innerHTML = colors.map((hex, i) => {
+      const html = colors.map((hex, i) => {
         const cName = (classNames[i] && String(classNames[i]).trim()) ? classNames[i] : `Clase ${i + 1}`;
         const rangeTxt = hasRange
           ? `${(minV + i * step).toFixed(2)}–${(minV + (i + 1) * step).toFixed(2)}`
@@ -42174,18 +42191,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return `
           <div class="flex items-center justify-between gap-1.5 bg-zinc-50 hover:bg-zinc-100/80 px-2 py-1 rounded border border-zinc-200/70">
             <div class="flex items-center gap-1.5 min-w-0 flex-1">
-              <input type="color" value="${hex}" oninput="updateRasterClassColor(${i}, this.value)"
+              <input type="color" value="${hex}" oninput="updateRasterClassColor(${i}, this.value, this)"
                 class="w-6 h-5 rounded border border-zinc-300 cursor-pointer p-0 bg-transparent shrink-0" title="Cambiar color de ${cName}">
-              <input type="text" value="${cName.replace(/"/g, '&quot;')}" oninput="updateRasterClassName(${i}, this.value)"
+              <input type="text" value="${cName.replace(/"/g, '&quot;')}" oninput="updateRasterClassName(${i}, this.value, this)"
                 placeholder="Clase ${i + 1}"
                 class="flex-1 min-w-0 bg-white/80 border border-zinc-200 rounded px-1.5 py-0.5 text-[9px] font-bold text-zinc-800 outline-none focus:ring-1 focus:ring-indigo-500">
             </div>
             <span class="text-[7.5px] font-mono text-zinc-400 shrink-0">${rangeTxt}</span>
           </div>`;
       }).join('');
+      targets.forEach(el => { el.innerHTML = html; });
     }
 
-    function updateRasterClassName(idx, name) {
+    function updateRasterClassName(idx, name, srcEl) {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
       layer.rendererParams = layer.rendererParams || {};
@@ -42193,6 +42211,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layer.rendererParams.classNames = [];
       }
       layer.rendererParams.classNames[idx] = name;
+      const srcBoxId = srcEl?.closest('#modalRasterClassColorsList, #rasterClassColorsList')?.id || '';
+      renderRasterClassColorsUI(layer, srcBoxId);
       if (typeof renderLayoutRasterChart === 'function' && layoutConfig?.elements?.rasterChart) {
         renderLayoutRasterChart();
       }
@@ -42201,7 +42221,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     let _classColorTo = null;
-    function updateRasterClassColor(idx, hex) {
+    function updateRasterClassColor(idx, hex, srcEl) {
       const layer = state.layers.find(l => l.id === state.selectedLayerId);
       if (!layer) return;
       layer.rendererParams = layer.rendererParams || {};
@@ -42210,6 +42230,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layer.rendererParams.customColors = _getEffectiveClassColors(layer).slice();
       }
       layer.rendererParams.customColors[idx] = hex;
+      const srcBoxId = srcEl?.closest('#modalRasterClassColorsList, #rasterClassColorsList')?.id || '';
+      renderRasterClassColorsUI(layer, srcBoxId);
       const hexLabel = document.getElementById(`rasterClassHex-${idx}`);
       if (hexLabel) hexLabel.textContent = hex.toUpperCase();
       clearTimeout(_classColorTo);
@@ -43923,11 +43945,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         <span>Min: <span id="modalRasterMinVal">...</span></span>
                         <span>Max: <span id="modalRasterMaxVal">...</span></span>
                     </div>
+                    <div class="mt-1 pt-2 border-t border-zinc-200/70 flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[8px] font-black text-zinc-500 uppercase tracking-wider">Clases y Colores</label>
+                            <button type="button" onclick="resetRasterCustomColors()" class="text-[8px] font-bold text-indigo-600 hover:underline">Restablecer</button>
+                        </div>
+                        <div id="modalRasterClassColorsList" class="flex flex-col gap-1 max-h-44 overflow-y-auto custom-scrollbar pr-0.5"></div>
+                    </div>
                  </div>`;
              }
         }
         $container.innerHTML = html;
-        if (layer.renderer === 'pseudocolor') updateRasterRangeDisplay(layer);
+        if (layer.renderer === 'pseudocolor') {
+            renderRasterClassColorsUI(layer);
+            updateRasterRangeDisplay(layer);
+        }
     }
 
     function updateModalRasterRenderer() {
@@ -43968,6 +44000,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layer.rendererParams = layer.rendererParams || { bands: [0] };
         layer.rendererParams.colormap = cmap;
         layer.rendererParams.customColors = null;
+        renderRasterClassColorsUI(layer);
         if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
         rebuildRasterLayer(layer);
         if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
@@ -44003,6 +44036,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         layer.rendererParams.customColors = null;
         const cv = document.getElementById('modalRasterClassesVal');
         if (cv) cv.textContent = layer.rendererParams.classes;
+        renderRasterClassColorsUI(layer);
         if (typeof updateRasterBandUI === 'function') updateRasterBandUI(layer);
         rebuildRasterLayer(layer);
         if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
@@ -50836,15 +50870,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             } else if (l.type === 'raster' && ls.showRasterClasses !== false && l.renderer === 'pseudocolor' && typeof _getEffectiveClassColors === 'function') {
                 const colors = _getEffectiveClassColors(l);
                 const cNames = Array.isArray(l.rendererParams?.classNames) ? l.rendererParams.classNames : [];
-                const bStat = Array.isArray(l._bandStats) ? l._bandStats[(l.rendererParams?.bands?.[0] || 0)] : null;
-                const minV = bStat?.min;
-                const maxV = bStat?.max;
+                const bIdx = l.rendererParams?.bands?.[0] || 0;
+                const bStat = Array.isArray(l._bandStats) ? l._bandStats[bIdx] : null;
+                let minV = bStat?.min;
+                let maxV = bStat?.max;
+                if ((!Number.isFinite(minV) || !Number.isFinite(maxV)) && l._gridData) {
+                    const gArr = (l._gridData.bands && l._gridData.bands[bIdx]) || l._gridData.values;
+                    if (bIdx === 0 && Number.isFinite(l._gridData.min) && Number.isFinite(l._gridData.max)) {
+                        minV = l._gridData.min; maxV = l._gridData.max;
+                    } else if (gArr && typeof _getGridBandRange === 'function') {
+                        const gr = _getGridBandRange(gArr, l._gridData.noDataValue);
+                        minV = gr.min; maxV = gr.max;
+                    }
+                }
+                if ((!Number.isFinite(minV) || !Number.isFinite(maxV)) && Number.isFinite(l.rendererParams?.min) && Number.isFinite(l.rendererParams?.max)) {
+                    minV = l.rendererParams.min; maxV = l.rendererParams.max;
+                }
                 const hasRange = Number.isFinite(minV) && Number.isFinite(maxV) && maxV > minV;
                 const step = hasRange ? (maxV - minV) / colors.length : 0;
                 const indexed = colors.map((hex, ci) => ({ hex, ci }));
                 const itemsHtml = maybeRev(indexed).map(({ hex, ci }) => {
                     const customN = (cNames[ci] && String(cNames[ci]).trim()) ? cNames[ci].trim() : null;
-                    const lbl = customN || (hasRange ? `${(minV + ci * step).toFixed(2)} – ${(minV + (ci + 1) * step).toFixed(2)}` : `Clase ${ci + 1}`);
+                    const rangePart = hasRange ? `${(minV + ci * step).toFixed(2)} – ${(minV + (ci + 1) * step).toFixed(2)}` : '';
+                    const lbl = customN
+                        ? (rangePart ? `${customN} (${rangePart})` : customN)
+                        : (rangePart ? `Clase ${ci + 1} (${rangePart})` : `Clase ${ci + 1}`);
                     return renderPair(
                         _renderLegendSwatchHtml({ type: 'vector', color: hex, strokeColor: 'rgba(0,0,0,0.3)' }, ls, design, '', hex, 'rgba(0,0,0,0.3)'),
                         `<span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(lbl)}</span>`
