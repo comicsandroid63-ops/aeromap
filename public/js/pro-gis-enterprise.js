@@ -113,6 +113,7 @@
           </div>
           <canvas id="lidarPreviewCanvas" width="540" height="200" class="w-full bg-zinc-950 rounded-xl border border-zinc-200"></canvas>
           <div id="lidarStatsLine" class="text-[11px] font-bold text-zinc-500">Carga un archivo .las/.xyz o genera productos DSM/DTM/CHM.</div>
+          <div id="lidarAdvScopeMount"></div>
           <div class="grid grid-cols-4 gap-2">
             <input id="lidarGridSize" type="number" value="64" min="16" max="256" class="bg-zinc-50 border border-zinc-200 rounded-xl p-2 font-bold" title="Resolución grilla">
             <button onclick="generateLidarProduct('DSM')" class="py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl">Generar DSM</button>
@@ -121,6 +122,7 @@
           </div>
         </div>
       </div>`;
+    if (window._AdvVectorScope) window._AdvVectorScope.mount('lidarAdvScopeMount', 'lidarAdv', { namePlaceholder: 'Ej: Modelo LiDAR...' });
     modal.style.display = 'flex';
     window.renderLidarPreviewCanvas();
   };
@@ -158,9 +160,13 @@
     if (st) st.textContent = `Puntos: ${pts.length} · Z mín: ${minZ.toFixed(1)} m · Z máx: ${maxZ.toFixed(1)} m`;
   };
 
-  window.generateLidarProduct = function (type = 'DSM') {
+  window.generateLidarProduct = async function (type = 'DSM') {
     const pts = _lidarState.points;
     if (!pts.length) { _toast('Carga una nube de puntos LiDAR primero', 'warning'); return null; }
+    let scopeCtx = null;
+    try {
+      if (window._AdvVectorScope) scopeCtx = await window._AdvVectorScope.prepare('lidarAdv', []);
+    } catch (e) { _toast(e.message, 'warning'); return null; }
     const sz = Math.max(16, Math.min(256, parseInt(document.getElementById('lidarGridSize')?.value || '64', 10) || 64));
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     pts.forEach(p => { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y; });
@@ -168,11 +174,17 @@
     const mapRef = _getMap();
     const mb = mapRef?.getBounds ? [[mapRef.getBounds().getSouth(), mapRef.getBounds().getWest()], [mapRef.getBounds().getNorth(), mapRef.getBounds().getEast()]] : [[10.35, -73.20], [10.45, -73.10]];
     const isDeg = Math.abs(minX) <= 180 && Math.abs(maxX) <= 180 && Math.abs(minY) <= 90 && Math.abs(maxY) <= 90;
-    const bounds = isDeg ? [[minY, minX], [maxY, maxX]] : mb;
+    let bounds = isDeg ? [[minY, minX], [maxY, maxX]] : mb;
+    if (scopeCtx && scopeCtx.extentMode !== 'source' && scopeCtx.scopeBbox) {
+      const sb = scopeCtx.scopeBbox;
+      bounds = [[sb[1], sb[0]], [sb[3], sb[2]]];
+      if (isDeg) { minX = sb[0]; minY = sb[1]; maxX = sb[2]; maxY = sb[3]; }
+    }
 
     const dsm = new Float32Array(sz * sz).fill(-Infinity);
     const dtm = new Float32Array(sz * sz).fill(Infinity);
     pts.forEach(p => {
+      if (isDeg && (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY)) return;
       const gx = Math.min(sz - 1, Math.max(0, Math.floor(((p.x - minX) / Math.max(1e-9, maxX - minX)) * sz)));
       const gy = Math.min(sz - 1, Math.max(0, Math.floor(((maxY - p.y) / Math.max(1e-9, maxY - minY)) * sz)));
       const idx = gy * sz + gx;
@@ -189,7 +201,10 @@
     }
     if (typeof window._renderGridToCanvas === 'function' && typeof window.addProcessedRasterLayer === 'function') {
       const ren = window._renderGridToCanvas(out, sz, sz, type === 'CHM' ? 'viridis' : 'terrain');
-      window.addProcessedRasterLayer({ name: `LiDAR_${type}`, canvas: ren.canvas || ren, bounds, bands: 1, gridData: { width: sz, height: sz, values: out, bands: [out] } });
+      window._advScopeCtx = scopeCtx;
+      try {
+        await window.addProcessedRasterLayer({ name: `LiDAR_${type}`, canvas: ren.canvas || ren, bounds, bands: 1, gridData: { width: sz, height: sz, values: out, bands: [out] } });
+      } finally { window._advScopeCtx = null; }
     }
     window.logProProcess?.(`LiDAR ${type}`, { points: pts.length, grid: sz }, `LiDAR_${type}`);
     return { type, grid: sz, bounds };
@@ -456,6 +471,7 @@
         </div>
         <div class="p-5 space-y-3 overflow-y-auto flex-1 text-xs">
           <textarea id="spatialSqlInput" rows="3" class="w-full bg-slate-950 text-emerald-400 font-mono text-[11px] rounded-xl p-3">SELECT *, ST_Area(geom) AS area_m2 FROM "${firstVec}" WHERE ST_Area(geom) > 0</textarea>
+          <div id="spatialSqlAdvScopeMount"></div>
           <div class="flex gap-2">
             <button onclick="executeSpatialSqlQuery()" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl">Ejecutar Consulta SQL</button>
             <button onclick="addSpatialSqlResultLayer()" class="py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">Agregar al Mapa</button>
@@ -463,6 +479,7 @@
           <div id="spatialSqlTableBox" class="max-h-56 overflow-auto border border-zinc-200 rounded-xl bg-zinc-50 p-2 text-[11px]"></div>
         </div>
       </div>`;
+    if (window._AdvVectorScope) window._AdvVectorScope.mount('spatialSqlAdvScopeMount', 'spatialSqlAdv', { namePlaceholder: 'Ej: Resultado SQL Espacial...' });
     modal.style.display = 'flex';
   };
 
@@ -477,7 +494,28 @@
     const joinLyr = joinM ? _vecLayers().find(l => l.name === joinM[1] || l.name.includes(joinM[1])) : null;
     const joinOp = joinM ? joinM[2].toLowerCase() : null;
 
-    let rows = lyr.geoJson.features.map((f, idx) => {
+    let srcFeatures = lyr.geoJson.features;
+    if (window._AdvVectorScope) {
+      const extMode = document.getElementById('spatialSqlAdvExtentMode')?.value || 'source';
+      const clipId = parseInt(document.getElementById('spatialSqlAdvClipLayer')?.value || '0', 10);
+      const extId = parseInt(document.getElementById('spatialSqlAdvExtentLayer')?.value || '0', 10);
+      const clipLyr = clipId ? _vecLayers().find(l => l.id === clipId) : null;
+      const extLyr = extId ? _vecLayers().find(l => l.id === extId) : null;
+      let scopeBbox = null;
+      if (extMode === 'map_view') {
+        const b = _getMap()?.getBounds?.();
+        if (b) scopeBbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+      } else if (extMode === 'clip_layer' && clipLyr) {
+        scopeBbox = window._AdvVectorScope.layerToBbox(clipLyr);
+      } else if (extMode === 'layer' && extLyr) {
+        scopeBbox = window._AdvVectorScope.layerToBbox(extLyr);
+      }
+      if (scopeBbox) {
+        const sp = turf.bboxPolygon(scopeBbox);
+        srcFeatures = srcFeatures.filter(f => { try { return f?.geometry && turf.booleanIntersects(f, sp); } catch (_) { return false; } });
+      }
+    }
+    let rows = srcFeatures.map((f, idx) => {
       const areaM2 = f.geometry?.type?.includes('Polygon') ? turf.area(f) : 0;
       const lenM = f.geometry?.type?.includes('Line') ? turf.length(f, { units: 'kilometers' }) * 1000 : 0;
       return { feature: f, row: { _id: idx + 1, ...(f.properties || {}), area_m2: Number(areaM2.toFixed(2)), length_m: Number(lenM.toFixed(2)) } };
@@ -542,7 +580,16 @@
   window.addSpatialSqlResultLayer = async function () {
     const feats = window._lastSqlResult?.features || [];
     if (!feats.length) { _toast('La consulta actual no tiene geometrías para agregar', 'warning'); return; }
-    if (typeof window.addVectorLayer === 'function') await window.addVectorLayer(turf.featureCollection(feats), `SQL_Result_${feats.length}`, { color: '#10b981' });
+    let scopeCtx = null;
+    try {
+      if (window._AdvVectorScope) scopeCtx = await window._AdvVectorScope.prepare('spatialSqlAdv', []);
+    } catch (e) { _toast(e.message, 'warning'); return; }
+    if (typeof window.addVectorLayer === 'function') {
+      window._advScopeCtx = scopeCtx;
+      try {
+        await window.addVectorLayer(turf.featureCollection(feats), `SQL_Result_${feats.length}`, { color: '#10b981' });
+      } catch (e) { _toast(e.message, 'error'); } finally { window._advScopeCtx = null; }
+    }
   };
 
   // ═══════════════════════════════════════════════════════════════════════════

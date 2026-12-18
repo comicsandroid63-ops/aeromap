@@ -1059,8 +1059,8 @@
     const modal = _ensureModal('batchGeocodingModal');
     const vOpts = _vecLayers().map(l => `<option value="${l.id}">${l.name}</option>`).join('') || '<option value="">Sin capas de puntos</option>';
     modal.innerHTML = `
-      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-zinc-200">
-        <div class="p-5 bg-orange-50/80 border-b border-orange-100 flex items-center justify-between">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden border border-zinc-200">
+        <div class="p-5 bg-orange-50/80 border-b border-orange-100 flex items-center justify-between shrink-0">
           <div>
             <h3 class="text-sm font-black uppercase tracking-tight text-zinc-900">Geocodificación por Lotes (Directa / Inversa)</h3>
             <p class="text-[11px] font-bold text-orange-700">CSV Direcciones → Puntos · Puntos → Direcciones</p>
@@ -1069,7 +1069,7 @@
             <span class="material-symbols-outlined text-base">close</span>
           </button>
         </div>
-        <div class="p-5 space-y-3 text-xs">
+        <div class="p-5 space-y-3 overflow-y-auto flex-1 text-xs">
           <textarea id="geoBatchInput" rows="4" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 font-mono text-[11px]" placeholder="Un lugar/dirección por línea, ej:&#10;Valledupar, Cesar, Colombia&#10;La Paz, Cesar, Colombia"></textarea>
           <button onclick="runForwardBatchGeocode()" class="w-full py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl">Geocodificar Direcciones → Capa de Puntos</button>
           <div class="border-t border-zinc-200 pt-3 space-y-2">
@@ -1077,15 +1077,21 @@
             <select id="geoRevLayerSelect" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 font-semibold">${vOpts}</select>
             <button onclick="runReverseBatchGeocode()" class="w-full py-2 bg-zinc-900 hover:bg-black text-white font-bold rounded-xl">Obtener Dirección/Municipio de Puntos</button>
           </div>
+          <div id="geoBatchAdvScopeMount"></div>
         </div>
       </div>`;
+    if (window._AdvVectorScope) window._AdvVectorScope.mount('geoBatchAdvScopeMount', 'geoBatchAdv', { namePlaceholder: 'Ej: Geocodificados...' });
     modal.style.display = 'flex';
   };
 
   window.runForwardBatchGeocode = async function () {
     const lines = (document.getElementById('geoBatchInput')?.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (!lines.length) { _toast('Ingresa al menos una dirección o lugar', 'warning'); return 0; }
-    const feats = [];
+    let scopeCtx = null;
+    try {
+      if (window._AdvVectorScope) scopeCtx = await window._AdvVectorScope.prepare('geoBatchAdv', []);
+    } catch (e) { _toast(e.message, 'warning'); return 0; }
+    let feats = [];
     for (const q of lines.slice(0, 20)) {
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
@@ -1093,8 +1099,15 @@
         if (arr[0]) feats.push(turf.point([parseFloat(arr[0].lon), parseFloat(arr[0].lat)], { consulta: q, nombre: arr[0].display_name }));
       } catch (_) {}
     }
+    if (scopeCtx && scopeCtx.extentMode !== 'source' && scopeCtx.scopeBbox) {
+      const sp = turf.bboxPolygon(scopeCtx.scopeBbox);
+      feats = feats.filter(pt => { try { return turf.booleanIntersects(pt, sp); } catch (_) { return false; } });
+    }
     if (feats.length && typeof window.addVectorLayer === 'function') {
-      await window.addVectorLayer(turf.featureCollection(feats), `Geocodificados_${feats.length}`, { color: '#ea580c' });
+      window._advScopeCtx = scopeCtx;
+      try {
+        await window.addVectorLayer(turf.featureCollection(feats), `Geocodificados_${feats.length}`, { color: '#ea580c' });
+      } catch (e) { _toast(e.message, 'error'); return 0; } finally { window._advScopeCtx = null; }
     }
     _toast(`Geocodificados ${feats.length}/${lines.length} lugares`, feats.length ? 'success' : 'warning');
     return feats.length;
@@ -1103,8 +1116,14 @@
   window.runReverseBatchGeocode = async function () {
     const lyr = _vecLayers().find(l => String(l.id) === String(document.getElementById('geoRevLayerSelect')?.value));
     if (!lyr?.geoJson?.features?.length) { _toast('Selecciona una capa de puntos', 'warning'); return 0; }
+    let scopeCtx = null;
+    try {
+      if (window._AdvVectorScope) scopeCtx = await window._AdvVectorScope.prepare('geoBatchAdv', [lyr]);
+    } catch (e) { _toast(e.message, 'warning'); return 0; }
+    const srcLyr = (scopeCtx && scopeCtx.extentMode !== 'source') ? scopeCtx.cloneScopedLayer(lyr, true) : lyr;
     let updated = 0;
-    for (const f of lyr.geoJson.features.slice(0, 15)) {
+    for (const f of srcLyr.geoJson.features.slice(0, 15)) {
+      if (scopeCtx?.clipMasks?.length && !scopeCtx.clipMasks.some(m => { try { return turf.booleanIntersects(f, m); } catch (_) { return false; } })) continue;
       const c = f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates;
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${c[1]}&lon=${c[0]}`);
@@ -1116,6 +1135,11 @@
           updated++;
         }
       } catch (_) {}
+    }
+    if (scopeCtx) {
+      scopeCtx.applyInPlace(lyr);
+      if (scopeCtx.targetCrs) await window._AdvVectorScope.stampCrs(lyr.geoJson, scopeCtx.targetCrs);
+      if (typeof window.refreshLayerOnMap === 'function') window.refreshLayerOnMap(lyr);
     }
     _toast(`Geocodificación inversa: ${updated} puntos enriquecidos`, 'success');
     return updated;
@@ -1143,6 +1167,7 @@
             <div><label class="text-[10px] font-bold uppercase text-zinc-500">Capa Orígenes / Paradas</label><select id="odOriginsSelect" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 font-semibold">${vOpts}</select></div>
             <div><label class="text-[10px] font-bold uppercase text-zinc-500">Capa Destinos (para OD)</label><select id="odDestSelect" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-2 font-semibold">${vOpts}</select></div>
           </div>
+          <div id="odTspAdvScopeMount"></div>
           <div class="grid grid-cols-2 gap-2">
             <button onclick="runTspOptimization()" class="py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl">Optimizar Ruta TSP (2-opt)</button>
             <button onclick="runOdMatrix()" class="py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl">Calcular Matriz OD (CSV)</button>
@@ -1150,13 +1175,20 @@
           <div id="odTspResultBox" class="max-h-48 overflow-auto border border-zinc-200 rounded-xl p-2 bg-zinc-50 text-[11px]"></div>
         </div>
       </div>`;
+    if (window._AdvVectorScope) window._AdvVectorScope.mount('odTspAdvScopeMount', 'odTspAdv', { namePlaceholder: 'Ej: Ruta TSP...' });
     modal.style.display = 'flex';
   };
 
   window.runTspOptimization = async function () {
     const lyr = _vecLayers().find(l => String(l.id) === String(document.getElementById('odOriginsSelect')?.value));
-    const feats = lyr?.geoJson?.features || [];
-    if (feats.length < 3) { _toast('Se necesitan ≥3 paradas para optimizar TSP', 'warning'); return null; }
+    if (!lyr?.geoJson?.features?.length) { _toast('Se necesitan ≥3 paradas para optimizar TSP', 'warning'); return null; }
+    let scopeCtx = null;
+    try {
+      if (window._AdvVectorScope) scopeCtx = await window._AdvVectorScope.prepare('odTspAdv', [lyr]);
+    } catch (e) { _toast(e.message, 'warning'); return null; }
+    const srcLyr = (scopeCtx && scopeCtx.extentMode !== 'source') ? scopeCtx.cloneScopedLayer(lyr, true) : lyr;
+    const feats = srcLyr?.geoJson?.features || [];
+    if (feats.length < 3) { _toast('Se necesitan ≥3 paradas dentro de la extensión para optimizar TSP', 'warning'); return null; }
     const pts = feats.map((f, i) => ({ idx: i, coord: f.geometry?.type === 'Point' ? f.geometry.coordinates : turf.centroid(f).geometry.coordinates }));
     const dist = (a, b) => turf.distance(turf.point(a.coord), turf.point(b.coord), { units: 'kilometers' });
     // Nearest-neighbor + 2-opt
@@ -1179,7 +1211,12 @@
     let totalKm = 0;
     for (let i = 1; i < route.length; i++) totalKm += dist(route[i - 1], route[i]);
     const line = turf.lineString(route.map(p => p.coord), { distancia_km: Number(totalKm.toFixed(3)), paradas: route.length });
-    if (typeof window.addVectorLayer === 'function') await window.addVectorLayer(turf.featureCollection([line]), `Ruta_TSP_${totalKm.toFixed(1)}km`, { color: '#9333ea' });
+    if (typeof window.addVectorLayer === 'function') {
+      window._advScopeCtx = scopeCtx;
+      try {
+        await window.addVectorLayer(turf.featureCollection([line]), `Ruta_TSP_${totalKm.toFixed(1)}km`, { color: '#9333ea' });
+      } catch (e) { _toast(e.message, 'error'); return null; } finally { window._advScopeCtx = null; }
+    }
     const box = document.getElementById('odTspResultBox');
     if (box) box.innerHTML = `<div class="font-bold text-purple-800">Ruta TSP optimizada: ${totalKm.toFixed(2)} km (${route.length} paradas)</div><div>Orden: ${route.map(p => `#${p.idx + 1}`).join(' → ')}</div>`;
     window.logProProcess('Ruta TSP', { layer: lyr.name, totalKm }, `Ruta_TSP_${totalKm.toFixed(1)}km`);
@@ -1233,12 +1270,14 @@
             <input id="fieldFormNotes" type="text" placeholder="Observaciones" class="bg-zinc-50 border border-zinc-200 rounded-xl p-2">
           </div>
           <input id="fieldFormPhoto" type="file" accept="image/*" capture="environment" class="w-full text-[11px]">
+          <div id="fieldGpsAdvScopeMount"></div>
           <div class="grid grid-cols-2 gap-2">
             <button onclick="captureFieldPointOffline()" class="py-2 bg-lime-600 hover:bg-lime-700 text-white font-bold rounded-xl">Guardar Offline (${_fieldState.captures.length})</button>
             <button onclick="syncFieldCapturesToLayer()" class="py-2 bg-zinc-900 hover:bg-black text-white font-bold rounded-xl">Enviar al Mapa</button>
           </div>
         </div>
       </div>`;
+    if (window._AdvVectorScope) window._AdvVectorScope.mount('fieldGpsAdvScopeMount', 'fieldGpsAdv', { namePlaceholder: 'Ej: Capturas GPS...' });
     modal.style.display = 'flex';
   };
 
@@ -1276,9 +1315,24 @@
 
   window.syncFieldCapturesToLayer = async function () {
     if (!_fieldState.captures.length) { _toast('No hay capturas offline pendientes', 'warning'); return 0; }
-    const fc = turf.featureCollection(_fieldState.captures.map(r => turf.point([r.lng, r.lat], { titulo: r.titulo, categoria: r.categoria, notas: r.notas, fecha: r.fecha })));
-    const cnt = _fieldState.captures.length;
-    if (typeof window.addVectorLayer === 'function') await window.addVectorLayer(fc, `Campo_GPS_${cnt}`, { color: '#65a30d' });
+    let scopeCtx = null;
+    try {
+      if (window._AdvVectorScope) scopeCtx = await window._AdvVectorScope.prepare('fieldGpsAdv', []);
+    } catch (e) { _toast(e.message, 'warning'); return 0; }
+    let feats = _fieldState.captures.map(r => turf.point([r.lng, r.lat], { titulo: r.titulo, categoria: r.categoria, notas: r.notas, fecha: r.fecha }));
+    if (scopeCtx && scopeCtx.extentMode !== 'source' && scopeCtx.scopeBbox) {
+      const sp = turf.bboxPolygon(scopeCtx.scopeBbox);
+      feats = feats.filter(pt => { try { return turf.booleanIntersects(pt, sp); } catch (_) { return false; } });
+      if (!feats.length) { _toast('Ningún punto de campo cayó dentro de la extensión seleccionada.', 'warning'); return 0; }
+    }
+    const fc = turf.featureCollection(feats);
+    const cnt = feats.length;
+    if (typeof window.addVectorLayer === 'function') {
+      window._advScopeCtx = scopeCtx;
+      try {
+        await window.addVectorLayer(fc, `Campo_GPS_${cnt}`, { color: '#65a30d' });
+      } catch (e) { _toast(e.message, 'error'); return 0; } finally { window._advScopeCtx = null; }
+    }
     _toast(`${cnt} punto(s) de campo sincronizados en el mapa`, 'success');
     return cnt;
   };
