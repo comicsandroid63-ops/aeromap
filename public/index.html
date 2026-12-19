@@ -598,6 +598,7 @@
     body.geovisor-mode .fixed.left-72,
     body.geovisor-mode #aiCopilotPanel,
     body.geovisor-mode #attributeTablePanel,
+    body.geovisor-mode #attrFloatingWindowsLayer,
     body.geovisor-mode #pointDrawHUD,
     body.geovisor-mode #polygonDrawHUD,
     body.geovisor-mode #modifyDeleteHUD,
@@ -6468,89 +6469,97 @@
   </button>
 
   <!-- Attribute Table Panel -->
-  <div id="attributeTablePanel" style="display: none" class="fixed bottom-0 left-0 right-0 z-[8000] bg-white border-t border-zinc-200 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] flex flex-col h-[300px] transition-transform duration-300 translate-y-0">
+  <div id="attributeTablePanel" style="display: none" class="fixed bottom-0 left-0 right-0 z-[8000] bg-white border-t border-zinc-200 shadow-[0_-10px_40px_rgba(0,0,0,0.12)] flex flex-col h-[320px] transition-all duration-200">
 
-    <!-- Panel Header -->
-    <header class="bg-zinc-50 border-b border-zinc-100 px-3 py-2 flex flex-wrap justify-between items-center gap-2 shrink-0">
-        <div class="flex flex-wrap items-center gap-2.5">
-            <div class="flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-zinc-400 text-lg">list_alt</span>
-                <h3 class="text-[11px] font-black uppercase tracking-widest text-zinc-900" id="attrTableTitle">Tabla de Atributos</h3>
-            </div>
-            <div id="attrTableGroupSelectWrapper" style="display: none;" class="flex items-center gap-1.5 bg-white border border-zinc-200 rounded-lg px-2 py-1 shadow-xs">
-                <span class="material-symbols-outlined text-indigo-500 text-sm">folder</span>
-                <select id="attrTableGroupFilter" onchange="onAttrTableGroupChange(this.value)" class="text-[10px] font-black uppercase text-zinc-700 bg-transparent border-none outline-none cursor-pointer focus:ring-0 pr-1">
-                </select>
-            </div>
-            <div class="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-zinc-200 rounded-lg">
+    <!-- Window / Tabs Bar (Always visible Close X pinned on right) -->
+    <div class="bg-zinc-100/90 border-b border-zinc-200 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 min-w-0">
+        <div class="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto no-scrollbar">
+            <span class="material-symbols-outlined text-zinc-500 text-[16px] shrink-0">table_view</span>
+            <span id="attrTableTitle" class="hidden">Tabla de Atributos</span>
+            <div id="attrTableTabsStrip" class="flex items-center gap-1 shrink-0"></div>
+            <button type="button" id="attrAddLayerBtn" onclick="toggleAttrOpenLayerPopover(event)" class="w-6 h-6 rounded-md bg-white hover:bg-indigo-50 border border-zinc-200 hover:border-indigo-300 text-zinc-600 hover:text-indigo-700 flex items-center justify-center shrink-0 transition-colors" title="Abrir otra tabla de atributos">
+                <span class="material-symbols-outlined text-[15px]">add</span>
+            </button>
+        </div>
+        <div class="flex items-center gap-1 shrink-0 pl-2 border-l border-zinc-200">
+            <button type="button" onclick="floatActiveAttrTable()" class="px-2 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-zinc-200 hover:border-indigo-300 text-zinc-700 hover:text-indigo-700 transition-colors flex items-center gap-1 shrink-0" title="Convertir en ventana flotante">
+                <span class="material-symbols-outlined text-[15px]">open_in_new</span>
+                <span class="text-[9px] font-black uppercase hidden sm:inline">Flotante</span>
+            </button>
+            <button type="button" onclick="toggleAttrTableSize()" class="w-7 h-7 flex items-center justify-center bg-white hover:bg-zinc-200 border border-zinc-200 rounded-lg transition-colors shrink-0" title="Expandir/Contraer">
+                <span class="material-symbols-outlined text-zinc-600 text-[17px]" id="attrTableResizeIcon">unfold_more</span>
+            </button>
+            <button type="button" id="attrTableCloseBtn" onclick="closeAttributeTable()" class="w-7 h-7 flex items-center justify-center bg-white hover:bg-red-500 border border-zinc-200 hover:border-red-500 rounded-lg transition-colors group shrink-0" title="Cerrar tabla">
+                <span class="material-symbols-outlined text-zinc-600 group-hover:text-white text-[17px]">close</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Action Toolbar Row -->
+    <header class="bg-zinc-50 border-b border-zinc-100 px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0 min-w-0">
+        <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-zinc-200 rounded-lg shrink-0">
                 <span class="material-symbols-outlined text-zinc-400 text-sm">search</span>
-                <input type="text" id="attrTableFilter" oninput="filterAttributeTable()" placeholder="Filtrar registros..." class="text-[10px] font-bold border-none outline-none w-36 p-0 focus:ring-0">
+                <input type="text" id="attrTableFilter" oninput="filterAttributeTable()" placeholder="Filtrar registros..." class="text-[10px] font-bold border-none outline-none w-32 p-0 focus:ring-0">
             </div>
-            <span class="text-[9px] font-bold text-zinc-400" id="attrTableCount">0 registros</span>
-            <div class="h-4 w-[1px] bg-zinc-200"></div>
-            <label class="flex items-center gap-1.5 cursor-pointer group" title="Sincronizar filtro con el mapa">
+            <span class="text-[9px] font-bold text-zinc-400 whitespace-nowrap" id="attrTableCount">0 registros</span>
+            <div class="h-4 w-[1px] bg-zinc-200 shrink-0"></div>
+            <label class="flex items-center gap-1.5 cursor-pointer group shrink-0" title="Sincronizar filtro con el mapa">
                 <div class="relative">
                     <input type="checkbox" id="syncFilterToMap" onchange="renderAttributeTable()" class="sr-only peer">
                     <div class="w-7 h-4 bg-zinc-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-emerald-500/20 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500"></div>
                 </div>
                 <span class="text-[9px] font-bold uppercase tracking-tight text-zinc-500">Mapa</span>
             </label>
-            <button id="attrBtnShowSelectedOnly" onclick="toggleAttrShowSelectedOnly()" class="px-2 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-blue-50 hover:text-blue-700 transition-colors flex items-center gap-1" title="Mostrar solo registros seleccionados">
+            <button id="attrBtnShowSelectedOnly" onclick="toggleAttrShowSelectedOnly()" class="px-2 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-blue-50 hover:text-blue-700 transition-colors flex items-center gap-1 shrink-0" title="Mostrar solo registros seleccionados">
                 <span class="material-symbols-outlined text-[14px]">fact_check</span> Solo Sel.
             </button>
-            <button id="attrBtnFilterExtent" onclick="toggleAttrFilterByExtent()" class="px-2 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-emerald-50 hover:text-emerald-700 transition-colors flex items-center gap-1" title="Filtrar por extensión visible del mapa">
+            <button id="attrBtnFilterExtent" onclick="toggleAttrFilterByExtent()" class="px-2 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-emerald-50 hover:text-emerald-700 transition-colors flex items-center gap-1 shrink-0" title="Filtrar por extensión visible del mapa">
                 <span class="material-symbols-outlined text-[14px]">crop_free</span> Extensión
             </button>
         </div>
-        <div class="flex flex-wrap items-center gap-1">
-            <button onclick="openAttrSelectByAttrModal()" class="px-2 py-1.5 hover:bg-blue-50 rounded-lg transition-colors flex items-center gap-1 text-blue-700" title="Seleccionar por atributos (SQL)">
-                <span class="material-symbols-outlined text-[16px]">filter_alt</span>
+        <div class="flex items-center gap-1 shrink-0">
+            <button onclick="openAttrSelectByAttrModal()" class="px-2 py-1 hover:bg-blue-50 rounded-lg transition-colors flex items-center gap-1 text-blue-700 whitespace-nowrap" title="Seleccionar por atributos (SQL)">
+                <span class="material-symbols-outlined text-[15px]">filter_alt</span>
                 <span class="text-[9px] font-bold uppercase">Sel. Atrib.</span>
             </button>
-            <button onclick="switchAttrSelection()" class="px-2 py-1.5 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 text-zinc-700" title="Invertir selección">
-                <span class="material-symbols-outlined text-[16px]">swap_vert</span>
+            <button onclick="switchAttrSelection()" class="px-2 py-1 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 text-zinc-700 whitespace-nowrap" title="Invertir selección">
+                <span class="material-symbols-outlined text-[15px]">swap_vert</span>
                 <span class="text-[9px] font-bold uppercase">Invertir</span>
             </button>
-            <button onclick="openAttrFindReplaceModal()" class="px-2 py-1.5 hover:bg-amber-50 rounded-lg transition-colors flex items-center gap-1 text-amber-700" title="Buscar y reemplazar en tabla">
-                <span class="material-symbols-outlined text-[16px]">find_replace</span>
+            <button onclick="openAttrFindReplaceModal()" class="px-2 py-1 hover:bg-amber-50 rounded-lg transition-colors flex items-center gap-1 text-amber-700 whitespace-nowrap" title="Buscar y reemplazar en tabla">
+                <span class="material-symbols-outlined text-[15px]">find_replace</span>
                 <span class="text-[9px] font-bold uppercase">Reemplazar</span>
             </button>
-            <button onclick="openAddAttrFieldModal()" class="px-2 py-1.5 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 text-emerald-700" title="Agregar nuevo campo">
-                <span class="material-symbols-outlined text-[16px]">add_box</span>
+            <button onclick="openAddAttrFieldModal()" class="px-2 py-1 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 text-emerald-700 whitespace-nowrap" title="Agregar nuevo campo">
+                <span class="material-symbols-outlined text-[15px]">add_box</span>
                 <span class="text-[9px] font-bold uppercase">+Campo</span>
             </button>
-            <button onclick="openAttrFieldsViewModal()" class="px-2 py-1.5 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 text-zinc-700" title="Vista de Campos (Alias, visibilidad, inmovilizar, eliminar)">
-                <span class="material-symbols-outlined text-[16px]">view_column</span>
+            <button onclick="openAttrFieldsViewModal()" class="px-2 py-1 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 text-zinc-700 whitespace-nowrap" title="Vista de Campos (Alias, visibilidad, inmovilizar, eliminar)">
+                <span class="material-symbols-outlined text-[15px]">view_column</span>
                 <span class="text-[9px] font-bold uppercase">Campos</span>
             </button>
-            <button onclick="openAttrCustomSortModal()" class="px-2 py-1.5 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 text-zinc-700" title="Orden personalizado multicampo">
-                <span class="material-symbols-outlined text-[16px]">sort</span>
+            <button onclick="openAttrCustomSortModal()" class="px-2 py-1 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 text-zinc-700 whitespace-nowrap" title="Orden personalizado multicampo">
+                <span class="material-symbols-outlined text-[15px]">sort</span>
                 <span class="text-[9px] font-bold uppercase">Orden</span>
             </button>
-            <button onclick="openAttrRelateModal()" class="px-2 py-1.5 hover:bg-violet-50 rounded-lg transition-colors flex items-center gap-1 text-violet-700" title="Uniones y Relaciones de tabla">
-                <span class="material-symbols-outlined text-[16px]">hub</span>
+            <button onclick="openAttrRelateModal()" class="px-2 py-1 hover:bg-violet-50 rounded-lg transition-colors flex items-center gap-1 text-violet-700 whitespace-nowrap" title="Uniones y Relaciones de tabla">
+                <span class="material-symbols-outlined text-[15px]">hub</span>
                 <span class="text-[9px] font-bold uppercase">Relaciones</span>
             </button>
-            <button id="attrShowHiddenColsBtn" onclick="showAllAttrCols()" class="hidden px-2 py-1.5 bg-amber-100 text-amber-800 rounded-lg text-[9px] font-black uppercase hover:bg-amber-200 transition-colors" title="Mostrar campos ocultos"></button>
-            <div class="h-4 w-[1px] bg-zinc-200 mx-0.5"></div>
-            <button onclick="openCalculatedFieldModal()" class="p-1.5 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 group" title="Calculador de campos">
-                <span class="material-symbols-outlined text-[17px] text-emerald-600">functions</span>
+            <button id="attrShowHiddenColsBtn" onclick="showAllAttrCols()" class="hidden px-2 py-1 bg-amber-100 text-amber-800 rounded-lg text-[9px] font-black uppercase hover:bg-amber-200 transition-colors whitespace-nowrap" title="Mostrar campos ocultos"></button>
+            <div class="h-4 w-[1px] bg-zinc-200 mx-0.5 shrink-0"></div>
+            <button onclick="openCalculatedFieldModal()" class="p-1.5 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 group whitespace-nowrap" title="Calculador de campos">
+                <span class="material-symbols-outlined text-[16px] text-emerald-600">functions</span>
                 <span class="text-[9px] font-bold uppercase text-emerald-600">fx</span>
             </button>
-            <button onclick="exportAttrTableCSV()" class="p-1.5 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 group" title="Exportar CSV">
-                <span class="material-symbols-outlined text-[17px] text-zinc-600">download</span>
+            <button onclick="exportAttrTableCSV()" class="p-1.5 hover:bg-zinc-200 rounded-lg transition-colors flex items-center gap-1 group whitespace-nowrap" title="Exportar CSV">
+                <span class="material-symbols-outlined text-[16px] text-zinc-600">download</span>
                 <span class="text-[9px] font-bold uppercase text-zinc-600 group-hover:text-black">CSV</span>
             </button>
-            <button onclick="openExportVectorModalFromAttrTable(false)" class="p-1.5 hover:bg-indigo-50 rounded-lg transition-colors flex items-center gap-1 group text-indigo-700" title="Exportar Capa (GeoPackage, Shapefile .zip, GeoJSON, KML)">
-                <span class="material-symbols-outlined text-[17px]">ios_share</span>
+            <button onclick="openExportVectorModalFromAttrTable(false)" class="p-1.5 hover:bg-indigo-50 rounded-lg transition-colors flex items-center gap-1 group text-indigo-700 whitespace-nowrap" title="Exportar Capa (GeoPackage, Shapefile .zip, GeoJSON, KML)">
+                <span class="material-symbols-outlined text-[16px]">ios_share</span>
                 <span class="text-[9px] font-bold uppercase tracking-wider">Capa</span>
-            </button>
-            <div class="h-4 w-[1px] bg-zinc-200 mx-0.5"></div>
-            <button onclick="toggleAttrTableSize()" class="p-1.5 hover:bg-zinc-200 rounded-lg transition-colors" title="Expandir/Contraer">
-                <span class="material-symbols-outlined text-zinc-600 text-[18px]" id="attrTableResizeIcon">unfold_more</span>
-            </button>
-            <button onclick="closeAttributeTable()" class="p-1.5 hover:bg-red-100 rounded-lg transition-colors group" title="Cerrar tabla">
-                <span class="material-symbols-outlined text-zinc-400 group-hover:text-red-500 text-[18px]">close</span>
             </button>
         </div>
     </header>
@@ -6595,6 +6604,10 @@
         </table>
     </div>
   </div>
+
+  <!-- Floating Attribute Table Windows Layer & Layer Picker -->
+  <div id="attrFloatingWindowsLayer" style="z-index: 8100;" class="pointer-events-none fixed inset-0 z-[8100]"></div>
+  <div id="attrOpenLayerPopover" style="display:none; z-index: 9450;" class="fixed z-[9450] bg-white border border-zinc-200 rounded-xl shadow-2xl py-1.5 w-64 max-h-64 overflow-y-auto custom-scrollbar text-[11px]" onclick="event.stopPropagation()"></div>
 
   <!-- Menú contextual de columna en Tabla de Atributos -->
   <div id="attrColContextMenu" style="display:none" class="fixed z-[9500] bg-white border border-zinc-200 rounded-2xl shadow-2xl py-1.5 w-56 text-[11px] font-semibold text-zinc-700" onclick="event.stopPropagation()"></div>
@@ -6798,7 +6811,7 @@
   <div id="toastContainer">
   </div>
 
-  <div id="calculatedFieldModal" style="display: none" class="fixed inset-0 z-[7000] bg-black/80 backdrop-blur-md flex items-center justify-center p-6 animate-in fade-in duration-300">
+  <div id="calculatedFieldModal" style="display: none; z-index: 9350;" class="fixed inset-0 z-[9350] bg-black/80 backdrop-blur-md flex items-center justify-center p-6 animate-in fade-in duration-300">
     <div class="bg-white rounded-[40px] w-full max-w-5xl shadow-[0_32px_80px_-16px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col max-h-[90vh] border border-white/20">
       <!-- Header -->
       <div class="p-8 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
@@ -16661,71 +16674,747 @@ self.onmessage = async function(e) {
     window.getPointLayers = getPointLayers;
 
     // ══════════════════════════════════════════
-    //  ATTRIBUTE TABLE
+    //  ATTRIBUTE TABLE (MULTI-WINDOW + FLOATING)
     // ══════════════════════════════════════════
-    function updateAttrTableGroupFilter() {
-        const groupWrapper = document.getElementById('attrTableGroupSelectWrapper');
-        const groupSelect = document.getElementById('attrTableGroupFilter');
-        if (!groupWrapper || !groupSelect) return;
+    window._AttrWinMgr = {
+        windows: [],
+        activeDockedId: null,
+        focusedId: null,
+        topZ: 8110,
+
+        _layerFeatureCount(layer) {
+            if (!layer) return 0;
+            if (layer.geoJson && Array.isArray(layer.geoJson.features)) return layer.geoJson.features.length;
+            if (layer.mapLayer && typeof layer.mapLayer.toGeoJSON === 'function') {
+                try { return (layer.mapLayer.toGeoJSON().features || []).length; } catch (_) {}
+            }
+            return 0;
+        },
+
+        _getLayerColor(layer) {
+            return layer?.color || layer?.pointClasses?.[0]?.color || layer?.classes?.[0]?.color || '#3b82f6';
+        },
+
+        getById(winId) {
+            return this.windows.find(w => String(w.id) === String(winId)) || null;
+        },
+
+        getFocused() {
+            return this.getById(this.focusedId) || this.getById(this.activeDockedId) || this.windows[0] || null;
+        },
+
+        syncFromState(win) {
+            if (!win || !state.attrTable || String(state.attrTable.layerId) !== String(win.layerId)) return;
+            win.sortCol = state.attrTable.sortCol ?? null;
+            win.sortDir = state.attrTable.sortDir || 'asc';
+            win.multiSort = Array.isArray(state.attrTable.multiSort) ? state.attrTable.multiSort : [];
+            win.showSelectedOnly = Boolean(state.attrTable.showSelectedOnly);
+            win.filterByExtent = Boolean(state.attrTable.filterByExtent);
+            win.hiddenCols = Array.isArray(state.attrTable.hiddenCols) ? state.attrTable.hiddenCols : [];
+            win.frozenCols = Array.isArray(state.attrTable.frozenCols) ? state.attrTable.frozenCols : [];
+            win.aliases = state.attrTable.aliases && typeof state.attrTable.aliases === 'object' ? state.attrTable.aliases : {};
+            win.showAliases = Boolean(state.attrTable.showAliases);
+            win.colUnits = state.attrTable.colUnits && typeof state.attrTable.colUnits === 'object' ? state.attrTable.colUnits : {};
+            win.isExpanded = Boolean(state.attrTable.isExpanded);
+        },
+
+        syncToState(win) {
+            if (!win) return;
+            const layer = state.layers.find(l => String(l.id) === String(win.layerId)) || null;
+            state.attrTable.layerId = win.layerId;
+            state.attrTable.sortCol = win.sortCol;
+            state.attrTable.sortDir = win.sortDir;
+            state.attrTable.multiSort = win.multiSort;
+            state.attrTable.showSelectedOnly = win.showSelectedOnly;
+            state.attrTable.filterByExtent = win.filterByExtent;
+            state.attrTable.hiddenCols = win.hiddenCols;
+            state.attrTable.frozenCols = win.frozenCols;
+            state.attrTable.aliases = win.aliases;
+            state.attrTable.showAliases = win.showAliases;
+            state.attrTable.colUnits = win.colUnits;
+            state.attrTable.isExpanded = win.isExpanded;
+            state.selectedAttrTableLayer = layer;
+            const $title = document.getElementById('attrTableTitle');
+            if ($title && layer) $title.textContent = `Tabla de Atributos: ${layer.name}`;
+        },
+
+        focus(winId, shouldRender = false) {
+            const target = this.getById(winId);
+            if (!target) return null;
+            const prev = this.getById(this.focusedId);
+            if (prev && prev.id !== target.id) {
+                this.syncFromState(prev);
+            }
+            this.focusedId = target.id;
+            if (!target.isFloating) {
+                this.activeDockedId = target.id;
+            } else {
+                this.bringToFront(target.id);
+            }
+            this.syncToState(target);
+            if (shouldRender) this.renderAll();
+            return target;
+        },
+
+        bringToFront(winId) {
+            const win = this.getById(winId);
+            if (!win || !win.isFloating) return;
+            win.z = ++this.topZ;
+            const el = document.getElementById(`attrFloatWin_${win.id}`);
+            if (el) el.style.zIndex = String(win.z);
+        },
+
+        open(layer, opts = {}) {
+            if (!layer) return null;
+            const wid = String(layer.id);
+            let win = this.getById(wid);
+            if (!win) {
+                const idx = this.windows.length;
+                const vw = window.innerWidth || 1280;
+                const vh = window.innerHeight || 800;
+                const allCurrentlyFloating = this.windows.length > 0 && this.windows.every(w => w.isFloating);
+                const startFloating = opts.floating !== undefined ? Boolean(opts.floating) : allCurrentlyFloating;
+                win = {
+                    id: wid,
+                    layerId: layer.id,
+                    isFloating: startFloating,
+                    x: Math.max(20, Math.min(vw - 560, 276 + (idx % 5) * 34)),
+                    y: Math.max(64, Math.min(vh - 380, 78 + (idx % 5) * 32)),
+                    w: Math.min(820, Math.max(460, vw - 340)),
+                    h: Math.min(390, Math.max(260, vh - 190)),
+                    z: ++this.topZ,
+                    isExpanded: false,
+                    isMaximized: false,
+                    filter: '',
+                    syncMap: false,
+                    showSelectedOnly: false,
+                    filterByExtent: false,
+                    sortCol: null,
+                    sortDir: 'asc',
+                    multiSort: [],
+                    hiddenCols: [],
+                    frozenCols: [],
+                    aliases: {},
+                    showAliases: false,
+                    colUnits: {}
+                };
+                this.windows.push(win);
+            } else if (opts.floating !== undefined) {
+                win.isFloating = Boolean(opts.floating);
+            }
+            this.focus(win.id, false);
+            this.renderAll();
+            return win;
+        },
+
+        setFloating(winId, makeFloating) {
+            const win = this.getById(winId);
+            if (!win) return;
+            this.syncFromState(win);
+            win.isFloating = Boolean(makeFloating);
+            if (win.isFloating) {
+                win.z = ++this.topZ;
+                if (this.activeDockedId === win.id) {
+                    const nextDocked = this.windows.find(w => !w.isFloating);
+                    this.activeDockedId = nextDocked ? nextDocked.id : null;
+                }
+            } else {
+                const floatEl = document.getElementById(`attrFloatWin_${win.id}`);
+                if (floatEl) floatEl.remove();
+                this.activeDockedId = win.id;
+            }
+            this.focus(win.id, false);
+            this.renderAll();
+        },
+
+        toggleMaximizeFloating(winId) {
+            const win = this.getById(winId);
+            if (!win || !win.isFloating) return;
+            win.isMaximized = !win.isMaximized;
+            const el = document.getElementById(`attrFloatWin_${win.id}`);
+            if (el) {
+                if (win.isMaximized) {
+                    el.style.left = '20px';
+                    el.style.top = '64px';
+                    el.style.width = 'calc(100vw - 40px)';
+                    el.style.height = 'calc(100vh - 90px)';
+                } else {
+                    el.style.left = `${win.x}px`;
+                    el.style.top = `${win.y}px`;
+                    el.style.width = `${win.w}px`;
+                    el.style.height = `${win.h}px`;
+                }
+                const icon = el.querySelector('.attr-float-max-icon');
+                if (icon) icon.textContent = win.isMaximized ? 'close_fullscreen' : 'open_in_full';
+            }
+        },
+
+        close(winId) {
+            const idx = this.windows.findIndex(w => String(w.id) === String(winId));
+            if (idx === -1) return;
+            const [removed] = this.windows.splice(idx, 1);
+            const floatEl = document.getElementById(`attrFloatWin_${removed.id}`);
+            if (floatEl) floatEl.remove();
+            clearAttrHighlight();
+
+            if (this.activeDockedId === removed.id) {
+                const nextDocked = this.windows.find(w => !w.isFloating);
+                this.activeDockedId = nextDocked ? nextDocked.id : null;
+            }
+            if (this.focusedId === removed.id) {
+                const nextAny = this.getById(this.activeDockedId) || this.windows[this.windows.length - 1] || null;
+                if (nextAny) {
+                    this.focus(nextAny.id, false);
+                } else {
+                    this.focusedId = null;
+                    state.attrTable.layerId = null;
+                }
+            }
+            this.renderAll();
+        },
+
+        closeAllDocked() {
+            const dockedIds = this.windows.filter(w => !w.isFloating).map(w => w.id);
+            dockedIds.forEach(id => this.close(id));
+        },
+
+        renderTabs() {
+            const strip = document.getElementById('attrTableTabsStrip');
+            if (!strip) return;
+            const docked = this.windows.filter(w => !w.isFloating);
+            strip.innerHTML = docked.map(w => {
+                const layer = state.layers.find(l => String(l.id) === String(w.layerId));
+                if (!layer) return '';
+                const active = String(w.id) === String(this.activeDockedId);
+                const cnt = this._layerFeatureCount(layer);
+                const dotCol = this._getLayerColor(layer);
+                const escId = String(w.id).replace(/'/g, "\\'");
+                return `
+                    <div onclick="_AttrWinMgr.focus('${escId}', true)"
+                         class="flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-all shrink-0 max-w-[230px] ${active ? 'bg-white border-indigo-300 text-zinc-900 shadow-2xs ring-1 ring-indigo-500/15' : 'bg-zinc-200/50 border-transparent text-zinc-600 hover:bg-white/80 hover:border-zinc-200'}">
+                        <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span>
+                        <span class="truncate max-w-[120px]" title="${String(layer.name).replace(/"/g, '&quot;')}">${layer.name}</span>
+                        <span class="text-[9px] font-mono text-zinc-400 shrink-0">(${cnt})</span>
+                        <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.setFloating('${escId}', true)" class="w-4 h-4 rounded hover:bg-indigo-100 text-zinc-400 hover:text-indigo-700 flex items-center justify-center shrink-0" title="Abrir en ventana flotante">
+                            <span class="material-symbols-outlined text-[12px]">open_in_new</span>
+                        </button>
+                        <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.close('${escId}')" class="w-4 h-4 rounded hover:bg-red-100 text-zinc-400 hover:text-red-600 flex items-center justify-center shrink-0" title="Cerrar esta tabla">
+                            <span class="material-symbols-outlined text-[12px]">close</span>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        _syncDockedToolbarUI(win) {
+            if (!win) return;
+            const $f = document.getElementById('attrTableFilter');
+            if ($f && $f.value !== (win.filter || '')) $f.value = win.filter || '';
+            const $sync = document.getElementById('syncFilterToMap');
+            if ($sync) $sync.checked = Boolean(win.syncMap);
+            const $selBtn = document.getElementById('attrBtnShowSelectedOnly');
+            if ($selBtn) {
+                $selBtn.className = win.showSelectedOnly
+                    ? 'px-2 py-1 rounded-lg border border-blue-600 bg-blue-600 text-[9px] font-black uppercase text-white transition-colors flex items-center gap-1 shrink-0'
+                    : 'px-2 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-blue-50 hover:text-blue-700 transition-colors flex items-center gap-1 shrink-0';
+            }
+            const $extBtn = document.getElementById('attrBtnFilterExtent');
+            if ($extBtn) {
+                $extBtn.className = win.filterByExtent
+                    ? 'px-2 py-1 rounded-lg border border-emerald-600 bg-emerald-600 text-[9px] font-black uppercase text-white transition-colors flex items-center gap-1 shrink-0'
+                    : 'px-2 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-emerald-50 hover:text-emerald-700 transition-colors flex items-center gap-1 shrink-0';
+            }
+            const panel = document.getElementById('attributeTablePanel');
+            const icon = document.getElementById('attrTableResizeIcon');
+            if (panel) panel.style.height = win.isExpanded ? '60vh' : '320px';
+            if (icon) icon.textContent = win.isExpanded ? 'unfold_less' : 'unfold_more';
+        },
+
+        _ensureFloatingDom(win) {
+            const host = document.getElementById('attrFloatingWindowsLayer');
+            if (!host) return null;
+            const elId = `attrFloatWin_${win.id}`;
+            let el = document.getElementById(elId);
+            const layer = state.layers.find(l => String(l.id) === String(win.layerId));
+            if (!layer) return null;
+            const escId = String(win.id).replace(/'/g, "\\'");
+            const dotCol = this._getLayerColor(layer);
+
+            if (!el) {
+                el = document.createElement('div');
+                el.id = elId;
+                el.dataset.attrWinId = win.id;
+                el.className = 'attr-floating-window pointer-events-auto fixed bg-white rounded-2xl border border-zinc-300 shadow-[0_22px_60px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden';
+                el.style.left = `${win.x}px`;
+                el.style.top = `${win.y}px`;
+                el.style.width = `${win.w}px`;
+                el.style.height = `${win.h}px`;
+                el.style.zIndex = String(win.z);
+                el.style.resize = 'both';
+                el.style.minWidth = '420px';
+                el.style.minHeight = '220px';
+                el.style.maxWidth = '96vw';
+                el.style.maxHeight = '88vh';
+
+                el.innerHTML = `
+                    <div class="attr-float-drag bg-zinc-100 border-b border-zinc-200 px-3 py-1.5 flex items-center justify-between gap-2 cursor-move select-none shrink-0">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dotCol}"></span>
+                            <span class="material-symbols-outlined text-zinc-500 text-[15px] shrink-0">table_view</span>
+                            <span class="attr-float-title text-[11px] font-black uppercase tracking-wide text-zinc-900 truncate">${layer.name}</span>
+                            <span class="attr-float-count text-[9px] font-bold text-zinc-500 whitespace-nowrap shrink-0">0 registros</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="event.stopPropagation(); toggleAttrOpenLayerPopover(event, true)" class="w-6 h-6 rounded-md bg-white hover:bg-indigo-50 border border-zinc-200 text-zinc-600 hover:text-indigo-700 flex items-center justify-center shrink-0" title="Abrir otra tabla flotante">
+                                <span class="material-symbols-outlined text-[14px]">add</span>
+                            </button>
+                            <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.setFloating('${escId}', false)" class="px-2 py-1 rounded-lg bg-white hover:bg-zinc-200 border border-zinc-200 text-zinc-700 flex items-center gap-1 text-[9px] font-black uppercase shrink-0" title="Acoplar en barra inferior">
+                                <span class="material-symbols-outlined text-[14px]">dock_to_bottom</span>
+                                <span>Acoplar</span>
+                            </button>
+                            <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.toggleMaximizeFloating('${escId}')" class="w-7 h-7 rounded-lg bg-white hover:bg-zinc-200 border border-zinc-200 text-zinc-600 flex items-center justify-center shrink-0" title="Maximizar / Restaurar">
+                                <span class="material-symbols-outlined attr-float-max-icon text-[15px]">open_in_full</span>
+                            </button>
+                            <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.close('${escId}')" class="w-7 h-7 rounded-lg bg-white hover:bg-red-500 border border-zinc-200 hover:border-red-500 text-zinc-600 hover:text-white flex items-center justify-center shrink-0 transition-colors" title="Cerrar ventana">
+                                <span class="material-symbols-outlined text-[16px]">close</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="bg-zinc-50 border-b border-zinc-100 px-2.5 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0">
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <div class="flex items-center gap-1 px-2 py-0.5 bg-white border border-zinc-200 rounded-lg">
+                                <span class="material-symbols-outlined text-zinc-400 text-xs">search</span>
+                                <input type="text" class="attr-float-filter text-[10px] font-bold border-none outline-none w-28 p-0 focus:ring-0" placeholder="Filtrar...">
+                            </div>
+                            <button type="button" class="attr-float-selonly px-1.5 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-blue-50 flex items-center gap-0.5 shrink-0" title="Solo seleccionados">
+                                <span class="material-symbols-outlined text-[13px]">fact_check</span> Solo Sel.
+                            </button>
+                            <button type="button" class="attr-float-ext px-1.5 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-emerald-50 flex items-center gap-0.5 shrink-0" title="Filtrar por extensión del mapa">
+                                <span class="material-symbols-outlined text-[13px]">crop_free</span> Ext.
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-0.5 shrink-0">
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openAttrSelectByAttrModal()" class="px-1.5 py-1 hover:bg-blue-50 rounded text-[9px] font-bold uppercase text-blue-700 whitespace-nowrap">Sel. Atrib.</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); switchAttrSelection()" class="px-1.5 py-1 hover:bg-zinc-200 rounded text-[9px] font-bold uppercase text-zinc-700 whitespace-nowrap">Invertir</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openAttrFindReplaceModal()" class="px-1.5 py-1 hover:bg-amber-50 rounded text-[9px] font-bold uppercase text-amber-700 whitespace-nowrap">Reemplazar</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openAddAttrFieldModal()" class="px-1.5 py-1 hover:bg-emerald-50 rounded text-[9px] font-bold uppercase text-emerald-700 whitespace-nowrap">+Campo</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openAttrFieldsViewModal()" class="px-1.5 py-1 hover:bg-zinc-200 rounded text-[9px] font-bold uppercase text-zinc-700 whitespace-nowrap">Campos</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openAttrCustomSortModal()" class="px-1.5 py-1 hover:bg-zinc-200 rounded text-[9px] font-bold uppercase text-zinc-700 whitespace-nowrap">Orden</button>
+                            <button type="button" class="attr-float-showhidden hidden px-1.5 py-1 bg-amber-100 text-amber-800 rounded text-[9px] font-black uppercase" onclick="_AttrWinMgr.focus('${escId}'); showAllAttrCols()"></button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openCalculatedFieldModal()" class="px-1.5 py-1 hover:bg-emerald-50 rounded text-[9px] font-bold uppercase text-emerald-600 whitespace-nowrap">fx</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); exportAttrTableCSV()" class="px-1.5 py-1 hover:bg-zinc-200 rounded text-[9px] font-bold uppercase text-zinc-700 whitespace-nowrap">CSV</button>
+                            <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openExportVectorModalFromAttrTable(false)" class="px-1.5 py-1 hover:bg-indigo-50 rounded text-[9px] font-bold uppercase text-indigo-700 whitespace-nowrap">Capa</button>
+                        </div>
+                    </div>
+                    <div class="flex-1 overflow-auto custom-scrollbar bg-zinc-50/30 flex flex-col relative">
+                        <div class="attr-float-selbar hidden sticky top-0 left-0 right-0 bg-blue-50 border-b border-blue-200 py-1.5 px-3 z-40 flex flex-wrap justify-between items-center gap-1.5 shadow-sm">
+                            <span class="attr-float-selcount text-[10px] font-black uppercase text-blue-800 font-mono">0 Seleccionados</span>
+                            <div class="flex flex-wrap items-center gap-1">
+                                <button type="button" onclick="_AttrWinMgr.focus('${escId}'); zoomToSelectedAttrFeatures()" class="px-2 py-1 bg-white text-blue-700 border border-blue-200 rounded text-[9px] font-bold uppercase">Zoom</button>
+                                <button type="button" onclick="_AttrWinMgr.focus('${escId}'); panToSelectedAttrFeatures()" class="px-2 py-1 bg-white text-blue-700 border border-blue-200 rounded text-[9px] font-bold uppercase">Desplazar</button>
+                                <button type="button" onclick="_AttrWinMgr.focus('${escId}'); copySelectedAttrRows()" class="px-2 py-1 bg-white text-zinc-700 border border-zinc-200 rounded text-[9px] font-bold uppercase">Copiar</button>
+                                <button type="button" onclick="_AttrWinMgr.focus('${escId}'); deleteSelectedAttrFeatures()" class="px-2 py-1 bg-rose-600 text-white rounded text-[9px] font-black uppercase">Eliminar</button>
+                                <button type="button" onclick="_AttrWinMgr.focus('${escId}'); openExportVectorModalFromAttrTable(true)" class="px-2 py-1 bg-indigo-600 text-white rounded text-[9px] font-bold uppercase">Exportar</button>
+                                <button type="button" onclick="_AttrWinMgr.focus('${escId}'); toggleAttrAllSelection(false)" class="px-2 py-1 bg-white text-blue-600 border border-blue-200 rounded text-[9px] font-bold uppercase">Limpiar</button>
+                            </div>
+                        </div>
+                        <table class="w-max min-w-full text-left border-collapse table-auto">
+                            <thead class="sticky top-0 bg-white border-b border-zinc-200 z-10 antialiased">
+                                <tr class="attr-float-thead-row"></tr>
+                            </thead>
+                            <tbody class="attr-float-tbody text-[10px] font-medium text-zinc-600 divide-y divide-zinc-100"></tbody>
+                        </table>
+                    </div>
+                `;
+
+                el.addEventListener('mousedown', () => this.focus(win.id, false));
+
+                const $filter = el.querySelector('.attr-float-filter');
+                if ($filter) {
+                    $filter.value = win.filter || '';
+                    $filter.addEventListener('input', () => {
+                        win.filter = $filter.value;
+                        this.focus(win.id, false);
+                        this._renderWindowIntoDom(win, {
+                            $head: el.querySelector('.attr-float-thead-row'),
+                            $body: el.querySelector('.attr-float-tbody'),
+                            $count: el.querySelector('.attr-float-count'),
+                            $selBar: el.querySelector('.attr-float-selbar'),
+                            $selCount: el.querySelector('.attr-float-selcount'),
+                            $hiddenBtn: el.querySelector('.attr-float-showhidden')
+                        });
+                    });
+                }
+
+                el.querySelector('.attr-float-selonly')?.addEventListener('click', () => {
+                    this.focus(win.id, false);
+                    toggleAttrShowSelectedOnly();
+                });
+                el.querySelector('.attr-float-ext')?.addEventListener('click', () => {
+                    this.focus(win.id, false);
+                    toggleAttrFilterByExtent();
+                });
+
+                const dragBar = el.querySelector('.attr-float-drag');
+                if (dragBar) {
+                    dragBar.addEventListener('mousedown', (ev) => {
+                        if (ev.target.closest('button, input, select')) return;
+                        ev.preventDefault();
+                        this.focus(win.id, false);
+                        const startX = ev.clientX;
+                        const startY = ev.clientY;
+                        const origLeft = el.offsetLeft;
+                        const origTop = el.offsetTop;
+                        const onMove = (mv) => {
+                            const maxL = Math.max(0, (window.innerWidth || 1200) - 180);
+                            const maxT = Math.max(0, (window.innerHeight || 800) - 60);
+                            const nl = Math.max(0, Math.min(maxL, origLeft + (mv.clientX - startX)));
+                            const nt = Math.max(0, Math.min(maxT, origTop + (mv.clientY - startY)));
+                            el.style.left = `${nl}px`;
+                            el.style.top = `${nt}px`;
+                            win.x = nl;
+                            win.y = nt;
+                        };
+                        const onUp = () => {
+                            document.removeEventListener('mousemove', onMove);
+                            document.removeEventListener('mouseup', onUp);
+                        };
+                        document.addEventListener('mousemove', onMove);
+                        document.addEventListener('mouseup', onUp);
+                    });
+                }
+
+                el.addEventListener('mouseup', () => {
+                    if (!win.isMaximized && el.style.width && el.style.height) {
+                        win.w = el.offsetWidth;
+                        win.h = el.offsetHeight;
+                    }
+                });
+
+                host.appendChild(el);
+            }
+
+            el.style.zIndex = String(win.z);
+            const titleEl = el.querySelector('.attr-float-title');
+            if (titleEl) titleEl.textContent = layer.name;
+            const $selBtn = el.querySelector('.attr-float-selonly');
+            if ($selBtn) {
+                $selBtn.className = win.showSelectedOnly
+                    ? 'attr-float-selonly px-1.5 py-1 rounded-lg border border-blue-600 bg-blue-600 text-[9px] font-black uppercase text-white flex items-center gap-0.5 shrink-0'
+                    : 'attr-float-selonly px-1.5 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-blue-50 flex items-center gap-0.5 shrink-0';
+            }
+            const $extBtn = el.querySelector('.attr-float-ext');
+            if ($extBtn) {
+                $extBtn.className = win.filterByExtent
+                    ? 'attr-float-ext px-1.5 py-1 rounded-lg border border-emerald-600 bg-emerald-600 text-[9px] font-black uppercase text-white flex items-center gap-0.5 shrink-0'
+                    : 'attr-float-ext px-1.5 py-1 rounded-lg border border-zinc-200 bg-white text-[9px] font-black uppercase text-zinc-600 hover:bg-emerald-50 flex items-center gap-0.5 shrink-0';
+            }
+            return el;
+        },
+
+        _renderWindowIntoDom(win, domRefs) {
+            const { $head, $body, $count, $selBar, $selCount, $hiddenBtn } = domRefs;
+            if (!$head || !$body || !$count) return;
+            const layer = state.layers.find(l => String(l.id) === String(win.layerId));
+            if (!layer) return;
+
+            let feats = [];
+            if (layer.geoJson && Array.isArray(layer.geoJson.features)) {
+                feats = layer.geoJson.features;
+            } else if (layer.mapLayer && typeof layer.mapLayer.toGeoJSON === 'function') {
+                try { feats = layer.mapLayer.toGeoJSON().features || []; } catch (_) {}
+            }
+
+            let data = feats.map((f, i) => ({
+                ...(f.properties || {}),
+                _layerId: layer.id,
+                _layerName: layer.name,
+                _originalIndex: i,
+                _featureRef: f
+            }));
+
+            const filterText = (win.filter || '').trim().toLowerCase();
+            if (filterText) {
+                data = data.filter(row => Object.entries(row).some(([k, val]) => {
+                    if (k.startsWith('_')) return false;
+                    return val !== null && typeof val !== 'object' && String(val).toLowerCase().includes(filterText);
+                }));
+            }
+            if (win.showSelectedOnly) {
+                data = data.filter(row => !!row._selected);
+            }
+            if (win.filterByExtent && state.map) {
+                const mb = state.map.getBounds();
+                data = data.filter(row => {
+                    try {
+                        if (!row._featureRef?.geometry) return false;
+                        const bb = turf.bbox(row._featureRef);
+                        return !(bb[2] < mb.getWest() || bb[0] > mb.getEast() || bb[3] < mb.getSouth() || bb[1] > mb.getNorth());
+                    } catch (_) { return true; }
+                });
+            }
+
+            if (win.syncMap && layer.mapLayer) {
+                const visibleIndices = new Set(data.map(r => r._originalIndex));
+                layer.mapLayer.eachLayer(l => {
+                    const fIdx = l.feature?._originalIndex ?? -1;
+                    const isVis = visibleIndices.has(fIdx) || fIdx === -1;
+                    if (l.setStyle) l.setStyle({ opacity: isVis ? (layer.opacity || 1) : 0, fillOpacity: isVis ? (layer.fillOpacity || 0.6) : 0 });
+                    else if (l.setOpacity) l.setOpacity(isVis ? (layer.opacity || 1) : 0);
+                });
+            }
+
+            $count.textContent = `${data.length} registros`;
+
+            if (data.length === 0) {
+                $head.innerHTML = '';
+                $body.innerHTML = '<tr><td colspan="100%" class="p-10 text-center text-zinc-400 font-bold uppercase tracking-widest">Sin resultados coincidentes</td></tr>';
+                if ($selBar) $selBar.classList.add('hidden');
+                return;
+            }
+
+            const rawKeys = new Set();
+            data.slice(0, 1000).forEach(row => {
+                Object.keys(row).forEach(k => { if (!k.startsWith('_') && k !== 'geometry') rawKeys.add(k); });
+            });
+            const hiddenSet = new Set(win.hiddenCols || []);
+            const frozenList = (win.frozenCols || []).filter(k => rawKeys.has(k) && !hiddenSet.has(k));
+            const frozenSet = new Set(frozenList);
+            const normalKeys = Array.from(rawKeys).filter(k => !hiddenSet.has(k) && !frozenSet.has(k)).sort((a, b) => a.localeCompare(b));
+            const sortedKeys = [...frozenList, ...normalKeys];
+
+            if ($hiddenBtn) {
+                if (hiddenSet.size > 0) {
+                    $hiddenBtn.classList.remove('hidden');
+                    $hiddenBtn.textContent = `Mostrar (${hiddenSet.size})`;
+                } else {
+                    $hiddenBtn.classList.add('hidden');
+                }
+            }
+
+            const multiSort = win.multiSort || [];
+            const sortCol = win.sortCol;
+            const sortDir = win.sortDir;
+            const _cmpAttr = (vA, vB, dir) => {
+                const nA = parseFloat(vA), nB = parseFloat(vB);
+                if (!isNaN(nA) && !isNaN(nB)) { vA = nA; vB = nB; }
+                else { vA = String(vA ?? '').toLowerCase(); vB = String(vB ?? '').toLowerCase(); }
+                if (vA < vB) return dir === 'asc' ? -1 : 1;
+                if (vA > vB) return dir === 'asc' ? 1 : -1;
+                return 0;
+            };
+            if (multiSort.length > 0) {
+                data.sort((a, b) => {
+                    for (const s of multiSort) {
+                        const c = _cmpAttr(a[s.col], b[s.col], s.dir);
+                        if (c !== 0) return c;
+                    }
+                    return 0;
+                });
+            } else if (sortCol) {
+                data.sort((a, b) => _cmpAttr(a[sortCol], b[sortCol], sortDir));
+            }
+
+            let totalSelected = 0;
+            data.forEach(r => { if (r._selected) totalSelected++; });
+            const allSelected = totalSelected === data.length && data.length > 0;
+            if ($selBar) {
+                if (totalSelected > 0) {
+                    $selBar.classList.remove('hidden');
+                    if ($selCount) $selCount.textContent = `${totalSelected} Registros Seleccionados`;
+                } else {
+                    $selBar.classList.add('hidden');
+                }
+            }
+
+            const escWinId = String(win.id).replace(/'/g, "\\'");
+            const prevFocusBackup = this.focusedId;
+            this.syncToState(win);
+
+            let frozenHeadLeft = 215;
+            $head.innerHTML = `
+                <th class="px-4 py-3 border-r border-zinc-100 bg-white sticky left-[-1px] z-30 w-12 text-center shadow-[2px_0_5px_rgba(0,0,0,0.05)]">
+                    <input type="checkbox" ${allSelected ? 'checked' : ''} onclick="_AttrWinMgr.focus('${escWinId}'); toggleAttrAllSelection(this.checked)" class="w-3.5 h-3.5 rounded text-blue-600 border-zinc-300 focus:ring-blue-500 cursor-pointer">
+                </th>
+                <th class="px-4 py-3 text-[10px] font-black uppercase text-zinc-400 border-r border-zinc-100 bg-white sticky left-[47px] z-30 w-16 text-center shadow-[2px_0_5px_rgba(0,0,0,0.05)]">#</th>
+                <th class="px-3 py-3 text-[10px] font-black uppercase text-zinc-400 border-r border-zinc-100 bg-white sticky left-[111px] z-30 w-[104px] text-center shadow-[2px_0_5px_rgba(0,0,0,0.05)]">Acciones</th>
+                ${sortedKeys.map(k => {
+                    const mType = _detectAttrMeasureType(k);
+                    const baseKey = mType ? _getAttrColBaseUnit(k, mType) : null;
+                    const activeKey = mType ? ((win.colUnits && win.colUnits[k]) || baseKey) : null;
+                    const activeLbl = (mType && _ATTR_UNIT_DEFS[mType]?.[activeKey]?.label) || '';
+                    const escK = k.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    const isFrozen = frozenSet.has(k);
+                    const headStyle = isFrozen ? `style="left:${frozenHeadLeft}px"` : '';
+                    if (isFrozen) frozenHeadLeft += 140;
+                    const displayHeader = (win.showAliases && win.aliases?.[k]) ? win.aliases[k] : k;
+                    const unitMenuHtml = mType ? `
+                        <div class="attr-unit-menu items-center gap-1 absolute left-1 top-full z-50 bg-white border border-zinc-200 shadow-xl rounded-xl p-1" style="display:none" onclick="event.stopPropagation()">
+                            ${Object.entries(_ATTR_UNIT_DEFS[mType]).map(([uKey, uDef]) => `
+                                <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.focus('${escWinId}'); setAttrColUnit('${escK}', '${uKey}')"
+                                    class="px-2 py-1 rounded-lg text-[9.5px] font-black normal-case transition-colors ${uKey === activeKey ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-zinc-50 text-zinc-600 hover:bg-indigo-50 hover:text-indigo-700'}">
+                                    ${uDef.label}
+                                </button>
+                            `).join('')}
+                        </div>
+                    ` : '';
+                    const hoverAttrs = mType ? `onmouseenter="const m=this.querySelector('.attr-unit-menu'); if(m) m.style.display='flex';" onmouseleave="const m=this.querySelector('.attr-unit-menu'); if(m) m.style.display='none';"` : '';
+                    return `
+                        <th ${headStyle} class="${isFrozen ? 'sticky z-30 bg-indigo-50/90 shadow-[2px_0_5px_rgba(0,0,0,0.08)]' : 'relative bg-zinc-50'} px-3 py-3 text-[10px] font-black uppercase text-zinc-500 border-r border-zinc-100 min-w-[140px] whitespace-nowrap cursor-pointer hover:bg-zinc-200 transition-colors group/header"
+                            ${hoverAttrs}
+                            onclick="_AttrWinMgr.focus('${escWinId}'); sortAttributeTable('${escK}')">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <span class="${win.sortCol === k ? 'text-indigo-600 font-black' : ''} flex items-center gap-1">
+                                    ${isFrozen ? '<span class="material-symbols-outlined text-[12px] text-indigo-600">push_pin</span>' : ''}
+                                    ${displayHeader}${activeLbl ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-black normal-case">${activeLbl}</span>` : ''}
+                                </span>
+                                <div class="flex items-center gap-0.5">
+                                    <span class="material-symbols-outlined text-[14px] ${win.sortCol === k ? 'text-indigo-500 opacity-100' : 'opacity-20 group-hover/header:opacity-50'}">
+                                        ${win.sortCol === k ? (win.sortDir === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'unfold_more'}
+                                    </span>
+                                    <button type="button" onclick="event.stopPropagation(); _AttrWinMgr.focus('${escWinId}'); openAttrColMenu(event, '${escK}')" class="w-5 h-5 rounded hover:bg-zinc-300/70 flex items-center justify-center text-zinc-400 hover:text-zinc-800" title="Opciones de columna">
+                                        <span class="material-symbols-outlined text-[14px]">more_vert</span>
+                                    </button>
+                                </div>
+                            </div>
+                            ${unitMenuHtml}
+                        </th>
+                    `;
+                }).join('')}
+            `;
+
+            let bodyHtml = '';
+            data.forEach((row, idx) => {
+                bodyHtml += renderRowHtml(row, idx + 1, sortedKeys, frozenSet);
+            });
+            $body.innerHTML = bodyHtml;
+
+            const prevWin = this.getById(prevFocusBackup);
+            if (prevWin && prevWin.id !== win.id) {
+                this.syncToState(prevWin);
+            }
+        },
+
+        renderAll() {
+            // Prune windows whose layer no longer exists
+            this.windows = this.windows.filter(w => state.layers.some(l => String(l.id) === String(w.layerId)));
+
+            const docked = this.windows.filter(w => !w.isFloating);
+            const floating = this.windows.filter(w => w.isFloating);
+            const panel = document.getElementById('attributeTablePanel');
+
+            if (docked.length > 0) {
+                if (!this.getById(this.activeDockedId) || this.getById(this.activeDockedId).isFloating) {
+                    this.activeDockedId = docked[docked.length - 1].id;
+                }
+                const activeDocked = this.getById(this.activeDockedId);
+                this.renderTabs();
+                this._syncDockedToolbarUI(activeDocked);
+                if (panel) panel.style.display = 'flex';
+                this._renderWindowIntoDom(activeDocked, {
+                    $head: document.getElementById('attrTablePanelHeader'),
+                    $body: document.getElementById('attrTablePanelBody'),
+                    $count: document.getElementById('attrTableCount'),
+                    $selBar: document.getElementById('attrSelectionBar'),
+                    $selCount: document.getElementById('attrSelectionCount'),
+                    $hiddenBtn: document.getElementById('attrShowHiddenColsBtn')
+                });
+            } else {
+                this.activeDockedId = null;
+                this.renderTabs();
+                if (panel) panel.style.display = 'none';
+            }
+
+            // Sync floating windows DOM
+            const floatHost = document.getElementById('attrFloatingWindowsLayer');
+            if (floatHost) {
+                const keepIds = new Set(floating.map(w => `attrFloatWin_${w.id}`));
+                Array.from(floatHost.children).forEach(ch => {
+                    if (!keepIds.has(ch.id)) ch.remove();
+                });
+                floating.forEach(w => {
+                    const el = this._ensureFloatingDom(w);
+                    if (el) {
+                        this._renderWindowIntoDom(w, {
+                            $head: el.querySelector('.attr-float-thead-row'),
+                            $body: el.querySelector('.attr-float-tbody'),
+                            $count: el.querySelector('.attr-float-count'),
+                            $selBar: el.querySelector('.attr-float-selbar'),
+                            $selCount: el.querySelector('.attr-float-selcount'),
+                            $hiddenBtn: el.querySelector('.attr-float-showhidden')
+                        });
+                    }
+                });
+            }
+
+            const focused = this.getFocused();
+            if (focused) this.syncToState(focused);
+        }
+    };
+
+    function floatActiveAttrTable() {
+        const active = _AttrWinMgr.getById(_AttrWinMgr.activeDockedId) || _AttrWinMgr.getFocused();
+        if (active) _AttrWinMgr.setFloating(active.id, true);
+    }
+
+    function toggleAttrOpenLayerPopover(ev, openAsFloating = false) {
+        if (ev) ev.stopPropagation();
+        const pop = document.getElementById('attrOpenLayerPopover');
+        if (!pop) return;
+        if (pop.style.display === 'block') { pop.style.display = 'none'; return; }
 
         const vectorLayers = state.layers.filter(l => (l.type === 'vector' || l.geoJson || (l.mapLayer && typeof l.mapLayer.toGeoJSON === 'function')));
-        if (vectorLayers.length > 0) {
-            groupWrapper.style.display = 'flex';
-            let totalEntities = 0;
-            vectorLayers.forEach(vl => {
-                const count = (vl.geoJson && vl.geoJson.features) ? vl.geoJson.features.length : 0;
-                totalEntities += count;
-            });
+        if (vectorLayers.length === 0) return toast('No hay capas vectoriales cargadas.', 'info');
 
-            let opts = '';
-            if (vectorLayers.length > 1) {
-                opts += `<option value="__ALL_GROUPS__">🌟 Todos los Grupos (${totalEntities} entidades)</option>`;
-            }
-            vectorLayers.forEach(vl => {
-                const count = (vl.geoJson && vl.geoJson.features) ? vl.geoJson.features.length : 0;
-                const isPoint = vl.isPoints || vl.isPointGroup || (vl.geoJson?.features?.[0]?.geometry?.type === 'Point');
-                const isPoly = vl.isPolygonGroup || vl.isPolygons || (vl.geoJson?.features?.[0]?.geometry?.type === 'Polygon');
-                const icon = isPoint ? '📍' : (isPoly ? '🔷' : '📏');
-                opts += `<option value="${vl.id}">${icon} Grupo: ${vl.name} (${count})</option>`;
-            });
+        pop.innerHTML = `
+            <div class="px-3 py-1.5 text-[9.5px] font-black uppercase tracking-widest text-zinc-400 border-b border-zinc-100">Abrir tabla de capa</div>
+            ${vectorLayers.map(l => {
+                const isOpen = Boolean(_AttrWinMgr.getById(l.id));
+                const cnt = _AttrWinMgr._layerFeatureCount(l);
+                const col = _AttrWinMgr._getLayerColor(l);
+                return `
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 hover:bg-zinc-50 cursor-pointer"
+                         onclick="document.getElementById('attrOpenLayerPopover').style.display='none'; openAttributeTable(state.layers.find(x => String(x.id)==='${l.id}'), { floating: ${openAsFloating ? 'true' : 'undefined'} })">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${col}"></span>
+                            <span class="font-bold text-zinc-800 truncate">${l.name}</span>
+                        </div>
+                        <span class="text-[9px] font-mono ${isOpen ? 'text-indigo-600 font-black' : 'text-zinc-400'} shrink-0">${isOpen ? 'Abierta' : cnt}</span>
+                    </div>
+                `;
+            }).join('')}
+        `;
 
-            groupSelect.innerHTML = opts;
-
-            if (state.attrTable.layerId === '__ALL_GROUPS__' || state.attrTable.layerId === '__ALL_POINT_GROUPS__') {
-                groupSelect.value = '__ALL_GROUPS__';
-            } else if (state.attrTable.layerId) {
-                groupSelect.value = state.attrTable.layerId;
-            }
-        } else {
-            groupWrapper.style.display = 'none';
+        const rect = ev?.currentTarget?.getBoundingClientRect?.();
+        if (rect) {
+            const left = Math.min((window.innerWidth || 1200) - 270, Math.max(8, rect.left));
+            const top = Math.min((window.innerHeight || 800) - 240, rect.bottom + 6);
+            pop.style.left = `${left}px`;
+            pop.style.top = `${top}px`;
         }
+        pop.style.display = 'block';
+    }
+    if (!window._attrPopoverClickBound) {
+        window._attrPopoverClickBound = true;
+        document.addEventListener('click', () => {
+            const pop = document.getElementById('attrOpenLayerPopover');
+            if (pop) pop.style.display = 'none';
+        });
+    }
+
+    function updateAttrTableGroupFilter() {
+        _AttrWinMgr.renderTabs();
     }
 
     function onAttrTableGroupChange(val) {
-        if (val === '__ALL_GROUPS__' || val === '__ALL_POINT_GROUPS__') {
-            state.attrTable.layerId = '__ALL_GROUPS__';
-            document.getElementById('attrTableTitle').textContent = 'Tabla de Atributos: Todos los Grupos';
-        } else {
-            state.attrTable.layerId = val;
-            const layer = state.layers.find(l => String(l.id) === String(val));
-            if (layer) {
-                state.selectedAttrTableLayer = layer;
-                document.getElementById('attrTableTitle').textContent = `Tabla de Atributos: ${layer.name}`;
-            }
-        }
-        renderAttributeTable();
+        const layer = state.layers.find(l => String(l.id) === String(val));
+        if (layer) openAttributeTable(layer);
     }
 
     function ctxOpenAttrTable() {
         const layer = state.layers.find(l => l.id === state.ctxLayerId);
         if (!layer) return;
-        state.attrTable.layerId = layer.id;
-        state.selectedAttrTableLayer = layer;
-        
-        document.getElementById('attributeTablePanel').style.display = 'flex';
-        document.getElementById('attrTableTitle').textContent = `Tabla de Atributos: ${layer.name}`;
-        updateAttrTableGroupFilter();
-        renderAttributeTable();
+        openAttributeTable(layer);
         hideContextMenu();
     }
 
@@ -16888,239 +17577,20 @@ self.onmessage = async function(e) {
     }
 
     function renderAttributeTable() {
-        const $head = document.getElementById('attrTablePanelHeader');
-        const $body = document.getElementById('attrTablePanelBody');
-        const $count = document.getElementById('attrTableCount');
-        if (!$head || !$body || !$count) return;
-
-        updateAttrTableGroupFilter();
-
-        const vectorLayers = state.layers.filter(l => (l.type === 'vector' || l.geoJson || (l.mapLayer && typeof l.mapLayer.toGeoJSON === 'function')));
-        let targetLayers = [];
-        let isAllGroups = (state.attrTable.layerId === '__ALL_GROUPS__' || state.attrTable.layerId === '__ALL_POINT_GROUPS__');
-
-        if (isAllGroups) {
-            targetLayers = vectorLayers;
-        } else {
-            const singleLayer = state.layers.find(l => String(l.id) === String(state.attrTable.layerId));
-            if (!singleLayer) {
-                if (vectorLayers.length > 0) {
-                    targetLayers = [vectorLayers[0]];
-                    state.attrTable.layerId = vectorLayers[0].id;
-                } else {
-                    return;
-                }
-            } else {
-                targetLayers = [singleLayer];
-            }
+        const focused = _AttrWinMgr.getFocused();
+        if (focused) {
+            _AttrWinMgr.syncFromState(focused);
         }
-
-        try {
-            let data = [];
-            targetLayers.forEach(layer => {
-                let feats = [];
-                if (layer.geoJson && Array.isArray(layer.geoJson.features)) {
-                    feats = layer.geoJson.features;
-                } else if (layer.mapLayer && typeof layer.mapLayer.toGeoJSON === 'function') {
-                    try { feats = layer.mapLayer.toGeoJSON().features || []; } catch(_) {}
-                }
-
-                feats.forEach((f, i) => {
-                    const props = f.properties || {};
-                    data.push({
-                        ...props,
-                        _layerId: layer.id,
-                        _layerName: layer.name,
-                        _originalIndex: i,
-                        _featureRef: f
-                    });
-                });
-            });
-
-            const filterText = document.getElementById('attrTableFilter').value.trim().toLowerCase();
-            const shouldSyncMap = document.getElementById('syncFilterToMap').checked;
-
-            if (filterText) {
-                data = data.filter(row => {
-                    return Object.entries(row).some(([k, val]) => {
-                        if (k.startsWith('_')) return false;
-                        if (val !== null && typeof val !== 'object') {
-                            return String(val).toLowerCase().includes(filterText);
-                        }
-                        return false;
-                    });
-                });
-            }
-
-            if (state.attrTable.showSelectedOnly) {
-                data = data.filter(row => !!row._selected);
-            }
-
-            if (state.attrTable.filterByExtent && state.map) {
-                const mb = state.map.getBounds();
-                data = data.filter(row => {
-                    try {
-                        if (!row._featureRef?.geometry) return false;
-                        const bb = turf.bbox(row._featureRef);
-                        return !(bb[2] < mb.getWest() || bb[0] > mb.getEast() || bb[3] < mb.getSouth() || bb[1] > mb.getNorth());
-                    } catch (_) { return true; }
-                });
-            }
-
-            // Sync with map if requested
-            if (shouldSyncMap) {
-                targetLayers.forEach(layer => {
-                    if (layer.mapLayer) {
-                        const visibleIndices = new Set(data.filter(r => r._layerId === layer.id).map(r => r._originalIndex));
-                        layer.mapLayer.eachLayer(l => {
-                            const fIdx = l.feature?._originalIndex ?? -1;
-                            const isVis = visibleIndices.has(fIdx) || fIdx === -1;
-                            if (l.setStyle) l.setStyle({ opacity: isVis ? (layer.opacity || 1) : 0, fillOpacity: isVis ? (layer.fillOpacity || 0.6) : 0 });
-                            else if (l.setOpacity) l.setOpacity(isVis ? (layer.opacity || 1) : 0);
-                        });
-                    }
-                });
-            }
-
-            $count.textContent = `${data.length} registros`;
-
-            if (data.length === 0) {
-                $head.innerHTML = '';
-                $body.innerHTML = '<tr><td colspan="100%" class="p-12 text-center text-zinc-400 font-bold uppercase tracking-widest">Sin resultados coincidentes</td></tr>';
-                return;
-            }
-
-            // Collect keys
-            const rawKeys = new Set();
-            data.slice(0, 1000).forEach(row => {
-                Object.keys(row).forEach(k => {
-                    if (!k.startsWith('_') && k !== 'geometry') rawKeys.add(k);
-                });
-            });
-
-            const hiddenSet = new Set(state.attrTable.hiddenCols || []);
-            const frozenList = (state.attrTable.frozenCols || []).filter(k => rawKeys.has(k) && !hiddenSet.has(k));
-            const frozenSet = new Set(frozenList);
-            const normalKeys = Array.from(rawKeys).filter(k => !hiddenSet.has(k) && !frozenSet.has(k)).sort((a, b) => a.localeCompare(b));
-            const sortedKeys = [...frozenList, ...normalKeys];
-
-            const $hiddenBtn = document.getElementById('attrShowHiddenColsBtn');
-            if ($hiddenBtn) {
-                if (hiddenSet.size > 0) {
-                    $hiddenBtn.classList.remove('hidden');
-                    $hiddenBtn.textContent = `Mostrar (${hiddenSet.size})`;
-                } else {
-                    $hiddenBtn.classList.add('hidden');
-                }
-            }
-
-            // Sorting logic (multi-column or single-column)
-            const multiSort = state.attrTable.multiSort || [];
-            const sortCol = state.attrTable.sortCol;
-            const sortDir = state.attrTable.sortDir;
-            const _cmpAttr = (vA, vB, dir) => {
-                const nA = parseFloat(vA);
-                const nB = parseFloat(vB);
-                if (!isNaN(nA) && !isNaN(nB)) { vA = nA; vB = nB; }
-                else { vA = String(vA ?? '').toLowerCase(); vB = String(vB ?? '').toLowerCase(); }
-                if (vA < vB) return dir === 'asc' ? -1 : 1;
-                if (vA > vB) return dir === 'asc' ? 1 : -1;
-                return 0;
-            };
-            if (multiSort.length > 0) {
-                data.sort((a, b) => {
-                    for (const s of multiSort) {
-                        const c = _cmpAttr(a[s.col], b[s.col], s.dir);
-                        if (c !== 0) return c;
-                    }
-                    return 0;
-                });
-            } else if (sortCol) {
-                data.sort((a, b) => _cmpAttr(a[sortCol], b[sortCol], sortDir));
-            }
-
-            // Selection calculation
-            let totalSelected = 0;
-            data.forEach(r => { if (r._selected) totalSelected++; });
-            const allSelected = totalSelected === data.length && data.length > 0;
-
-            const $selectionBar = document.getElementById('attrSelectionBar');
-            if ($selectionBar) {
-                if (totalSelected > 0) {
-                    $selectionBar.classList.remove('hidden');
-                    document.getElementById('attrSelectionCount').textContent = `${totalSelected} Registros Seleccionados`;
-                } else {
-                    $selectionBar.classList.add('hidden');
-                }
-            }
-
-            let frozenHeadLeft = 215;
-            // Render Header
-            $head.innerHTML = `
-                <th class="px-4 py-3 border-r border-zinc-100 bg-white sticky left-[-1px] z-30 w-12 text-center shadow-[2px_0_5px_rgba(0,0,0,0.05)]">
-                    <input type="checkbox" ${allSelected ? 'checked' : ''} onclick="toggleAttrAllSelection(this.checked)" class="w-3.5 h-3.5 rounded text-blue-600 border-zinc-300 focus:ring-blue-500 cursor-pointer">
-                </th>
-                <th class="px-4 py-3 text-[10px] font-black uppercase text-zinc-400 border-r border-zinc-100 bg-white sticky left-[47px] z-30 w-16 text-center shadow-[2px_0_5px_rgba(0,0,0,0.05)]">#</th>
-                <th class="px-3 py-3 text-[10px] font-black uppercase text-zinc-400 border-r border-zinc-100 bg-white sticky left-[111px] z-30 w-[104px] text-center shadow-[2px_0_5px_rgba(0,0,0,0.05)]">Acciones</th>
-                ${sortedKeys.map(k => {
-                    const mType = _detectAttrMeasureType(k);
-                    const baseKey = mType ? _getAttrColBaseUnit(k, mType) : null;
-                    const activeKey = mType ? ((state.attrTable.colUnits && state.attrTable.colUnits[k]) || baseKey) : null;
-                    const activeLbl = (mType && _ATTR_UNIT_DEFS[mType]?.[activeKey]?.label) || '';
-                    const escK = k.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    const isFrozen = frozenSet.has(k);
-                    const headStyle = isFrozen ? `style="left:${frozenHeadLeft}px"` : '';
-                    if (isFrozen) frozenHeadLeft += 140;
-                    const displayHeader = (state.attrTable.showAliases && state.attrTable.aliases?.[k]) ? state.attrTable.aliases[k] : k;
-                    const unitMenuHtml = mType ? `
-                        <div class="attr-unit-menu items-center gap-1 absolute left-1 top-full z-50 bg-white border border-zinc-200 shadow-xl rounded-xl p-1" style="display:none" onclick="event.stopPropagation()">
-                            ${Object.entries(_ATTR_UNIT_DEFS[mType]).map(([uKey, uDef]) => `
-                                <button type="button" onclick="event.stopPropagation(); setAttrColUnit('${escK}', '${uKey}')"
-                                    class="px-2 py-1 rounded-lg text-[9.5px] font-black normal-case transition-colors ${uKey === activeKey ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-zinc-50 text-zinc-600 hover:bg-indigo-50 hover:text-indigo-700'}">
-                                    ${uDef.label}
-                                </button>
-                            `).join('')}
-                        </div>
-                    ` : '';
-                    const hoverAttrs = mType ? `onmouseenter="const m=this.querySelector('.attr-unit-menu'); if(m) m.style.display='flex';" onmouseleave="const m=this.querySelector('.attr-unit-menu'); if(m) m.style.display='none';"` : '';
-                    return `
-                        <th ${headStyle} class="${isFrozen ? 'sticky z-30 bg-indigo-50/90 shadow-[2px_0_5px_rgba(0,0,0,0.08)]' : 'relative bg-zinc-50'} px-3 py-3 text-[10px] font-black uppercase text-zinc-500 border-r border-zinc-100 min-w-[140px] whitespace-nowrap cursor-pointer hover:bg-zinc-200 transition-colors group/header" 
-                            ${hoverAttrs}
-                            onclick="sortAttributeTable('${escK}')">
-                            <div class="flex items-center justify-between gap-1.5">
-                                <span class="${state.attrTable.sortCol === k ? 'text-indigo-600 font-black' : ''} flex items-center gap-1">
-                                    ${isFrozen ? '<span class="material-symbols-outlined text-[12px] text-indigo-600">push_pin</span>' : ''}
-                                    ${displayHeader}${activeLbl ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-black normal-case">${activeLbl}</span>` : ''}
-                                </span>
-                                <div class="flex items-center gap-0.5">
-                                    <span class="material-symbols-outlined text-[14px] ${state.attrTable.sortCol === k ? 'text-indigo-500 opacity-100' : 'opacity-20 group-hover/header:opacity-50'}">
-                                        ${state.attrTable.sortCol === k ? (state.attrTable.sortDir === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'unfold_more'}
-                                    </span>
-                                    <button type="button" onclick="event.stopPropagation(); openAttrColMenu(event, '${escK}')" class="w-5 h-5 rounded hover:bg-zinc-300/70 flex items-center justify-center text-zinc-400 hover:text-zinc-800" title="Opciones de columna">
-                                        <span class="material-symbols-outlined text-[14px]">more_vert</span>
-                                    </button>
-                                </div>
-                            </div>
-                            ${unitMenuHtml}
-                        </th>
-                    `;
-                }).join('')}
-            `;
-
-            let bodyHtml = '';
-            data.forEach((row, idx) => {
-                bodyHtml += renderRowHtml(row, idx + 1, sortedKeys, frozenSet);
-            });
-
-            $body.innerHTML = bodyHtml;
-
-        } catch (err) {
-            console.error("AttrTable Error:", err);
-            $body.innerHTML = `<tr><td colspan="100%" class="p-12 text-center text-red-500 font-bold">Error renderizando tabla: ${err.message}</td></tr>`;
-        }
+        _AttrWinMgr.renderAll();
     }
 
     function filterAttributeTable() {
+        const activeDocked = _AttrWinMgr.getById(_AttrWinMgr.activeDockedId);
+        if (activeDocked) {
+            activeDocked.filter = document.getElementById('attrTableFilter')?.value || '';
+            activeDocked.syncMap = Boolean(document.getElementById('syncFilterToMap')?.checked);
+            _AttrWinMgr.focus(activeDocked.id, false);
+        }
         renderAttributeTable();
     }
 
@@ -17132,6 +17602,8 @@ self.onmessage = async function(e) {
             state.attrTable.sortCol = col;
             state.attrTable.sortDir = 'asc';
         }
+        const focused = _AttrWinMgr.getFocused();
+        if (focused) _AttrWinMgr.syncFromState(focused);
         renderAttributeTable();
     }
 
@@ -18363,8 +18835,9 @@ self.onmessage = async function(e) {
         }, 100);
     }
 
-    function highlightAttrFeature(originalIdx) {
-        const layer = state.layers.find(l => l.id === (state.attrTable.layerId || (state.selectedAttrTableLayer && state.selectedAttrTableLayer.id)));
+    function highlightAttrFeature(originalIdx, layerId = null) {
+        const lid = layerId || state.attrTable.layerId || (state.selectedAttrTableLayer && state.selectedAttrTableLayer.id);
+        const layer = state.layers.find(l => String(l.id) === String(lid));
         if (!layer || !layer.geoJson || !layer.geoJson.features) return;
 
         const feature = layer.geoJson.features[originalIdx];
@@ -18468,17 +18941,21 @@ self.onmessage = async function(e) {
     }
 
     function toggleAttrTableSize() {
+        const activeDocked = _AttrWinMgr.getById(_AttrWinMgr.activeDockedId) || _AttrWinMgr.getFocused();
+        if (activeDocked && activeDocked.isFloating) {
+            _AttrWinMgr.toggleMaximizeFloating(activeDocked.id);
+            return;
+        }
         const panel = document.getElementById('attributeTablePanel');
         const icon = document.getElementById('attrTableResizeIcon');
         state.attrTable.isExpanded = !state.attrTable.isExpanded;
-        panel.style.height = state.attrTable.isExpanded ? '60vh' : '300px';
-        icon.textContent = state.attrTable.isExpanded ? 'unfold_less' : 'unfold_more';
+        if (activeDocked) activeDocked.isExpanded = state.attrTable.isExpanded;
+        if (panel) panel.style.height = state.attrTable.isExpanded ? '60vh' : '320px';
+        if (icon) icon.textContent = state.attrTable.isExpanded ? 'unfold_less' : 'unfold_more';
     }
 
     function closeAttributeTable() {
-        clearAttrHighlight();
-        document.getElementById('attributeTablePanel').style.display = 'none';
-        state.attrTable.layerId = null;
+        _AttrWinMgr.closeAllDocked();
     }
 
     function exportAttrTableCSV() {
@@ -41471,16 +41948,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
     }
 
-    function openAttributeTable(layer) {
+    function openAttributeTable(layer, opts = {}) {
       if (!layer) return;
-      state.attrTable.layerId = layer.id;
-      state.selectedAttrTableLayer = layer;
       const panel = document.getElementById('attributeTablePanel');
       if (panel) {
-        panel.style.display = 'flex';
-        document.getElementById('attrTableTitle').textContent = `Tabla de Atributos: ${layer.name}`;
-        updateAttrTableGroupFilter();
-        renderAttributeTable();
+        _AttrWinMgr.open(layer, opts);
         return;
       }
 
@@ -41639,6 +42111,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           remove3DLayer(id);
       }
       state.layers = state.layers.filter(l => l.id !== id);
+      if (window._AttrWinMgr) window._AttrWinMgr.close(id);
       updateLayersSidebar();
       syncLayerOrder();
       renderLayersOnMap();
