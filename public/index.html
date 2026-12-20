@@ -31379,7 +31379,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
 
       // Auto-detect and normalize properties and classes from imported vector features
-      if (layer.geoJson && Array.isArray(layer.geoJson.features) && layer.geoJson.features.length > 0) {
+      if (!opts._skipAutoClassDetection && layer.geoJson && Array.isArray(layer.geoJson.features) && layer.geoJson.features.length > 0) {
         const detectedClassesMap = new Map();
         let hasPointGeom = false;
         let hasPolyGeom = false;
@@ -32009,8 +32009,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         let strokeOpacity = layer.strokeOpacity ?? layer.opacity ?? 1.0;
         let featureVisible = true;
 
-        // Custom Point Classes Styling
-        if ((layer.isPoints || layer.isPointGroup) && layer.pointClasses && layer.pointClasses.length > 0) {
+        // Custom Point Classes Styling (only for Point geometries)
+        const _isPtGeom = /point/i.test(feature?.geometry?.type || '');
+        if (_isPtGeom && (layer.isPoints || layer.isPointGroup) && layer.pointClasses && layer.pointClasses.length > 0) {
             let cls = null;
             if (p.claseId !== undefined) {
                 cls = layer.pointClasses.find(c => String(c.id) === String(p.claseId));
@@ -78387,6 +78388,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             fillOpacity: isLine ? 0 : 0.25,
             dashArray: dash === 'none' ? null : dash,
             _exactStrokeWidth: true,
+            _skipAutoClassDetection: true,
+            isNetworkLayer: true,
             pointColor: ptColor,
             pointSize: ptSize,
             pointIcon: ptIcon
