@@ -6160,7 +6160,7 @@
           </div>
         </div>
 
-        <!-- Contenido / Etiqueta externa -->
+        <!-- Contenido / Etiqueta de parada -->
         <div class="grid grid-cols-2 gap-1.5 items-center mb-2">
           <div>
             <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-0.5">Contenido</label>
@@ -6171,9 +6171,41 @@
             </select>
           </div>
           <label class="flex items-center gap-1.5 pt-3 cursor-pointer select-none">
-            <input type="checkbox" id="netPointExtLabel" onchange="updateNetPointPreview()" class="accent-violet-600 rounded" />
-            <span class="text-[8px] font-bold text-zinc-700">Etiqueta flotante</span>
+            <input type="checkbox" id="netPointExtLabel" onchange="toggleNetExtOptions();updateNetPointPreview()" class="accent-violet-600 rounded" />
+            <span class="text-[8px] font-bold text-zinc-700">Etiqueta de parada</span>
           </label>
+        </div>
+
+        <div id="netPointExtOptions" class="p-2 rounded-lg bg-white/90 border border-violet-200/80 mb-2 hidden">
+          <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+            <div>
+              <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-0.5">Prefijo / Formato</label>
+              <input type="text" id="netPointExtPrefix" value="Parada " placeholder="ej. Parada , {n}" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8.5px] font-bold outline-none" oninput="updateNetPointPreview()" />
+            </div>
+            <div>
+              <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-0.5">Posición</label>
+              <select id="netPointExtPos" onchange="updateNetPointPreview()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8.5px] font-bold outline-none">
+                <option value="top">Arriba</option>
+                <option value="bottom">Abajo</option>
+                <option value="right">Derecha</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 items-center mb-1.5">
+            <div>
+              <label class="text-[7px] font-bold text-zinc-500 uppercase block">Fondo</label>
+              <input type="color" id="netPointExtBg" value="#ffffff" class="w-full h-6 rounded cursor-pointer border border-zinc-200 p-0.5" oninput="updateNetPointPreview()" />
+            </div>
+            <div>
+              <label class="text-[7px] font-bold text-zinc-500 uppercase block">Texto</label>
+              <input type="color" id="netPointExtText" value="#18181b" class="w-full h-6 rounded cursor-pointer border border-zinc-200 p-0.5" oninput="updateNetPointPreview()" />
+            </div>
+            <div>
+              <label class="text-[7px] font-bold text-zinc-500 uppercase block">Tamaño (<span id="netPointExtSizeVal">11</span>)</label>
+              <input type="range" id="netPointExtSize" min="9" max="15" value="11" class="w-full accent-violet-600" oninput="document.getElementById('netPointExtSizeVal').textContent=this.value;updateNetPointPreview()" />
+            </div>
+          </div>
+          <div id="netPointStopNames" class="space-y-1 max-h-24 overflow-y-auto pt-1 border-t border-zinc-100"></div>
         </div>
 
         <!-- Iconos (20) -->
@@ -32236,9 +32268,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ? '<span style="position:absolute;bottom:-3px;right:-3px;background:' + c + ';color:#fff;border-radius:50%;min-width:' + badgeSize + 'px;height:' + badgeSize + 'px;padding:0 2px;display:flex;align-items:center;justify-content:center;font-size:' + Math.max(7, Math.round(ps * 0.22)) + 'px;font-weight:900;border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.3);line-height:1;">' + safeLbl + '</span>'
             : '';
 
-        var extHtml = (extLabel && safeLbl)
-            ? '<div style="position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,0.9);color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);box-shadow:0 2px 6px rgba(0,0,0,0.28);pointer-events:none;">' + safeLbl + '</div>'
-            : '';
+        var extHtml = '';
+        if (extLabel) {
+            var extRaw = '';
+            if (o.extText !== undefined && o.extText !== null && String(o.extText).trim() !== '') {
+                extRaw = String(o.extText);
+            } else if (o.extPrefix !== undefined && o.extPrefix !== null && String(o.extPrefix) !== '') {
+                var pfx = String(o.extPrefix);
+                if (pfx.indexOf('{n}') !== -1) extRaw = pfx.replace(/\{n\}/g, label);
+                else extRaw = /^\d+$/.test(label) ? (pfx + label) : label;
+            } else {
+                extRaw = label;
+            }
+            if (extRaw) {
+                var safeExt = extRaw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                var extPos = o.extPos || 'top';
+                var extBg = o.extBg || '#ffffff';
+                var extTxt = o.extTextColor || '#18181b';
+                var extSz = parseInt(o.extSize || 11, 10) || 11;
+                var posCss = 'bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);';
+                if (extPos === 'bottom') posCss = 'top:calc(100% + 5px);left:50%;transform:translateX(-50%);';
+                else if (extPos === 'right') posCss = 'left:calc(100% + 6px);top:50%;transform:translateY(-50%);';
+                extHtml = '<div style="position:absolute;' + posCss + 'white-space:nowrap;background:' + extBg + ';color:' + extTxt + ';font-size:' + extSz + 'px;font-weight:800;padding:2px 7px;border-radius:6px;border:1px solid rgba(15,23,42,0.14);box-shadow:0 2px 8px rgba(0,0,0,0.22);pointer-events:none;line-height:1.2;">' + safeExt + '</div>';
+            }
+        }
 
         var html = '';
         var anchor = [ps / 2, ps / 2];
@@ -32334,6 +32387,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         textColor: props.pointTextColor || lps.textColor || '',
                         labelMode: props.pointLabelMode || lps.labelMode || 'auto',
                         extLabel: props.pointExtLabel !== undefined ? Boolean(props.pointExtLabel) : Boolean(lps.extLabel),
+                        extPrefix: props.pointExtPrefix !== undefined ? props.pointExtPrefix : (lps.extPrefix !== undefined ? lps.extPrefix : 'Parada '),
+                        extPos: props.pointExtPos || lps.extPos || 'top',
+                        extBg: props.pointExtBg || lps.extBg || '#ffffff',
+                        extTextColor: props.pointExtTextColor || lps.extTextColor || '#18181b',
+                        extSize: props.pointExtSize || lps.extSize || 11,
+                        extText: props.pointExtText !== undefined ? props.pointExtText : undefined,
                         icon: props.icon || layer.pointIcon || ''
                     };
                     return L.marker(latlng, {
@@ -78164,7 +78223,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             document.getElementById('networkOriginLabel').textContent = latlng.lat.toFixed(5) + ', ' + latlng.lng.toFixed(5);
             document.getElementById('networkStopInfo').classList.remove('hidden');
             _net.originMarker = L.circleMarker(latlng, { radius: 8, color: '#e11d48', fillColor: '#e11d48', fillOpacity: 0.8, weight: 2 }).addTo(m)
-                .bindTooltip('Origen', { permanent: true, direction: 'top' }).openTooltip();
+                .bindTooltip('Origen', { permanent: false, direction: 'top' });
             if (_net.destination) {
                 await solveShortestPath();
             } else {
@@ -78176,7 +78235,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (_net.destMarker) m.removeLayer(_net.destMarker);
             document.getElementById('networkDestLabel').textContent = latlng.lat.toFixed(5) + ', ' + latlng.lng.toFixed(5);
             _net.destMarker = L.circleMarker(latlng, { radius: 8, color: '#7c3aed', fillColor: '#7c3aed', fillOpacity: 0.8, weight: 2 }).addTo(m)
-                .bindTooltip('Destino', { permanent: true, direction: 'top' }).openTooltip();
+                .bindTooltip('Destino', { permanent: false, direction: 'top' });
             if (_net.origin) {
                 await solveShortestPath();
             } else {
@@ -78186,7 +78245,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             var wpIdx = _net.waypoints.length + 1;
             _net.waypoints.push(latlng);
             var mk = L.circleMarker(latlng, { radius: 7, color: '#6366f1', fillColor: '#6366f1', fillOpacity: 0.8, weight: 2 }).addTo(m)
-                .bindTooltip('Punto ' + wpIdx, { permanent: true, direction: 'top' }).openTooltip();
+                .bindTooltip('Parada ' + wpIdx, { permanent: false, direction: 'top' });
             _net.waypointMarkers.push(mk);
             updateWaypointList();
             toast('Punto ' + wpIdx + ' agregado. Sigue añadiendo o presiona "Calcular Ruta Óptima".', 'success');
@@ -78194,7 +78253,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             _net.facilities.push(latlng);
             var mkIdx = _net.facilities.length;
             var mk = L.circleMarker(latlng, { radius: 6, color: '#0284c7', fillColor: '#0284c7', fillOpacity: 0.8, weight: 2 }).addTo(m)
-                .bindTooltip('Facility ' + mkIdx, { permanent: true, direction: 'top' }).openTooltip();
+                .bindTooltip('Facility ' + mkIdx, { permanent: false, direction: 'top' });
             _net.facilityMarkers.push(mk);
             toast('Facility ' + mkIdx + ' añadida (' + _net.facilities.length + ' en total). Presiona "Encontrar Facility Más Cercana".', 'success');
         }
@@ -78254,7 +78313,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 fillColor: '#818cf8',
                 fillOpacity: 0.9,
                 weight: 2
-            }).addTo(m).bindTooltip('Parada ' + (i + 1), { permanent: true, direction: 'top' }).openTooltip();
+            }).addTo(m).bindTooltip('Parada ' + (i + 1), { permanent: false, direction: 'top' });
             _net.waypointMarkers.push(mk);
         });
 
@@ -78699,6 +78758,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (ptSection) ptSection.style.display = hasPoints ? 'block' : 'none';
 
         if (hasPoints) {
+            if (_net.waypointMarkers && _net.waypointMarkers.length) {
+                _net.waypointMarkers.forEach(function(mk) { try { state.map.removeLayer(mk); } catch (_) {} });
+                _net.waypointMarkers = [];
+            }
+            if (_net.originMarker) { try { state.map.removeLayer(_net.originMarker); } catch (_) {} _net.originMarker = null; }
+            if (_net.destMarker) { try { state.map.removeLayer(_net.destMarker); } catch (_) {} _net.destMarker = null; }
+            if (document.getElementById('netPointExtPrefix')) document.getElementById('netPointExtPrefix').value = 'Parada ';
+            if (document.getElementById('netPointExtPos')) document.getElementById('netPointExtPos').value = 'top';
+            if (document.getElementById('netPointExtBg')) document.getElementById('netPointExtBg').value = '#ffffff';
+            if (document.getElementById('netPointExtText')) document.getElementById('netPointExtText').value = '#18181b';
+            if (document.getElementById('netPointExtSize')) document.getElementById('netPointExtSize').value = '11';
+            if (document.getElementById('netPointExtSizeVal')) document.getElementById('netPointExtSizeVal').textContent = '11';
+            _renderNetStopNames();
             var firstPtPresetBtn = document.querySelector('#netPointPresets button[data-pt-preset="classic"]');
             applyNetPointPreset('classic', firstPtPresetBtn);
         }
@@ -79033,7 +79105,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         neon:         { shape: 'circle',  fillMode: 'solid',    color: '#06b6d4', color2: '#0891b2', borderColor: '#cffafe', borderWidth: 2.5, size: 24, opacity: 1, shadow: 'glow',   textColor: '#083344', labelMode: 'auto', extLabel: false, icon: '' },
         diamond:      { shape: 'diamond', fillMode: 'gradient', color: '#f59e0b', color2: '#d97706', borderColor: '#451a03', borderWidth: 2.5, size: 26, opacity: 1, shadow: 'shadow', textColor: '#ffffff', labelMode: 'auto', extLabel: false, icon: 'star' },
         target:       { shape: 'circle',  fillMode: 'ring',     color: '#6366f1', color2: '#4f46e5', borderColor: '#6366f1', borderWidth: 4,   size: 26, opacity: 1, shadow: 'pulse',  textColor: '#312e81', labelMode: 'number_only', extLabel: false, icon: '' },
-        rounded_dark: { shape: 'rounded', fillMode: 'gradient', color: '#18181b', color2: '#3f3f46', borderColor: '#e4e4e7', borderWidth: 2,   size: 26, opacity: 1, shadow: 'shadow', textColor: '#ffffff', labelMode: 'auto', extLabel: true,  icon: 'local_shipping' },
+        rounded_dark: { shape: 'rounded', fillMode: 'gradient', color: '#18181b', color2: '#3f3f46', borderColor: '#e4e4e7', borderWidth: 2,   size: 26, opacity: 1, shadow: 'shadow', textColor: '#ffffff', labelMode: 'auto', extLabel: false, icon: 'local_shipping' },
         minimal:      { shape: 'circle',  fillMode: 'solid',    color: '#10b981', color2: '#059669', borderColor: '#ffffff', borderWidth: 2,   size: 20, opacity: 1, shadow: 'flat',   textColor: '#ffffff', labelMode: 'auto', extLabel: false, icon: '' }
     };
 
@@ -79064,10 +79136,43 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         document.getElementById('netPointShadow').value = pr.shadow;
         document.getElementById('netPointLabelMode').value = pr.labelMode;
         document.getElementById('netPointExtLabel').checked = Boolean(pr.extLabel);
+        toggleNetExtOptions();
         _net.pointIcon = pr.icon || '';
         document.querySelectorAll('#netPointIcons span[data-icon]').forEach(function(s) {
             s.classList.toggle('selected-icon', (s.dataset.icon || '') === _net.pointIcon);
         });
+        updateNetPointPreview();
+    }
+
+    function toggleNetExtOptions() {
+        var box = document.getElementById('netPointExtOptions');
+        var chk = document.getElementById('netPointExtLabel');
+        if (box && chk) box.classList.toggle('hidden', !chk.checked);
+    }
+
+    function _renderNetStopNames() {
+        var host = document.getElementById('netPointStopNames');
+        var pts = _net.pendingResult && _net.pendingResult.points;
+        if (!host) return;
+        if (!pts || !pts.length) { host.innerHTML = ''; return; }
+        host.innerHTML = '<div class="text-[7px] font-bold text-zinc-400 uppercase mb-1">Texto individual por punto</div>' + pts.map(function(pt, i) {
+            var baseLbl = pt.label || String(i + 1);
+            var curVal = pt.extText || '';
+            var ph = /^\d+$/.test(baseLbl) ? ('Parada ' + baseLbl) : baseLbl;
+            return '<div class="flex items-center gap-1.5">' +
+                '<span class="w-5 h-5 rounded bg-zinc-100 text-zinc-600 text-[8px] font-black flex items-center justify-center shrink-0">' + baseLbl + '</span>' +
+                '<input type="text" data-stop-idx="' + i + '" value="' + curVal.replace(/"/g, '&quot;') + '" placeholder="' + ph.replace(/"/g, '&quot;') + '" class="flex-1 bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8px] font-semibold outline-none" oninput="updateNetStopExtText(' + i + ', this.value)" />' +
+            '</div>';
+        }).join('');
+    }
+
+    function updateNetStopExtText(idx, val) {
+        if (_net.pendingResult && _net.pendingResult.points && _net.pendingResult.points[idx]) {
+            _net.pendingResult.points[idx].extText = val;
+        }
+        if (_net._basePoints && _net._basePoints[idx]) {
+            _net._basePoints[idx].extText = val;
+        }
         updateNetPointPreview();
     }
 
@@ -79085,6 +79190,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             textColor: document.getElementById('netPointTextColor')?.value || '#ffffff',
             labelMode: document.getElementById('netPointLabelMode')?.value || 'auto',
             extLabel: Boolean(document.getElementById('netPointExtLabel')?.checked),
+            extPrefix: document.getElementById('netPointExtPrefix')?.value ?? 'Parada ',
+            extPos: document.getElementById('netPointExtPos')?.value || 'top',
+            extBg: document.getElementById('netPointExtBg')?.value || '#ffffff',
+            extTextColor: document.getElementById('netPointExtText')?.value || '#18181b',
+            extSize: parseInt(document.getElementById('netPointExtSize')?.value || '11', 10) || 11,
             icon: _net.pointIcon || ''
         };
     }
@@ -79104,8 +79214,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         for (var i = 0; i < pts.length; i++) {
             var p = pts[i];
             var label = p.label || String(i + 1);
+            var ptCfg = p.extText ? Object.assign({}, cfg, { extText: p.extText }) : cfg;
             var mk = L.marker([p.lat, p.lng], {
-                icon: buildNetPointDivIcon(cfg, label),
+                icon: buildNetPointDivIcon(ptCfg, label),
                 zIndexOffset: 1000,
             }).addTo(m);
             _net.previewPointMarkers.push(mk);
@@ -79529,7 +79640,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             shadow: ptCfg.shadow,
             textColor: ptCfg.textColor,
             labelMode: ptCfg.labelMode,
-            extLabel: ptCfg.extLabel
+            extLabel: ptCfg.extLabel,
+            extPrefix: ptCfg.extPrefix,
+            extPos: ptCfg.extPos,
+            extBg: ptCfg.extBg,
+            extTextColor: ptCfg.extTextColor,
+            extSize: ptCfg.extSize
         };
         if (hasPts) {
             p.points.forEach(function(pt, idx) {
@@ -79548,8 +79664,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     pointShadow: ptCfg.shadow,
                     pointTextColor: ptCfg.textColor,
                     pointLabelMode: ptCfg.labelMode,
-                    pointExtLabel: ptCfg.extLabel
+                    pointExtLabel: ptCfg.extLabel,
+                    pointExtPrefix: ptCfg.extPrefix,
+                    pointExtPos: ptCfg.extPos,
+                    pointExtBg: ptCfg.extBg,
+                    pointExtTextColor: ptCfg.extTextColor,
+                    pointExtSize: ptCfg.extSize
                 };
+                if (pt.extText !== undefined && pt.extText !== '') ptProps.pointExtText = pt.extText;
                 if (ptIcon) ptProps.icon = ptIcon;
                 pointFeatures.push({
                     type: 'Feature',
