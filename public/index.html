@@ -4422,6 +4422,20 @@
         <ul id="cloudList" class="max-h-40 overflow-auto text-[10px] space-y-1"></ul>
       </div>
 
+      <!-- Mapas Temáticos (Estilos de mapa base + POIs ilustrados) -->
+      <div id="btnOpenThematicMapStudio" class="bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50 border border-amber-300/80 rounded-lg p-3.5 cursor-pointer hover:shadow-md hover:border-amber-400 transition-all" onclick="openThematicMapStudio()">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-800 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">explore</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-[10px] font-black uppercase tracking-widest text-amber-950">Mapas Temáticos</p>
+            <p class="text-[8.5px] text-amber-800/80 truncate mt-0.5">Viejo Oeste, Parques, Hoteles</p>
+          </div>
+          <span class="material-symbols-outlined text-amber-700 text-[18px]">chevron_right</span>
+        </div>
+      </div>
+
       <!-- Model Builder: Herramientas Avanzadas (launch button) -->
       <div class="bg-gradient-to-br from-zinc-900 to-zinc-800 text-white rounded-lg p-4 cursor-pointer hover:scale-[1.02] transition-all duration-200 shadow-lg" onclick="openModelBuilder()">
         <div class="flex items-center gap-3">
@@ -6269,6 +6283,226 @@
       <button onclick="closeNetworkStylePanel()" class="py-2.5 px-3 bg-zinc-100 text-zinc-500 rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all flex items-center justify-center">
         <span class="material-symbols-outlined text-[14px]">close</span>
       </button>
+    </div>
+  </div>
+
+  <!-- Studio Flotante de Mapas Temáticos (Estilos de mapa base + Puntos turísticos / Hoteles / Parques) -->
+  <div id="thematicMapPanel" class="fixed glass-panel rounded-2xl shadow-2xl border border-amber-200/70 hidden"
+    style="display:none; top:74px; left:274px; width:380px; max-height:85vh; z-index:8250; resize:both; min-width:320px; min-height:380px; overflow:hidden; flex-direction:column;">
+    <div id="thematicDragBar" class="flex items-center gap-2 px-4 py-3 border-b border-amber-200/70 bg-gradient-to-r from-amber-50/95 to-orange-50/90 select-none shrink-0" style="cursor:move;" title="Arrastra para mover la ventana">
+      <span class="material-symbols-outlined text-[16px] text-amber-600">drag_indicator</span>
+      <span class="material-symbols-outlined text-[17px] text-amber-700">explore</span>
+      <span class="text-[10px] font-black uppercase tracking-widest flex-1 text-amber-950">Mapas Temáticos</span>
+      <button type="button" id="thematicCollapseBtn" onclick="toggleThematicCollapse(event)" onmousedown="event.stopPropagation()" class="w-6 h-6 rounded-md hover:bg-amber-200/50 flex items-center justify-center text-amber-800 transition-colors" title="Contraer / Expandir">
+        <span class="material-symbols-outlined text-[16px]">expand_less</span>
+      </button>
+      <button type="button" onclick="closeThematicMapStudio()" onmousedown="event.stopPropagation()" class="w-6 h-6 rounded-md hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center text-amber-700 transition-colors" title="Cerrar">
+        <span class="material-symbols-outlined text-[16px]">close</span>
+      </button>
+    </div>
+
+    <div id="thematicBody" class="px-4 py-3 overflow-y-auto flex-1 space-y-3" style="min-height:0;">
+      <!-- 1. Estilo del Mapa Base -->
+      <div class="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[8.5px] font-black text-amber-950 uppercase tracking-widest flex items-center gap-1">
+            <span class="material-symbols-outlined text-[13px] text-amber-700">palette</span> Estilo Preestablecido del Mapa Base
+          </span>
+          <span class="text-[7.5px] font-bold text-amber-700">8 temas</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 mb-2.5" id="thematicBasemapGrid">
+          <button type="button" data-tm-base="viejo_oeste" onclick="applyThematicBasemap('viejo_oeste',this)" class="p-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-amber-300"><rect width="32" height="22" fill="#f4c591"/><path d="M0,12 Q14,8 32,14" stroke="#fff7ed" stroke-width="3" fill="none"/><path d="M15,0 L17,22" stroke="#fff7ed" stroke-width="2.5"/><circle cx="7" cy="6" r="2.5" fill="#22c55e"/><circle cx="24" cy="17" r="2.2" fill="#16a34a"/><rect x="20" y="3" width="6" height="5" fill="#b45309" rx="0.8"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-amber-950 truncate">Viejo Oeste</div>
+              <div class="text-[7px] text-amber-700 truncate">Desierto &amp; cartel</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="parque_resort" onclick="applyThematicBasemap('parque_resort',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-emerald-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-emerald-200"><rect width="32" height="22" fill="#fef9ef"/><ellipse cx="10" cy="10" rx="7" ry="6" fill="#86efac"/><path d="M0,17 L32,11" stroke="#fde68a" stroke-width="3"/><circle cx="23" cy="6" r="3" fill="#38bdf8"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Parque / Resort</div>
+              <div class="text-[7px] text-emerald-700 truncate">Turístico vivo</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="pergamino" onclick="applyThematicBasemap('pergamino',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-amber-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-amber-200"><rect width="32" height="22" fill="#e6cfa8"/><path d="M2,18 Q16,4 30,15" stroke="#78350f" stroke-width="1.5" stroke-dasharray="3 2" fill="none"/><circle cx="16" cy="10" r="2" fill="#92400e"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Pergamino</div>
+              <div class="text-[7px] text-amber-800 truncate">Mapa antiguo</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="acuarela" onclick="applyThematicBasemap('acuarela',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-sky-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-sky-200"><rect width="32" height="22" fill="#fdfbf7"/><circle cx="9" cy="13" r="6" fill="#bbf7d0" opacity="0.8"/><circle cx="24" cy="8" r="6" fill="#bae6fd" opacity="0.8"/><path d="M0,9 L32,14" stroke="#ffffff" stroke-width="2"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Acuarela</div>
+              <div class="text-[7px] text-sky-700 truncate">Guía pastel</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="ecoturismo" onclick="applyThematicBasemap('ecoturismo',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-emerald-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-emerald-300"><rect width="32" height="22" fill="#dcfce7"/><path d="M3,19 Q12,6 29,4" stroke="#854d0e" stroke-width="1.8" stroke-dasharray="2 2" fill="none"/><polygon points="22,18 26,8 30,18" fill="#15803d"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Ecoturismo</div>
+              <div class="text-[7px] text-emerald-700 truncate">Reserva verde</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="nocturno" onclick="applyThematicBasemap('nocturno',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-slate-700"><rect width="32" height="22" fill="#0f172a"/><path d="M0,14 L32,8" stroke="#38bdf8" stroke-width="2"/><circle cx="18" cy="11" r="3" fill="#f43f5e"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Nocturno</div>
+              <div class="text-[7px] text-indigo-700 truncate">Ciudad neón</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="blueprint" onclick="applyThematicBasemap('blueprint',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-sky-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-sky-700"><rect width="32" height="22" fill="#0c4a6e"/><path d="M0,7 L32,7 M12,0 L12,22" stroke="#7dd3fc" stroke-width="1"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Blueprint</div>
+              <div class="text-[7px] text-sky-700 truncate">Plano cian</div>
+            </div>
+          </button>
+          <button type="button" data-tm-base="normal" onclick="applyThematicBasemap('normal',this)" class="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 flex items-center gap-2 text-left transition-all">
+            <svg width="32" height="22" viewBox="0 0 32 22" class="rounded shrink-0 border border-zinc-300"><rect width="32" height="22" fill="#e5e7eb"/><path d="M0,11 L32,11" stroke="#ffffff" stroke-width="2.5"/><path d="M16,0 L16,22" stroke="#ffffff" stroke-width="2.5"/></svg>
+            <div class="min-w-0">
+              <div class="text-[8.5px] font-black text-zinc-800 truncate">Base Normal</div>
+              <div class="text-[7px] text-zinc-500 truncate">Sin filtro</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Ajuste fino del mapa base -->
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-amber-200/70">
+          <div>
+            <label class="text-[7px] font-bold text-amber-900 uppercase flex justify-between"><span>Calidez</span><span id="tmSepiaVal">68%</span></label>
+            <input type="range" id="tmBaseSepia" min="0" max="100" value="68" class="w-full accent-amber-700" oninput="updateThematicBasemapFilters()" />
+          </div>
+          <div>
+            <label class="text-[7px] font-bold text-amber-900 uppercase flex justify-between"><span>Saturación</span><span id="tmSatVal">142%</span></label>
+            <input type="range" id="tmBaseSat" min="40" max="220" value="142" class="w-full accent-amber-700" oninput="updateThematicBasemapFilters()" />
+          </div>
+          <div>
+            <label class="text-[7px] font-bold text-amber-900 uppercase flex justify-between"><span>Contraste</span><span id="tmContVal">106%</span></label>
+            <input type="range" id="tmBaseCont" min="80" max="150" value="106" class="w-full accent-amber-700" oninput="updateThematicBasemapFilters()" />
+          </div>
+          <div>
+            <label class="text-[7px] font-bold text-amber-900 uppercase flex justify-between"><span>Tinte papel</span><span id="tmTintVal">18%</span></label>
+            <div class="flex items-center gap-1">
+              <input type="color" id="tmBaseTintColor" value="#f4c591" class="w-5 h-5 rounded border border-amber-300 p-0 cursor-pointer shrink-0" oninput="updateThematicBasemapFilters()" />
+              <input type="range" id="tmBaseTintOp" min="0" max="45" value="18" class="w-full accent-amber-700" oninput="updateThematicBasemapFilters()" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Colocar Lugar / Hotel / Parque -->
+      <div class="p-2.5 rounded-xl bg-white border border-zinc-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[8.5px] font-black text-zinc-800 uppercase tracking-widest flex items-center gap-1">
+            <span class="material-symbols-outlined text-[13px] text-rose-600">add_location_alt</span> Colocar Punto / Lugar Temático
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 mb-2">
+          <div>
+            <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-0.5">Nombre del lugar</label>
+            <input type="text" id="tmPoiName" value="Hotel del Oeste" placeholder="Ej. Hotel, Parque Central..." class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[9px] font-bold outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-0.5">Subtítulo (opcional)</label>
+            <input type="text" id="tmPoiSub" placeholder="Ej. Hospedaje · Zona A" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[9px] font-semibold outline-none focus:border-amber-500" />
+          </div>
+        </div>
+
+        <!-- Categorías (12) -->
+        <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-1">Categoría (Hotel, Parque, Comercio...)</label>
+        <div class="grid grid-cols-4 gap-1 mb-2" id="tmCategoryGrid">
+          <button type="button" data-tm-cat="hotel" onclick="selectThematicCategory('hotel',this)" class="p-1 rounded-lg border border-amber-500 bg-amber-50 text-amber-900 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all selected-tm-cat">
+            <span class="material-symbols-outlined text-[15px]">hotel</span><span class="truncate w-full text-center">Hotel</span>
+          </button>
+          <button type="button" data-tm-cat="park" onclick="selectThematicCategory('park',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-emerald-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">park</span><span class="truncate w-full text-center">Parque</span>
+          </button>
+          <button type="button" data-tm-cat="restaurant" onclick="selectThematicCategory('restaurant',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-rose-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">restaurant</span><span class="truncate w-full text-center">Saloon/Rest</span>
+          </button>
+          <button type="button" data-tm-cat="museum" onclick="selectThematicCategory('museum',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-amber-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">museum</span><span class="truncate w-full text-center">Museo</span>
+          </button>
+          <button type="button" data-tm-cat="church" onclick="selectThematicCategory('church',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-stone-100 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">church</span><span class="truncate w-full text-center">Iglesia</span>
+          </button>
+          <button type="button" data-tm-cat="shop" onclick="selectThematicCategory('shop',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">storefront</span><span class="truncate w-full text-center">Tienda</span>
+          </button>
+          <button type="button" data-tm-cat="show" onclick="selectThematicCategory('show',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-red-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">theater_comedy</span><span class="truncate w-full text-center">Show</span>
+          </button>
+          <button type="button" data-tm-cat="camping" onclick="selectThematicCategory('camping',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-emerald-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">camping</span><span class="truncate w-full text-center">Camping</span>
+          </button>
+          <button type="button" data-tm-cat="ranch" onclick="selectThematicCategory('ranch',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-amber-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">agriculture</span><span class="truncate w-full text-center">Rancho</span>
+          </button>
+          <button type="button" data-tm-cat="bank" onclick="selectThematicCategory('bank',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-yellow-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">account_balance</span><span class="truncate w-full text-center">Banco</span>
+          </button>
+          <button type="button" data-tm-cat="viewpoint" onclick="selectThematicCategory('viewpoint',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-teal-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">photo_camera</span><span class="truncate w-full text-center">Mirador</span>
+          </button>
+          <button type="button" data-tm-cat="parking" onclick="selectThematicCategory('parking',this)" class="p-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-sky-50 text-zinc-700 flex flex-col items-center gap-0.5 text-[7.5px] font-bold transition-all">
+            <span class="material-symbols-outlined text-[15px]">local_parking</span><span class="truncate w-full text-center">Parking</span>
+          </button>
+        </div>
+
+        <!-- Estilo visual del punto (6) -->
+        <label class="text-[7px] font-bold text-zinc-500 uppercase block mb-1">Estilo del marcador</label>
+        <div class="grid grid-cols-3 gap-1 mb-2" id="tmStyleGrid">
+          <button type="button" data-tm-style="oeste" onclick="selectThematicPoiStyle('oeste',this)" class="py-1 px-1.5 rounded-lg border border-amber-500 bg-amber-50 text-amber-950 text-[8px] font-bold transition-all selected-tm-style">Viejo Oeste</button>
+          <button type="button" data-tm-style="ilustrado" onclick="selectThematicPoiStyle('ilustrado',this)" class="py-1 px-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-[8px] font-bold transition-all">Ilustrado</button>
+          <button type="button" data-tm-style="parque" onclick="selectThematicPoiStyle('parque',this)" class="py-1 px-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-[8px] font-bold transition-all">Placa Parque</button>
+          <button type="button" data-tm-style="dorado" onclick="selectThematicPoiStyle('dorado',this)" class="py-1 px-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-[8px] font-bold transition-all">Dorado</button>
+          <button type="button" data-tm-style="pin_turistico" onclick="selectThematicPoiStyle('pin_turistico',this)" class="py-1 px-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-[8px] font-bold transition-all">Pin GPS</button>
+          <button type="button" data-tm-style="minimal" onclick="selectThematicPoiStyle('minimal',this)" class="py-1 px-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-[8px] font-bold transition-all">Etiqueta</button>
+        </div>
+
+        <!-- Color / Tamaño / Posición nombre -->
+        <div class="grid grid-cols-3 gap-1.5 items-center mb-2.5">
+          <div class="flex items-center gap-1.5">
+            <input type="color" id="tmPoiColor" value="#d97706" class="w-7 h-7 rounded border border-zinc-200 p-0.5 cursor-pointer" />
+            <span class="text-[7.5px] font-bold text-zinc-500">Color</span>
+          </div>
+          <div>
+            <label class="text-[7px] font-bold text-zinc-500 uppercase block">Tamaño (<span id="tmPoiSizeVal">34</span>)</label>
+            <input type="range" id="tmPoiSize" min="24" max="58" value="34" class="w-full accent-amber-700" oninput="document.getElementById('tmPoiSizeVal').textContent=this.value" />
+          </div>
+          <div>
+            <label class="text-[7px] font-bold text-zinc-500 uppercase block">Nombre</label>
+            <select id="tmPoiLabelPos" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1 py-1 text-[8px] font-bold outline-none">
+              <option value="bottom">Abajo</option>
+              <option value="top">Arriba</option>
+              <option value="right">Derecha</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" id="btnTmPlacePoint" onclick="toggleThematicPoiPick()" class="w-full py-2 bg-amber-700 hover:bg-amber-800 text-white rounded-xl text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-1.5 shadow-sm transition-all">
+          <span class="material-symbols-outlined text-[15px]">add_location</span> Colocar punto en el mapa
+        </button>
+      </div>
+
+      <!-- 3. Puntos colocados -->
+      <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[8px] font-black text-zinc-500 uppercase tracking-widest">Lugares en el mapa (<span id="tmPoiCount">0</span>)</span>
+          <span class="text-[7.5px] text-zinc-400">Capa: Mapa Temático</span>
+        </div>
+        <div id="tmPoiList" class="space-y-1 max-h-32 overflow-y-auto text-[8.5px]">
+          <div class="text-zinc-400 italic text-center py-2">Aún no hay lugares colocados.</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="thematicFooter" class="flex gap-2 px-4 py-2.5 border-t border-amber-200/70 bg-white/90 shrink-0">
+      <button type="button" onclick="closeThematicMapStudio()" class="flex-1 py-2 bg-zinc-900 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-black transition-all">Listo</button>
     </div>
   </div>
 
@@ -31724,6 +31958,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _exactStrokeWidth: Boolean(opts._exactStrokeWidth),
         _skipAutoClassDetection: Boolean(opts._skipAutoClassDetection),
         isNetworkLayer: Boolean(opts.isNetworkLayer),
+        isThematicLayer: Boolean(opts.isThematicLayer),
         dashArray: opts.dashArray || null,
         lineCap: opts.lineCap || 'round',
         fillPattern: opts.fillPattern || null,
@@ -32083,6 +32318,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              _exactStrokeWidth: layer._exactStrokeWidth,
              _skipAutoClassDetection: layer._skipAutoClassDetection,
              isNetworkLayer: layer.isNetworkLayer,
+             isThematicLayer: layer.isThematicLayer,
              pointChart: layer.pointChart,
              lineArrow: layer.lineArrow,
              arrowStyle: layer.arrowStyle,
@@ -32224,6 +32460,103 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         updateGeoprocessingDropdowns();
         renderLayersOnMap();
         toast('Capa eliminada');
+    }
+
+    window.buildThematicPoiDivIcon = buildThematicPoiDivIcon;
+    function _getThematicCategorySvg(catId, accentColor) {
+        var c = accentColor || '#d97706';
+        switch (catId) {
+            case 'hotel':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><rect x="4" y="10" width="32" height="22" rx="2" fill="#f59e0b" stroke="#451a03" stroke-width="2"/><polygon points="2,11 20,2 38,11" fill="#b45309" stroke="#451a03" stroke-width="1.8"/><rect x="15" y="21" width="10" height="11" fill="#451a03" rx="1"/><rect x="8" y="14" width="5" height="5" fill="#fef3c7" stroke="#451a03" stroke-width="1"/><rect x="27" y="14" width="5" height="5" fill="#fef3c7" stroke="#451a03" stroke-width="1"/><rect x="17" y="14" width="6" height="4" fill="#fef3c7" stroke="#451a03" stroke-width="1"/></svg>';
+            case 'park':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><ellipse cx="20" cy="30" rx="16" ry="4" fill="#86efac"/><polygon points="13,26 20,8 27,26" fill="#16a34a" stroke="#14532d" stroke-width="1.6"/><polygon points="6,28 12,13 18,28" fill="#22c55e" stroke="#14532d" stroke-width="1.5"/><polygon points="22,28 28,13 34,28" fill="#15803d" stroke="#14532d" stroke-width="1.5"/><rect x="18.5" y="25" width="3" height="6" fill="#78350f"/></svg>';
+            case 'restaurant':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><rect x="4" y="11" width="32" height="21" rx="2" fill="#dc2626" stroke="#450a0a" stroke-width="2"/><rect x="2" y="6" width="36" height="7" rx="1.5" fill="#78350f" stroke="#451a03" stroke-width="1.8"/><rect x="15" y="21" width="10" height="11" fill="#fef3c7" stroke="#451a03" stroke-width="1.5"/><rect x="7" y="15" width="6" height="5" fill="#fde68a"/><rect x="27" y="15" width="6" height="5" fill="#fde68a"/></svg>';
+            case 'church':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><rect x="19" y="1" width="2" height="8" fill="#44403c"/><rect x="16" y="3.5" width="8" height="2" fill="#44403c"/><path d="M8,32 L8,14 L20,7 L32,14 L32,32 Z" fill="#d6d3d1" stroke="#44403c" stroke-width="2"/><path d="M16,32 L16,22 A4,4 0 0,1 24,22 L24,32 Z" fill="#57534e"/></svg>';
+            case 'museum':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><polygon points="3,12 20,3 37,12" fill="#f59e0b" stroke="#451a03" stroke-width="1.8"/><rect x="5" y="12" width="30" height="18" fill="#fed7aa" stroke="#7c2d12" stroke-width="1.8"/><rect x="9" y="15" width="4" height="13" fill="#9a3412"/><rect x="18" y="15" width="4" height="13" fill="#9a3412"/><rect x="27" y="15" width="4" height="13" fill="#9a3412"/><rect x="3" y="29" width="34" height="4" fill="#7c2d12"/></svg>';
+            case 'camping':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><polygon points="4,30 20,7 36,30" fill="#fbbf24" stroke="#78350f" stroke-width="2"/><polygon points="15,30 20,17 25,30" fill="#78350f"/><line x1="16" y1="3" x2="24" y2="11" stroke="#78350f" stroke-width="2"/><line x1="24" y1="3" x2="16" y2="11" stroke="#78350f" stroke-width="2"/></svg>';
+            case 'shop':
+                return '<svg viewBox="0 0 40 36" width="28" height="25"><rect x="5" y="13" width="30" height="19" rx="2" fill="#fef3c7" stroke="#78350f" stroke-width="2"/><polygon points="3,14 6,6 34,6 37,14" fill="#ea580c" stroke="#7c2d12" stroke-width="1.8"/><rect x="15" y="20" width="10" height="12" fill="#9a3412"/><rect x="8" y="17" width="5" height="6" fill="#38bdf8" stroke="#78350f" stroke-width="1"/></svg>';
+            default:
+                return '<span class="material-symbols-outlined" style="font-size:18px;color:' + c + ';">' + (catId === 'show' ? 'theater_comedy' : (catId === 'ranch' ? 'agriculture' : (catId === 'bank' ? 'account_balance' : (catId === 'viewpoint' ? 'photo_camera' : (catId === 'parking' ? 'local_parking' : 'location_on'))))) + '</span>';
+        }
+    }
+
+    function buildThematicPoiDivIcon(props) {
+        var p = props || {};
+        var cat = p.poiCategory || 'hotel';
+        var styleId = p.poiStyle || 'oeste';
+        var title = String(p.poiTitle || p.name || p.label || 'Lugar');
+        var sub = String(p.poiSubtitle || '');
+        var color = p.poiColor || '#d97706';
+        var sz = parseInt(p.poiSize || 34, 10) || 34;
+        var pos = p.poiLabelPos || 'bottom';
+        var showLbl = p.poiShowLabel !== false;
+        var esc = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+        var safeTitle = esc(title);
+        var safeSub = esc(sub);
+
+        var iconMap = {
+            hotel: 'hotel', park: 'park', restaurant: 'restaurant', museum: 'museum',
+            church: 'church', shop: 'storefront', show: 'theater_comedy', ranch: 'pets',
+            bank: 'account_balance', camping: 'camping', viewpoint: 'photo_camera', parking: 'local_parking'
+        };
+        var matIcon = p.poiIcon || iconMap[cat] || 'location_on';
+        var scaleRatio = Math.max(0.7, Math.min(1.6, sz / 34));
+
+        var badgeInner = '';
+        if (styleId === 'oeste' || styleId === 'ilustrado' || styleId === 'parque') {
+            badgeInner = '<div style="transform:scale(' + scaleRatio.toFixed(2) + ');display:flex;align-items:center;justify-content:center;">' + _getThematicCategorySvg(cat, color) + '</div>';
+        } else {
+            badgeInner = '<span class="material-symbols-outlined" style="font-size:' + Math.round(sz * 0.54) + 'px;line-height:1;">' + matIcon + '</span>';
+        }
+
+        var badgeCss = '';
+        var badgeWrapStyle = '';
+        if (styleId === 'oeste') {
+            badgeCss = 'background:#fff7ed;border:2.5px solid #78350f;border-radius:10px;box-shadow:0 4px 12px rgba(69,26,3,0.35);color:#78350f;';
+        } else if (styleId === 'ilustrado') {
+            badgeCss = 'background:linear-gradient(145deg,#ffffff,#fef3c7);border:2px solid ' + color + ';border-radius:14px;box-shadow:0 5px 14px rgba(15,23,42,0.28);color:' + color + ';';
+        } else if (styleId === 'parque') {
+            badgeCss = 'background:linear-gradient(135deg,#ecfdf5,#bbf7d0);border:2.5px solid #15803d;border-radius:50%;box-shadow:0 4px 12px rgba(20,83,45,0.3);color:#15803d;';
+        } else if (styleId === 'dorado') {
+            badgeCss = 'background:linear-gradient(135deg,#fbbf24,#b45309);border:2.5px solid #451a03;border-radius:10px;box-shadow:0 4px 14px rgba(180,83,9,0.42);color:#ffffff;';
+        } else if (styleId === 'pin_turistico') {
+            badgeCss = 'background:' + color + ';border:3px solid #ffffff;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);box-shadow:0 4px 14px rgba(0,0,0,0.36);color:#ffffff;';
+            badgeWrapStyle = 'transform:rotate(45deg);';
+        } else {
+            badgeCss = 'background:' + color + ';border:2.5px solid #ffffff;border-radius:50%;box-shadow:0 3px 10px rgba(0,0,0,0.3);color:#ffffff;';
+        }
+
+        var lblCss = 'background:rgba(255,251,235,0.96);color:#451a03;border:1.5px solid #92400e;';
+        if (styleId === 'parque') lblCss = 'background:#14532d;color:#f0fdf4;border:1.5px solid #86efac;';
+        else if (styleId === 'dorado') lblCss = 'background:#1c1917;color:#fef08a;border:1.5px solid #f59e0b;';
+        else if (styleId === 'ilustrado' || styleId === 'pin_turistico') lblCss = 'background:rgba(255,255,255,0.96);color:#18181b;border:1.5px solid ' + color + ';';
+        else if (styleId === 'minimal') lblCss = 'background:transparent;color:#18181b;border:none;text-shadow:0 0 4px #fff,0 0 4px #fff,0 1px 2px #fff;box-shadow:none;padding:0 2px;';
+
+        var posCss = 'top:calc(100% + 4px);left:50%;transform:translateX(-50%);';
+        if (pos === 'top') posCss = 'bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);';
+        else if (pos === 'right') posCss = 'left:calc(100% + 6px);top:50%;transform:translateY(-50%);';
+
+        var labelHtml = (showLbl && safeTitle)
+            ? '<div style="position:absolute;' + posCss + 'white-space:nowrap;border-radius:6px;padding:2px 7px;box-shadow:0 2px 8px rgba(0,0,0,0.22);pointer-events:none;text-align:center;' + lblCss + '">' +
+                '<div style="font-size:11px;font-weight:900;letter-spacing:0.03em;text-transform:uppercase;line-height:1.15;">' + safeTitle + '</div>' +
+                (safeSub ? '<div style="font-size:8.5px;font-weight:700;opacity:0.82;line-height:1.1;margin-top:1px;">' + safeSub + '</div>' : '') +
+              '</div>'
+            : '';
+
+        var html = '<div style="width:' + sz + 'px;height:' + sz + 'px;position:relative;display:flex;align-items:center;justify-content:center;">' +
+            '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;' + badgeCss + '">' +
+                '<div style="display:flex;align-items:center;justify-content:center;' + badgeWrapStyle + '">' + badgeInner + '</div>' +
+            '</div>' +
+            labelHtml +
+        '</div>';
+
+        var anchor = styleId === 'pin_turistico' ? [sz / 2, Math.round(sz * 0.92)] : [sz / 2, sz / 2];
+        return L.divIcon({ className: 'thematic-poi-marker', html: html, iconSize: [sz, sz], iconAnchor: anchor });
     }
 
     window.buildNetPointDivIcon = buildNetPointDivIcon;
@@ -32370,6 +32703,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             interactive: true,
             pointToLayer: (feature, latlng) => {
                 const props = feature?.properties || {};
+                if (props.isThematicPoi) {
+                    return L.marker(latlng, {
+                        icon: buildThematicPoiDivIcon(props),
+                        zIndexOffset: 750
+                    });
+                }
                 const hasNumBadge = props.numero !== undefined && props.numero !== null && props.numero !== '';
                 if ((isNumberedPoints || hasNumBadge) && !layer.isPointGroup && (!layer.pointClasses || layer.pointClasses.length === 0)) {
                     var num = props.numero ?? props.label ?? '';
@@ -33956,6 +34295,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function createPointChartMarkerForLayer(layer, feature, latlng, scale = 1) {
+      if (feature?.properties?.isThematicPoi && typeof buildThematicPoiDivIcon === 'function') {
+        return L.marker(latlng, { icon: buildThematicPoiDivIcon(feature.properties), zIndexOffset: 750 });
+      }
       const cfg = layer?.pointChart;
       const useChart = cfg && cfg.type && cfg.type !== 'none' && Array.isArray(cfg.fields) && cfg.fields.length > 0;
       if (!useChart) return null;
@@ -47774,6 +48116,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           if (typeof handleSupervisedMapClick === 'function') handleSupervisedMapClick(e);
           return;
         }
+        if (window._tm && window._tm.picking) {
+            handleThematicMapClick(e.latlng);
+            return;
+        }
         if (_net.picking) {
             handleNetworkMapClick(e.latlng);
             return;
@@ -52366,7 +52712,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const baseUrls = {
                 satellite: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
                 dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-                light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+                light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                osm: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                terrain: 'https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
+                voyager: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
             };
             const currentStyle = state.currentBaseStyle || 'satellite';
             window.layoutBaseLayer = L.tileLayer(baseUrls[currentStyle] || baseUrls.satellite, {
@@ -52375,6 +52724,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 maxZoom: 28,
                 crossOrigin: 'anonymous'
             }).addTo(window.layoutLeafletMap);
+            if (state.thematicBasemap && state.thematicBasemap.filter) {
+                try {
+                    const cont = window.layoutBaseLayer.getContainer();
+                    if (cont) cont.style.filter = state.thematicBasemap.filter;
+                    if (state.thematicBasemap.bg) {
+                        document.getElementById('layoutMapContainer').style.background = state.thematicBasemap.bg;
+                    }
+                } catch (_) {}
+            }
 
             window.layoutLayersGroup = L.layerGroup().addTo(window.layoutLeafletMap);
 
@@ -69191,9 +69549,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         `).join('');
     }
 
-    function changeBasemap(id) {
+    function changeBasemap(id, opts) {
         const bm = basemaps.find(b => b.id === id);
         if (!bm) return;
+        if (!opts || !opts.fromThematic) {
+            state.thematicBasemap = null;
+            if (typeof _clearThematicBaseVisuals === 'function') _clearThematicBaseVisuals();
+        }
         state.currentBaseStyle = id;
         renderBasemapList();
 
@@ -69205,18 +69567,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         if (state.baseLayer) state.map.removeLayer(state.baseLayer);
-        state.baseLayer = L.tileLayer(bm.url, { attribution: bm.name, maxNativeZoom: bm.nz, maxZoom: 28 }).addTo(state.map);
+        state.baseLayer = L.tileLayer(bm.url, { attribution: bm.name, maxNativeZoom: bm.nz, maxZoom: 28, crossOrigin: 'anonymous' }).addTo(state.map);
         state.baseLayer.bringToBack();
+        if (opts && opts.fromThematic && state.thematicBasemap) {
+            try {
+                const c = state.baseLayer.getContainer();
+                if (c) c.style.filter = state.thematicBasemap.filter || '';
+            } catch (_) {}
+        }
 
         // Mantener el fondo del contenedor alineado con el estilo del mapa base
-        const bgMap = { dark: '#1a1a1e', light: '#f8f9fa', satellite: '#000000' };
-        const bg = bgMap[id];
+        const bgMap = { dark: '#1a1a1e', light: '#f8f9fa', satellite: '#000000', osm: '#f2efe9', terrain: '#e5e9dc', voyager: '#f7f5ef' };
+        const bg = (opts && opts.fromThematic && state.thematicBasemap?.bg) || bgMap[id];
         if (bg) {
           document.getElementById('map').style.background = bg;
           document.querySelector('.leaflet-container').style.setProperty('background', bg, 'important');
         }
 
-        toast(`Mapa base cambiado a: ${bm.name}`);
+        if (!opts || !opts.silent) toast(`Mapa base cambiado a: ${bm.name}`);
     }
 
     // Override toggleBaseLayer from the UI to show gallery
@@ -79707,6 +80075,400 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _net.currentPreset = null;
         _net.customOverlays = [];
         _net.pointIcon = '';
+    }
+
+    // ─── Thematic Map Studio (Prebuilt Basemap Styles + Illustrated Hotels / Parks / POIs) ───
+    window._tm = {
+        picking: false,
+        editingIdx: -1,
+        basePreset: 'normal',
+        category: 'hotel',
+        styleId: 'oeste'
+    };
+
+    var THEMATIC_BASEMAPS = {
+        viejo_oeste:   { tileId: 'voyager', sepia: 68, sat: 142, cont: 106, bright: 103, hue: -14, tintColor: '#f4c591', tintOp: 18, bg: '#f4c591', label: 'Paseo Viejo Oeste' },
+        parque_resort: { tileId: 'voyager', sepia: 8,  sat: 165, cont: 108, bright: 105, hue: 0,   tintColor: '#fef9ef', tintOp: 8,  bg: '#fef9ef', label: 'Parque / Resort' },
+        pergamino:     { tileId: 'osm',     sepia: 88, sat: 115, cont: 112, bright: 95,  hue: -4,  tintColor: '#e6cfa8', tintOp: 24, bg: '#ebd5b3', label: 'Pergamino Vintage' },
+        acuarela:      { tileId: 'voyager', sepia: 18, sat: 85,  cont: 92,  bright: 108, hue: 4,   tintColor: '#fdfbf7', tintOp: 14, bg: '#fdfbf7', label: 'Acuarela Pastel' },
+        ecoturismo:    { tileId: 'terrain', sepia: 6,  sat: 145, cont: 106, bright: 101, hue: 12,  tintColor: '#dcfce7', tintOp: 12, bg: '#e8f5e9', label: 'Ecoturismo / Reserva' },
+        nocturno:      { tileId: 'dark',    sepia: 0,  sat: 180, cont: 118, bright: 112, hue: 195, tintColor: '#0f172a', tintOp: 15, bg: '#0b1120', label: 'Ciudad Nocturna' },
+        blueprint:     { tileId: 'light',   sepia: 0,  sat: 210, cont: 115, bright: 96,  hue: 185, invert: 92, tintColor: '#0c4a6e', tintOp: 20, bg: '#0c4a6e', label: 'Plano Blueprint' },
+        normal:        { tileId: 'satellite', sepia: 0, sat: 100, cont: 100, bright: 100, hue: 0, invert: 0, tintColor: '#000000', tintOp: 0, bg: '#1a1a1e', label: 'Base Normal' }
+    };
+
+    var THEMATIC_CAT_DEFAULTS = {
+        hotel:      { name: 'Hotel del Oeste',    color: '#d97706', defStyle: 'oeste' },
+        park:       { name: 'Parque Central',     color: '#16a34a', defStyle: 'parque' },
+        restaurant: { name: 'Grand Saloon',       color: '#dc2626', defStyle: 'oeste' },
+        museum:     { name: 'Museo Histórico',    color: '#b45309', defStyle: 'oeste' },
+        church:     { name: 'Iglesia',            color: '#57534e', defStyle: 'ilustrado' },
+        shop:       { name: 'Locales & Souvenirs',color: '#4f46e5', defStyle: 'ilustrado' },
+        show:       { name: 'Zona de Show',       color: '#e11d48', defStyle: 'dorado' },
+        camping:    { name: 'Zona Camping',       color: '#059669', defStyle: 'parque' },
+        ranch:      { name: 'Paseo Cabalgata',    color: '#78350f', defStyle: 'oeste' },
+        bank:       { name: 'Banco del Pueblo',   color: '#ca8a04', defStyle: 'dorado' },
+        viewpoint:  { name: 'Mirador Panorámico', color: '#0d9488', defStyle: 'pin_turistico' },
+        parking:    { name: 'Parqueadero',        color: '#0284c7', defStyle: 'minimal' }
+    };
+
+    function _initThematicPanelDrag() {
+        var panel = document.getElementById('thematicMapPanel');
+        var bar = document.getElementById('thematicDragBar');
+        if (!panel || !bar || bar.dataset.dragInit) return;
+        bar.dataset.dragInit = '1';
+        var dragging = false, sx = 0, sy = 0, sl = 0, st = 0;
+        bar.addEventListener('mousedown', function(e) {
+            if (e.button !== 0 || e.target.closest('button')) return;
+            dragging = true;
+            var r = panel.getBoundingClientRect();
+            panel.style.left = r.left + 'px';
+            panel.style.top = r.top + 'px';
+            sx = e.clientX; sy = e.clientY; sl = r.left; st = r.top;
+            document.body.style.userSelect = 'none';
+            e.preventDefault();
+        });
+        document.addEventListener('mousemove', function(e) {
+            if (!dragging) return;
+            var maxL = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
+            var maxT = Math.max(8, window.innerHeight - 52);
+            panel.style.left = Math.max(8, Math.min(maxL, sl + (e.clientX - sx))) + 'px';
+            panel.style.top = Math.max(8, Math.min(maxT, st + (e.clientY - sy))) + 'px';
+        });
+        document.addEventListener('mouseup', function() {
+            if (dragging) { dragging = false; document.body.style.userSelect = ''; }
+        });
+    }
+
+    function toggleThematicCollapse(e) {
+        if (e) e.stopPropagation();
+        var body = document.getElementById('thematicBody');
+        var footer = document.getElementById('thematicFooter');
+        var panel = document.getElementById('thematicMapPanel');
+        var btn = document.getElementById('thematicCollapseBtn');
+        if (!body || !panel) return;
+        var collapsed = body.style.display === 'none';
+        body.style.display = collapsed ? '' : 'none';
+        if (footer) footer.style.display = collapsed ? '' : 'none';
+        panel.style.minHeight = collapsed ? '380px' : '0px';
+        panel.style.resize = collapsed ? 'both' : 'none';
+        if (btn) {
+            var ic = btn.querySelector('.material-symbols-outlined');
+            if (ic) ic.textContent = collapsed ? 'expand_less' : 'expand_more';
+        }
+    }
+
+    function openThematicMapStudio() {
+        _initThematicPanelDrag();
+        var panel = document.getElementById('thematicMapPanel');
+        if (!panel) return;
+        panel.classList.remove('hidden');
+        panel.style.display = 'flex';
+        var body = document.getElementById('thematicBody');
+        var footer = document.getElementById('thematicFooter');
+        if (body) body.style.display = '';
+        if (footer) footer.style.display = '';
+        panel.style.minHeight = '380px';
+        panel.style.resize = 'both';
+        _renderThematicPoiList();
+    }
+
+    function closeThematicMapStudio() {
+        _stopThematicPoiPick();
+        var panel = document.getElementById('thematicMapPanel');
+        if (panel) panel.style.display = 'none';
+    }
+
+    function _clearThematicBaseVisuals() {
+        var tint = document.getElementById('tmMapTintOverlay');
+        if (tint) tint.remove();
+        if (state.baseLayer) {
+            try {
+                var c = state.baseLayer.getContainer();
+                if (c) c.style.filter = '';
+            } catch (_) {}
+        }
+    }
+
+    function _applyThematicCssVisuals(filterCss, bg, tintColor, tintOp) {
+        if (state.baseLayer) {
+            try {
+                var c = state.baseLayer.getContainer();
+                if (c) {
+                    c.style.filter = filterCss || '';
+                    c.style.opacity = tintOp > 0 ? String(Math.max(0.55, 1 - tintOp / 140)) : '';
+                }
+            } catch (_) {}
+        }
+        var effectiveBg = (tintOp > 0 && tintColor) ? tintColor : bg;
+        if (effectiveBg) {
+            document.getElementById('map').style.background = effectiveBg;
+            var lc = document.querySelector('.leaflet-container');
+            if (lc) lc.style.setProperty('background', effectiveBg, 'important');
+        }
+    }
+
+    function applyThematicBasemap(presetId, el) {
+        var cfg = THEMATIC_BASEMAPS[presetId];
+        if (!cfg) return;
+        _tm.basePreset = presetId;
+        document.querySelectorAll('#thematicBasemapGrid button').forEach(function(b) {
+            var active = b.dataset.tmBase === presetId;
+            b.classList.toggle('ring-2', active);
+            b.classList.toggle('ring-amber-600', active);
+            b.classList.toggle('border-amber-500', active);
+        });
+        document.getElementById('tmBaseSepia').value = cfg.sepia;
+        document.getElementById('tmBaseSat').value = cfg.sat;
+        document.getElementById('tmBaseCont').value = cfg.cont;
+        document.getElementById('tmBaseTintColor').value = cfg.tintColor || '#f4c591';
+        document.getElementById('tmBaseTintOp').value = cfg.tintOp || 0;
+
+        if (presetId === 'normal') {
+            state.thematicBasemap = null;
+            _clearThematicBaseVisuals();
+            changeBasemap('satellite', { fromThematic: false, silent: true });
+            toast('Mapa base restaurado a modo normal.', 'info');
+            return;
+        }
+
+        updateThematicBasemapFilters(true);
+        toast('Estilo de mapa temático aplicado: ' + cfg.label, 'success');
+    }
+
+    function updateThematicBasemapFilters(switchTile) {
+        var cfg = THEMATIC_BASEMAPS[_tm.basePreset] || THEMATIC_BASEMAPS.viejo_oeste;
+        var sepia = parseInt(document.getElementById('tmBaseSepia')?.value || '0', 10);
+        var sat = parseInt(document.getElementById('tmBaseSat')?.value || '100', 10);
+        var cont = parseInt(document.getElementById('tmBaseCont')?.value || '100', 10);
+        var tintColor = document.getElementById('tmBaseTintColor')?.value || '#f4c591';
+        var tintOp = parseInt(document.getElementById('tmBaseTintOp')?.value || '0', 10);
+
+        document.getElementById('tmSepiaVal').textContent = sepia + '%';
+        document.getElementById('tmSatVal').textContent = sat + '%';
+        document.getElementById('tmContVal').textContent = cont + '%';
+        document.getElementById('tmTintVal').textContent = tintOp + '%';
+
+        var parts = [];
+        if (cfg.invert) parts.push('invert(' + (cfg.invert / 100) + ')');
+        if (sepia > 0) parts.push('sepia(' + (sepia / 100).toFixed(2) + ')');
+        if (sat !== 100) parts.push('saturate(' + (sat / 100).toFixed(2) + ')');
+        if (cont !== 100) parts.push('contrast(' + (cont / 100).toFixed(2) + ')');
+        if (cfg.bright && cfg.bright !== 100) parts.push('brightness(' + (cfg.bright / 100).toFixed(2) + ')');
+        if (cfg.hue) parts.push('hue-rotate(' + cfg.hue + 'deg)');
+        var filterCss = parts.join(' ');
+
+        state.thematicBasemap = {
+            id: _tm.basePreset,
+            tileId: cfg.tileId,
+            filter: filterCss,
+            bg: cfg.bg,
+            tintColor: tintColor,
+            tintOp: tintOp
+        };
+
+        if (switchTile || state.currentBaseStyle !== cfg.tileId) {
+            changeBasemap(cfg.tileId, { fromThematic: true, silent: true });
+        }
+        _applyThematicCssVisuals(filterCss, cfg.bg, tintColor, tintOp);
+    }
+
+    function selectThematicCategory(catId, el) {
+        _tm.category = catId;
+        document.querySelectorAll('#tmCategoryGrid button').forEach(function(b) {
+            var active = b.dataset.tmCat === catId;
+            b.classList.toggle('border-amber-500', active);
+            b.classList.toggle('bg-amber-50', active);
+            b.classList.toggle('text-amber-900', active);
+            b.classList.toggle('selected-tm-cat', active);
+            b.classList.toggle('border-zinc-200', !active);
+            b.classList.toggle('bg-zinc-50', !active);
+        });
+        var def = THEMATIC_CAT_DEFAULTS[catId];
+        if (def) {
+            var nameInp = document.getElementById('tmPoiName');
+            var prevDefs = Object.values(THEMATIC_CAT_DEFAULTS).map(function(d) { return d.name; });
+            if (nameInp && (!nameInp.value.trim() || prevDefs.includes(nameInp.value.trim()))) {
+                nameInp.value = def.name;
+            }
+            document.getElementById('tmPoiColor').value = def.color;
+            var styleBtn = document.querySelector('#tmStyleGrid button[data-tm-style="' + def.defStyle + '"]');
+            if (styleBtn) selectThematicPoiStyle(def.defStyle, styleBtn);
+        }
+    }
+
+    function selectThematicPoiStyle(styleId, el) {
+        _tm.styleId = styleId;
+        document.querySelectorAll('#tmStyleGrid button').forEach(function(b) {
+            var active = b.dataset.tmStyle === styleId;
+            b.classList.toggle('border-amber-500', active);
+            b.classList.toggle('bg-amber-50', active);
+            b.classList.toggle('text-amber-950', active);
+            b.classList.toggle('selected-tm-style', active);
+            b.classList.toggle('border-zinc-200', !active);
+            b.classList.toggle('bg-white', !active);
+            b.classList.toggle('text-zinc-700', !active);
+        });
+    }
+
+    function _stopThematicPoiPick() {
+        _tm.picking = false;
+        var mapEl = document.getElementById('map');
+        if (mapEl) mapEl.style.cursor = '';
+        var btn = document.getElementById('btnTmPlacePoint');
+        if (btn) {
+            btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700', 'ring-2', 'ring-emerald-300');
+            btn.classList.add('bg-amber-700', 'hover:bg-amber-800');
+            btn.innerHTML = '<span class="material-symbols-outlined text-[15px]">add_location</span> Colocar punto en el mapa';
+        }
+    }
+
+    function toggleThematicPoiPick() {
+        if (_tm.picking) {
+            _stopThematicPoiPick();
+            return;
+        }
+        _tm.picking = true;
+        var mapEl = document.getElementById('map');
+        if (mapEl) mapEl.style.cursor = 'crosshair';
+        var btn = document.getElementById('btnTmPlacePoint');
+        if (btn) {
+            btn.classList.remove('bg-amber-700', 'hover:bg-amber-800');
+            btn.classList.add('bg-emerald-600', 'hover:bg-emerald-700', 'ring-2', 'ring-emerald-300');
+            btn.innerHTML = '<span class="material-symbols-outlined text-[15px]">ads_click</span> Haz clic en el mapa... (Cancelar)';
+        }
+        toast('Haz clic en el mapa donde deseas colocar "' + (document.getElementById('tmPoiName')?.value.trim() || 'Lugar') + '".', 'info');
+    }
+
+    function _getThematicPoiLayer() {
+        return (state.layers || []).find(function(l) { return l.isThematicLayer; }) || null;
+    }
+
+    async function handleThematicMapClick(latlng) {
+        if (!_tm.picking || !latlng) return;
+        var name = (document.getElementById('tmPoiName')?.value || '').trim() || (THEMATIC_CAT_DEFAULTS[_tm.category]?.name || 'Lugar');
+        var sub = (document.getElementById('tmPoiSub')?.value || '').trim();
+        var color = document.getElementById('tmPoiColor')?.value || '#d97706';
+        var size = parseInt(document.getElementById('tmPoiSize')?.value || '34', 10) || 34;
+        var pos = document.getElementById('tmPoiLabelPos')?.value || 'bottom';
+
+        var feat = {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [latlng.lng, latlng.lat] },
+            properties: {
+                isThematicPoi: true,
+                nombre: name,
+                categoria: _tm.category,
+                estilo: _tm.styleId,
+                subtitulo: sub,
+                poiTitle: name,
+                poiSubtitle: sub,
+                poiCategory: _tm.category,
+                poiStyle: _tm.styleId,
+                poiColor: color,
+                poiSize: size,
+                poiLabelPos: pos,
+                poiShowLabel: true
+            }
+        };
+
+        var existing = _getThematicPoiLayer();
+        if (!existing) {
+            await addVectorLayer({ type: 'FeatureCollection', features: [feat] }, 'Mapa Temático — Lugares', {
+                color: color,
+                isPoints: true,
+                isThematicLayer: true,
+                _skipAutoClassDetection: true
+            });
+        } else {
+            if (!existing.geoJson) existing.geoJson = { type: 'FeatureCollection', features: [] };
+            if (!Array.isArray(existing.geoJson.features)) existing.geoJson.features = [];
+            existing.geoJson.features.push(feat);
+            existing._geoJsonModified = true;
+            if (existing.mapLayer && state.map) state.map.removeLayer(existing.mapLayer);
+            existing.mapLayer = await createVectorLeafletLayer(existing);
+            if (existing.visible && existing.mapLayer) existing.mapLayer.addTo(state.map);
+            updateLayersSidebar && updateLayersSidebar();
+            if (typeof saveLayerToDatabase === 'function') {
+                var uid = (typeof _currentUser !== 'undefined' && _currentUser) ? _currentUser.id : 'guest';
+                var pid = (typeof _currentProject !== 'undefined' && _currentProject) ? _currentProject.id : null;
+                saveLayerToDatabase(existing, pid, uid);
+            }
+        }
+
+        _stopThematicPoiPick();
+        _renderThematicPoiList();
+        toast('Lugar agregado: ' + name, 'success');
+    }
+
+    function _renderThematicPoiList() {
+        var host = document.getElementById('tmPoiList');
+        var cnt = document.getElementById('tmPoiCount');
+        if (!host) return;
+        var lyr = _getThematicPoiLayer();
+        var feats = (lyr && lyr.geoJson && Array.isArray(lyr.geoJson.features)) ? lyr.geoJson.features : [];
+        if (cnt) cnt.textContent = String(feats.length);
+        if (!feats.length) {
+            host.innerHTML = '<div class="text-zinc-400 italic text-center py-2">Aún no hay lugares colocados.</div>';
+            return;
+        }
+        var esc = function(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+        host.innerHTML = feats.map(function(f, idx) {
+            var p = f.properties || {};
+            var title = esc(p.poiTitle || p.nombre || ('Lugar ' + (idx + 1)));
+            var cat = esc(p.poiCategory || 'hotel');
+            var st = esc(p.poiStyle || 'oeste');
+            var col = p.poiColor || '#d97706';
+            return '<div class="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-zinc-200">' +
+                '<span class="w-3 h-3 rounded-full shrink-0" style="background:' + col + '"></span>' +
+                '<div class="flex-1 min-w-0 cursor-pointer" onclick="focusThematicPoi(' + idx + ')">' +
+                    '<div class="font-bold text-zinc-800 truncate">' + title + '</div>' +
+                    '<div class="text-[7px] text-zinc-400 uppercase">' + cat + ' · ' + st + '</div>' +
+                '</div>' +
+                '<button type="button" onclick="applyCurrentStyleToThematicPoi(' + idx + ')" class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 text-[7px] font-bold" title="Aplicar nombre/estilo actual a este punto">Actualizar</button>' +
+                '<button type="button" onclick="deleteThematicPoi(' + idx + ')" class="w-5 h-5 rounded hover:bg-rose-50 text-zinc-400 hover:text-rose-600 flex items-center justify-center" title="Eliminar"><span class="material-symbols-outlined text-[13px]">delete</span></button>' +
+            '</div>';
+        }).join('');
+    }
+
+    function focusThematicPoi(idx) {
+        var lyr = _getThematicPoiLayer();
+        var f = lyr?.geoJson?.features?.[idx];
+        if (!f || !f.geometry || !f.geometry.coordinates) return;
+        state.map.setView([f.geometry.coordinates[1], f.geometry.coordinates[0]], Math.max(state.map.getZoom(), 16));
+    }
+
+    async function applyCurrentStyleToThematicPoi(idx) {
+        var lyr = _getThematicPoiLayer();
+        var f = lyr?.geoJson?.features?.[idx];
+        if (!f) return;
+        var name = (document.getElementById('tmPoiName')?.value || '').trim();
+        var sub = (document.getElementById('tmPoiSub')?.value || '').trim();
+        if (name) { f.properties.poiTitle = name; f.properties.nombre = name; }
+        f.properties.poiSubtitle = sub; f.properties.subtitulo = sub;
+        f.properties.poiCategory = _tm.category; f.properties.categoria = _tm.category;
+        f.properties.poiStyle = _tm.styleId; f.properties.estilo = _tm.styleId;
+        f.properties.poiColor = document.getElementById('tmPoiColor')?.value || f.properties.poiColor;
+        f.properties.poiSize = parseInt(document.getElementById('tmPoiSize')?.value || '34', 10) || 34;
+        f.properties.poiLabelPos = document.getElementById('tmPoiLabelPos')?.value || 'bottom';
+        lyr._geoJsonModified = true;
+        if (lyr.mapLayer && state.map) state.map.removeLayer(lyr.mapLayer);
+        lyr.mapLayer = await createVectorLeafletLayer(lyr);
+        if (lyr.visible && lyr.mapLayer) lyr.mapLayer.addTo(state.map);
+        _renderThematicPoiList();
+        toast('Estilo actualizado en el punto.', 'success');
+    }
+
+    async function deleteThematicPoi(idx) {
+        var lyr = _getThematicPoiLayer();
+        if (!lyr || !lyr.geoJson || !Array.isArray(lyr.geoJson.features)) return;
+        lyr.geoJson.features.splice(idx, 1);
+        lyr._geoJsonModified = true;
+        if (lyr.mapLayer && state.map) state.map.removeLayer(lyr.mapLayer);
+        lyr.mapLayer = await createVectorLeafletLayer(lyr);
+        if (lyr.visible && lyr.mapLayer) lyr.mapLayer.addTo(state.map);
+        updateLayersSidebar && updateLayersSidebar();
+        _renderThematicPoiList();
     }
 
     // 7. UTILS
