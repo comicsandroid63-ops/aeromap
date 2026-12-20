@@ -80087,13 +80087,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     };
 
     var THEMATIC_BASEMAPS = {
-        viejo_oeste:   { tileId: 'voyager', sepia: 68, sat: 142, cont: 106, bright: 103, hue: -14, tintColor: '#f4c591', tintOp: 18, bg: '#f4c591', label: 'Paseo Viejo Oeste' },
-        parque_resort: { tileId: 'voyager', sepia: 8,  sat: 165, cont: 108, bright: 105, hue: 0,   tintColor: '#fef9ef', tintOp: 8,  bg: '#fef9ef', label: 'Parque / Resort' },
-        pergamino:     { tileId: 'osm',     sepia: 88, sat: 115, cont: 112, bright: 95,  hue: -4,  tintColor: '#e6cfa8', tintOp: 24, bg: '#ebd5b3', label: 'Pergamino Vintage' },
-        acuarela:      { tileId: 'voyager', sepia: 18, sat: 85,  cont: 92,  bright: 108, hue: 4,   tintColor: '#fdfbf7', tintOp: 14, bg: '#fdfbf7', label: 'Acuarela Pastel' },
-        ecoturismo:    { tileId: 'terrain', sepia: 6,  sat: 145, cont: 106, bright: 101, hue: 12,  tintColor: '#dcfce7', tintOp: 12, bg: '#e8f5e9', label: 'Ecoturismo / Reserva' },
-        nocturno:      { tileId: 'dark',    sepia: 0,  sat: 180, cont: 118, bright: 112, hue: 195, tintColor: '#0f172a', tintOp: 15, bg: '#0b1120', label: 'Ciudad Nocturna' },
-        blueprint:     { tileId: 'light',   sepia: 0,  sat: 210, cont: 115, bright: 96,  hue: 185, invert: 92, tintColor: '#0c4a6e', tintOp: 20, bg: '#0c4a6e', label: 'Plano Blueprint' },
+        viejo_oeste:   { tileId: 'osm',     sepia: 62, sat: 175, cont: 116, bright: 96,  hue: -12, tintColor: '#f4c591', tintOp: 6,  bg: '#f4c591', label: 'Paseo Viejo Oeste' },
+        parque_resort: { tileId: 'osm',     sepia: 6,  sat: 165, cont: 112, bright: 102, hue: 4,   tintColor: '#fef9ef', tintOp: 4,  bg: '#fef9ef', label: 'Parque / Resort' },
+        pergamino:     { tileId: 'osm',     sepia: 85, sat: 120, cont: 115, bright: 94,  hue: -4,  tintColor: '#e6cfa8', tintOp: 8,  bg: '#ebd5b3', label: 'Pergamino Vintage' },
+        acuarela:      { tileId: 'osm',     sepia: 16, sat: 82,  cont: 94,  bright: 106, hue: 6,   tintColor: '#fdfbf7', tintOp: 8,  bg: '#fdfbf7', label: 'Acuarela Pastel' },
+        ecoturismo:    { tileId: 'terrain', sepia: 6,  sat: 145, cont: 108, bright: 100, hue: 12,  tintColor: '#dcfce7', tintOp: 4,  bg: '#e8f5e9', label: 'Ecoturismo / Reserva' },
+        nocturno:      { tileId: 'dark',    sepia: 0,  sat: 180, cont: 118, bright: 112, hue: 195, tintColor: '#0f172a', tintOp: 6,  bg: '#0b1120', label: 'Ciudad Nocturna' },
+        blueprint:     { tileId: 'light',   sepia: 0,  sat: 210, cont: 115, bright: 96,  hue: 185, invert: 92, tintColor: '#0c4a6e', tintOp: 6, bg: '#0c4a6e', label: 'Plano Blueprint' },
         normal:        { tileId: 'satellite', sepia: 0, sat: 100, cont: 100, bright: 100, hue: 0, invert: 0, tintColor: '#000000', tintOp: 0, bg: '#1a1a1e', label: 'Base Normal' }
     };
 
@@ -80374,12 +80374,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         var existing = _getThematicPoiLayer();
         if (!existing) {
-            await addVectorLayer({ type: 'FeatureCollection', features: [feat] }, 'Mapa Temático — Lugares', {
+            if (_tm._addingPromise) await _tm._addingPromise;
+            existing = _getThematicPoiLayer();
+        }
+        if (!existing) {
+            _tm._addingPromise = addVectorLayer({ type: 'FeatureCollection', features: [feat] }, 'Mapa Temático — Lugares', {
                 color: color,
                 isPoints: true,
                 isThematicLayer: true,
                 _skipAutoClassDetection: true
             });
+            try { await _tm._addingPromise; } finally { _tm._addingPromise = null; }
         } else {
             if (!existing.geoJson) existing.geoJson = { type: 'FeatureCollection', features: [] };
             if (!Array.isArray(existing.geoJson.features)) existing.geoJson.features = [];
