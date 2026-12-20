@@ -31344,6 +31344,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         isPoints: opts.isPoints || false,
         pointSize: opts.pointSize || 36,
         pointIcon: opts.pointIcon || '',
+        pointColor: opts.pointColor || null,
+        _exactStrokeWidth: Boolean(opts._exactStrokeWidth),
         dashArray: opts.dashArray || null,
         fillPattern: opts.fillPattern || null,
         patternSize: opts.patternSize || 12,
@@ -31861,22 +31863,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const layerOpts = {
             interactive: true,
             pointToLayer: (feature, latlng) => {
-                if (layer.isPointGroup || (layer.pointClasses && layer.pointClasses.length > 0) || layer.isPoints) {
-                    const st = getVectorFeatureStyle(layer, feature);
-                    return L.circleMarker(latlng, {
-                        radius: 7,
-                        fillColor: st.fillColor || '#3b82f6',
-                        fillOpacity: st.fillOpacity !== undefined ? st.fillOpacity : 0.9,
-                        color: st.color || '#ffffff',
-                        weight: st.weight || 2,
-                        opacity: st.opacity !== undefined ? st.opacity : 1.0
-                    });
-                }
-                if (isNumberedPoints) {
-                    var num = feature.properties.numero || '';
-                    var c = layer.color || '#6366f1';
-                    var ps = layer.pointSize || 36;
-                    var icon = feature.properties.icon || layer.pointIcon || '';
+                const props = feature?.properties || {};
+                const hasNumBadge = props.numero !== undefined && props.numero !== null && props.numero !== '';
+                if ((isNumberedPoints || hasNumBadge) && !layer.isPointGroup && (!layer.pointClasses || layer.pointClasses.length === 0)) {
+                    var num = props.numero ?? props.label ?? '';
+                    var c = props.pointColor || layer.pointColor || layer.color || '#6366f1';
+                    var ps = parseInt(props.pointSize || layer.pointSize || 20, 10) || 20;
+                    var icon = props.icon || layer.pointIcon || '';
                     var innerHtml = icon ? '<span class="material-symbols-outlined" style="font-size:' + Math.round(ps * 0.5) + 'px;">' + icon + '</span>' : '<span style="font-size:' + Math.round(ps * 0.4) + 'px;font-weight:800;">' + num + '</span>';
                     if (icon) innerHtml += '<span style="position:absolute;bottom:-2px;right:-2px;background:' + c + ';color:#fff;border-radius:50%;width:' + Math.round(ps * 0.4) + 'px;height:' + Math.round(ps * 0.4) + 'px;display:flex;align-items:center;justify-content:center;font-size:' + Math.round(ps * 0.2) + 'px;font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">' + num + '</span>';
                     return L.marker(latlng, {
@@ -31887,6 +31880,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             iconAnchor: [ps / 2, ps / 2],
                         }),
                         zIndexOffset: 1000,
+                    });
+                }
+                if (layer.isPointGroup || (layer.pointClasses && layer.pointClasses.length > 0) || layer.isPoints) {
+                    const st = getVectorFeatureStyle(layer, feature);
+                    return L.circleMarker(latlng, {
+                        radius: 7,
+                        fillColor: st.fillColor || '#3b82f6',
+                        fillOpacity: st.fillOpacity !== undefined ? st.fillOpacity : 0.9,
+                        color: st.color || '#ffffff',
+                        weight: st.weight || 2,
+                        opacity: st.opacity !== undefined ? st.opacity : 1.0
                     });
                 }
                 return L.circleMarker(latlng, { radius: isExtremelyLarge ? 2 : 6 });
@@ -32156,14 +32160,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             effectiveFill = fillColor || '#38bdf8';
         }
 
-        // Color de borde / trazo efectivo
-        let effectiveStroke = strokeColor || (p.stroke || p.strokeColor || p['stroke-color'] || '#333333');
+        // Color de borde / trazo efectivo (priorizar estilo explícito de overlay/red si existe)
+        let effectiveStroke = (p._netOverlay ? (p.stroke || p.strokeColor) : null) || strokeColor || (p.stroke || p.strokeColor || p['stroke-color'] || '#333333');
         if (!effectiveStroke || ['rgba(0,0,0,0)', 'transparent', 'none', 'null', 'undefined'].includes(String(effectiveStroke).toLowerCase().trim())) {
             effectiveStroke = strokeColor || '#333333';
         }
 
         const rawWeight = p['stroke-width'] || p.strokeWidth || strokeWidth;
-        const minW = isLine ? 2.0 : 1.2;
+        const minW = (p._netOverlay || layer._exactStrokeWidth) ? 1 : (isLine ? 2.0 : 1.2);
         const weight = Math.max(minW, parseFloat(rawWeight) || minW);
 
         const fOp = p['fill-opacity'] !== undefined ? p['fill-opacity'] : (p.fillOpacity !== undefined ? p.fillOpacity : 1);
@@ -78314,19 +78318,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         clearNetOverlays();
+        clearNetPointPreview();
         var m = state.map;
         if (_net.pathLayer) { m.removeLayer(_net.pathLayer); _net.pathLayer = null; }
         if (_net.areaLayer) { m.removeLayer(_net.areaLayer); _net.areaLayer = null; }
         if (_net.routeLayer) { m.removeLayer(_net.routeLayer); _net.routeLayer = null; }
         _net.styleTarget = null;
 
-        // Build combined GeoJSON: include overlay features (yellow center line, etc.) when using a preset with overlays
-        var saveGeo = p.geoJson;
+        // Build combined GeoJSON in ONE single layer: network lines/polygons + optional preset overlays + numbered points
+        var saveGeo = JSON.parse(JSON.stringify(p.geoJson));
+        if (!Array.isArray(saveGeo.features)) {
+            saveGeo = { type: 'FeatureCollection', features: [saveGeo] };
+        }
+        var origFeatures = saveGeo.features || [];
+        var overlayFeatures = [];
         var preset = NET_PRESETS[_net.currentPreset];
-        if (preset && preset.overlay && saveGeo.features) {
-            saveGeo = JSON.parse(JSON.stringify(p.geoJson));
-            var origFeatures = saveGeo.features || [];
-            var overlayFeatures = [];
+        if (preset && preset.overlay) {
             for (var fi = 0; fi < origFeatures.length; fi++) {
                 var f = origFeatures[fi];
                 if (f.geometry && (f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString')) {
@@ -78335,6 +78342,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         type: 'Feature',
                         geometry: JSON.parse(JSON.stringify(f.geometry)),
                         properties: {
+                            _netOverlay: true,
                             stroke: ov.color,
                             'stroke-width': ov.weight,
                             opacity: ov.opacity,
@@ -78344,23 +78352,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     overlayFeatures.push(ovFeat);
                 }
             }
-            saveGeo.features = origFeatures.concat(overlayFeatures);
         }
+
+        var pointFeatures = [];
+        var hasPts = Boolean(p.points && p.points.length);
+        var ptColor = document.getElementById('netPointColor')?.value || '#6366f1';
+        var ptSize = parseInt(document.getElementById('netPointSize')?.value || '20', 10) || 20;
+        var ptIcon = _net.pointIcon || '';
+        if (hasPts) {
+            p.points.forEach(function(pt, idx) {
+                var lbl = pt.label || String(idx + 1);
+                var ptProps = {
+                    numero: lbl,
+                    label: lbl,
+                    pointColor: ptColor,
+                    pointSize: ptSize
+                };
+                if (ptIcon) ptProps.icon = ptIcon;
+                pointFeatures.push({
+                    type: 'Feature',
+                    geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] },
+                    properties: ptProps
+                });
+            });
+        }
+
+        saveGeo.features = origFeatures.concat(overlayFeatures, pointFeatures);
 
         await addVectorLayer(saveGeo, name, {
             strokeColor: color,
             color: color,
             strokeWidth: width,
             strokeOpacity: opacity,
-            fillOpacity: isLine ? 0 : 0.3,
-            dashArray: dashArr,
+            fillOpacity: isLine ? 0 : 0.25,
+            dashArray: dash === 'none' ? null : dash,
+            _exactStrokeWidth: true,
+            pointColor: ptColor,
+            pointSize: ptSize,
+            pointIcon: ptIcon
         });
-        if (p.points && p.points.length) {
-            var ptColor = document.getElementById('netPointColor').value;
-            var ptSize = parseInt(document.getElementById('netPointSize').value) || 20;
-            var ptIcon = _net.pointIcon || '';
-            await saveNumberedPoints(p.points, name + ' (puntos)', ptColor, ptSize, ptIcon);
-        }
         toast('Capa guardada: ' + name, 'success');
         document.getElementById('networkStylePanel').style.display = 'none';
         _net.pendingResult = null;
