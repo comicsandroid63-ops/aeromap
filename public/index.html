@@ -5894,13 +5894,21 @@
           <button type="button" onclick="resetNetOffset()" class="text-[8px] font-bold text-indigo-600 hover:underline">Reset</button>
         </div>
       </div>
+      <div class="grid grid-cols-2 gap-1 mb-1.5">
+        <button type="button" id="btnAlignNetClick" onclick="alignNetRouteByClick()" class="py-1.5 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[8.5px] font-black uppercase flex items-center justify-center gap-1 transition-all" title="Haz clic sobre la vía real en el mapa y toda la ruta se alineará allí">
+          <span class="material-symbols-outlined text-[13px]">ads_click</span> Clic en vía
+        </button>
+        <button type="button" id="btnEditNetVertices" onclick="toggleNetVertexEdit()" class="py-1.5 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[8.5px] font-black uppercase flex items-center justify-center gap-1 transition-all" title="Mover manualmente cada vértice/esquina de la ruta">
+          <span class="material-symbols-outlined text-[13px]">polyline</span> Vértices
+        </button>
+      </div>
       <div class="flex items-center justify-between gap-1 bg-zinc-50 border border-zinc-200 rounded-lg p-1.5">
         <button type="button" onclick="nudgeNetRoute(-2.5, 0)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Oeste">←</button>
         <button type="button" onclick="nudgeNetRoute(0, 2.5)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Norte">↑</button>
         <button type="button" onclick="nudgeNetRoute(0, -2.5)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Sur">↓</button>
         <button type="button" onclick="nudgeNetRoute(2.5, 0)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Este">→</button>
       </div>
-      <p class="text-[7.5px] text-zinc-400 mt-1 leading-tight">Corrige desfases entre vías OSM y la imagen satelital.</p>
+      <p class="text-[7.5px] text-zinc-400 mt-1 leading-tight">Usa <strong>Clic en vía</strong> para alinear toda la ruta al satélite o <strong>Vértices</strong> para ajustar esquinas.</p>
     </div>
 
     <div class="flex gap-2 pt-2 pb-3">
@@ -77030,13 +77038,48 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 return best;
             }
 
-            return { nodes, edges, findClosestNode, haversineMeters };
+            function findClosestEdgeSnap(lng, lat) {
+                let bestEdge = null;
+                let bestPt = null;
+                let bestDist = Infinity;
+                const cosLat = Math.max(0.15, Math.cos(lat * Math.PI / 180));
+                for (const edge of edges) {
+                    const a = edge.coords[0];
+                    const b = edge.coords[1];
+                    const dx = (b[0] - a[0]) * cosLat;
+                    const dy = b[1] - a[1];
+                    const lenSq = dx * dx + dy * dy;
+                    let t = 0;
+                    if (lenSq > 1e-18) {
+                        t = (((lng - a[0]) * cosLat) * dx + (lat - a[1]) * dy) / lenSq;
+                        if (t < 0) t = 0;
+                        else if (t > 1) t = 1;
+                    }
+                    const proj = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+                    const d = haversineMeters([lng, lat], proj);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestEdge = edge;
+                        bestPt = proj;
+                    }
+                }
+                if (!bestEdge || !bestPt) return null;
+                const uNode = nodes.get(bestEdge.from);
+                const vNode = nodes.get(bestEdge.to);
+                const dU = uNode ? haversineMeters(bestPt, [uNode.lng, uNode.lat]) : Infinity;
+                const dV = vNode ? haversineMeters(bestPt, [vNode.lng, vNode.lat]) : Infinity;
+                return { edge: bestEdge, proj: bestPt, node: dU <= dV ? uNode : vNode, dist: bestDist };
+            }
+
+            return { nodes, edges, findClosestNode, findClosestEdgeSnap, haversineMeters };
         }
 
         function dijkstra(graph, startLngLat, endLngLat) {
             if (!graph || graph.nodes.size === 0) return null;
-            const startNode = graph.findClosestNode(startLngLat[0], startLngLat[1]);
-            const endNode = graph.findClosestNode(endLngLat[0], endLngLat[1]);
+            const startSnap = typeof graph.findClosestEdgeSnap === 'function' ? graph.findClosestEdgeSnap(startLngLat[0], startLngLat[1]) : null;
+            const endSnap = typeof graph.findClosestEdgeSnap === 'function' ? graph.findClosestEdgeSnap(endLngLat[0], endLngLat[1]) : null;
+            const startNode = startSnap?.node || graph.findClosestNode(startLngLat[0], startLngLat[1]);
+            const endNode = endSnap?.node || graph.findClosestNode(endLngLat[0], endLngLat[1]);
             if (!startNode || !endNode) return null;
 
             const dist = new Map();
@@ -77091,16 +77134,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             coords.unshift([startNode.lng, startNode.lat]);
 
-            if (haversineMeters(startLngLat, coords[0]) > 5) {
-                coords.unshift(startLngLat);
+            if (startSnap?.proj && haversineMeters(startSnap.proj, coords[0]) > 0.8) {
+                coords.unshift(startSnap.proj);
             }
-            if (haversineMeters(endLngLat, coords[coords.length - 1]) > 5) {
-                coords.push(endLngLat);
+            if (endSnap?.proj && haversineMeters(endSnap.proj, coords[coords.length - 1]) > 0.8) {
+                coords.push(endSnap.proj);
             }
 
             const totalDist = dist.get(endNode.id) +
-                              haversineMeters(startLngLat, [startNode.lng, startNode.lat]) +
-                              haversineMeters(endLngLat, [endNode.lng, endNode.lat]);
+                              haversineMeters(startSnap?.proj || startLngLat, [startNode.lng, startNode.lat]) +
+                              haversineMeters(endSnap?.proj || endLngLat, [endNode.lng, endNode.lat]);
 
             return {
                 path: { type: 'LineString', coordinates: coords },
@@ -78269,6 +78312,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function closeNetworkStylePanel() {
         document.getElementById('networkStylePanel').style.display = 'none';
+        _stopNetAlignClickMode();
+        _clearNetVertexMarkers();
         _net.pendingResult = null;
         _net.styleTarget = null;
         clearNetOverlays();
@@ -78389,6 +78434,153 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
     }
 
+    function _stopNetAlignClickMode() {
+        if (_net._alignClickHandler && state.map) {
+            state.map.off('click', _net._alignClickHandler);
+        }
+        _net._alignClickHandler = null;
+        if (state.map && state.map.getContainer) {
+            state.map.getContainer().style.cursor = '';
+        }
+        var btn = document.getElementById('btnAlignNetClick');
+        if (btn) {
+            btn.className = 'py-1.5 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[8.5px] font-black uppercase flex items-center justify-center gap-1 transition-all';
+        }
+    }
+
+    function alignNetRouteByClick() {
+        if (!_net.pendingResult || !state.map) return;
+        if (_net._alignClickHandler) {
+            _stopNetAlignClickMode();
+            return;
+        }
+        var btn = document.getElementById('btnAlignNetClick');
+        if (btn) {
+            btn.className = 'py-1.5 px-2 rounded-lg bg-indigo-600 text-white border border-indigo-700 text-[8.5px] font-black uppercase flex items-center justify-center gap-1 transition-all shadow-sm';
+        }
+        if (state.map.getContainer) state.map.getContainer().style.cursor = 'crosshair';
+        toast('Haz clic sobre la vía real en el mapa para alinear toda la ruta.', 'info');
+
+        _net._alignClickHandler = function(ev) {
+            var clickLngLat = [ev.latlng.lng, ev.latlng.lat];
+            var feats = Array.isArray(_net.pendingResult?.geoJson?.features) ? _net.pendingResult.geoJson.features : [];
+            var bestPt = null;
+            var bestDist = Infinity;
+
+            feats.forEach(function(f) {
+                if (!f || !f.geometry) return;
+                if (typeof turf !== 'undefined' && (f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString')) {
+                    try {
+                        var np = turf.nearestPointOnLine(f, turf.point(clickLngLat), { units: 'meters' });
+                        if (np && np.properties && np.properties.dist < bestDist) {
+                            bestDist = np.properties.dist;
+                            bestPt = np.geometry.coordinates;
+                        }
+                    } catch (_) {}
+                }
+            });
+
+            if (!bestPt) {
+                feats.forEach(function(f) {
+                    var coords = f?.geometry?.coordinates || [];
+                    var flat = f?.geometry?.type === 'LineString' ? coords : (f?.geometry?.type === 'MultiLineString' ? coords.flat() : []);
+                    flat.forEach(function(c) {
+                        var d = haversineKm({ lat: clickLngLat[1], lng: clickLngLat[0] }, { lat: c[1], lng: c[0] }) * 1000;
+                        if (d < bestDist) { bestDist = d; bestPt = c; }
+                    });
+                });
+            }
+
+            _stopNetAlignClickMode();
+            if (!bestPt) return;
+
+            var dyM = (clickLngLat[1] - bestPt[1]) * 110540;
+            var dxM = (clickLngLat[0] - bestPt[0]) * 111320 * Math.max(0.15, Math.cos(bestPt[1] * Math.PI / 180));
+            nudgeNetRoute(dxM, dyM);
+            if (_net._vertexMarkers && _net._vertexMarkers.length) {
+                _clearNetVertexMarkers();
+                _spawnNetVertexMarkers();
+            }
+            toast('Ruta alineada a la vía (' + dxM.toFixed(1) + 'm, ' + dyM.toFixed(1) + 'm).', 'success');
+        };
+        state.map.once('click', _net._alignClickHandler);
+    }
+
+    function _clearNetVertexMarkers() {
+        if (_net._vertexMarkers && state.map) {
+            _net._vertexMarkers.forEach(function(mk) { try { state.map.removeLayer(mk); } catch (_) {} });
+        }
+        _net._vertexMarkers = [];
+        var btn = document.getElementById('btnEditNetVertices');
+        if (btn) {
+            btn.className = 'py-1.5 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[8.5px] font-black uppercase flex items-center justify-center gap-1 transition-all';
+        }
+    }
+
+    function _spawnNetVertexMarkers() {
+        if (!_net.pendingResult?.geoJson || !state.map) return;
+        _net._vertexMarkers = [];
+        var feats = Array.isArray(_net.pendingResult.geoJson.features) ? _net.pendingResult.geoJson.features : [];
+        var btn = document.getElementById('btnEditNetVertices');
+        if (btn) {
+            btn.className = 'py-1.5 px-2 rounded-lg bg-emerald-600 text-white border border-emerald-700 text-[8.5px] font-black uppercase flex items-center justify-center gap-1 transition-all shadow-sm';
+        }
+
+        feats.forEach(function(feat, fi) {
+            if (!feat || !feat.geometry || feat.geometry.type !== 'LineString') return;
+            var coords = feat.geometry.coordinates;
+            var step = Math.max(1, Math.ceil(coords.length / 60));
+            for (var ci = 0; ci < coords.length; ci++) {
+                if (ci !== 0 && ci !== coords.length - 1 && ci % step !== 0) continue;
+                (function(featIdx, coordIdx) {
+                    var c = coords[coordIdx];
+                    var mk = L.marker([c[1], c[0]], {
+                        draggable: true,
+                        icon: L.divIcon({
+                            className: '',
+                            html: '<div style="width:12px;height:12px;border-radius:50%;background:#10b981;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.45);cursor:grab;"></div>',
+                            iconSize: [12, 12],
+                            iconAnchor: [6, 6]
+                        }),
+                        zIndexOffset: 1200
+                    }).addTo(state.map);
+
+                    mk.on('drag', function(ev) {
+                        var ll = ev.target.getLatLng();
+                        _net.pendingResult.geoJson.features[featIdx].geometry.coordinates[coordIdx] = [ll.lng, ll.lat];
+                        if (_net.styleTarget) {
+                            if (typeof _net.styleTarget.setLatLngs === 'function') {
+                                _net.styleTarget.setLatLngs(_net.pendingResult.geoJson.features[0].geometry.coordinates.map(function(pt) { return [pt[1], pt[0]]; }));
+                            } else if (typeof _net.styleTarget.clearLayers === 'function') {
+                                _net.styleTarget.clearLayers();
+                                _net.styleTarget.addData(_net.pendingResult.geoJson);
+                            }
+                            applyNetworkStyle();
+                        }
+                    });
+                    mk.on('dragend', function() {
+                        _net._baseGeoJson = JSON.parse(JSON.stringify(_net.pendingResult.geoJson));
+                        _net.offsetMeters = { x: 0, y: 0 };
+                        var ob = document.getElementById('netOffsetBadge');
+                        if (ob) ob.textContent = '0m, 0m';
+                    });
+                    _net._vertexMarkers.push(mk);
+                })(fi, ci);
+            }
+        });
+    }
+
+    function toggleNetVertexEdit() {
+        if (_net._vertexMarkers && _net._vertexMarkers.length > 0) {
+            _clearNetVertexMarkers();
+        } else {
+            _spawnNetVertexMarkers();
+            if (_net._vertexMarkers && _net._vertexMarkers.length > 0) {
+                toast('Arrastra los puntos verdes para ajustar esquinas directamente sobre la vía.', 'info');
+            }
+        }
+    }
+
     function nudgeNetRoute(dxMeters, dyMeters) {
         if (!_net.offsetMeters) _net.offsetMeters = { x: 0, y: 0 };
         _net.offsetMeters.x += dxMeters;
@@ -78421,6 +78613,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         clearNetOverlays();
         clearNetPointPreview();
+        _stopNetAlignClickMode();
+        _clearNetVertexMarkers();
         var m = state.map;
         if (_net.pathLayer) { m.removeLayer(_net.pathLayer); _net.pathLayer = null; }
         if (_net.areaLayer) { m.removeLayer(_net.areaLayer); _net.areaLayer = null; }
