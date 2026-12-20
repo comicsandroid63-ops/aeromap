@@ -31346,6 +31346,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         pointIcon: opts.pointIcon || '',
         pointColor: opts.pointColor || null,
         _exactStrokeWidth: Boolean(opts._exactStrokeWidth),
+        _skipAutoClassDetection: Boolean(opts._skipAutoClassDetection),
+        isNetworkLayer: Boolean(opts.isNetworkLayer),
         dashArray: opts.dashArray || null,
         fillPattern: opts.fillPattern || null,
         patternSize: opts.patternSize || 12,
@@ -31379,7 +31381,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
 
       // Auto-detect and normalize properties and classes from imported vector features
-      if (!opts._skipAutoClassDetection && layer.geoJson && Array.isArray(layer.geoJson.features) && layer.geoJson.features.length > 0) {
+      const _isNetAuto = Boolean(opts._skipAutoClassDetection || opts.isNetworkLayer || layer.geoJson?.features?.some(f => f?.properties?._netOverlay));
+      if (_isNetAuto) {
+        layer._skipAutoClassDetection = true;
+        layer._exactStrokeWidth = true;
+        layer.isNetworkLayer = true;
+      }
+      if (!_isNetAuto && layer.geoJson && Array.isArray(layer.geoJson.features) && layer.geoJson.features.length > 0) {
         const detectedClassesMap = new Map();
         let hasPointGeom = false;
         let hasPolyGeom = false;
@@ -31691,6 +31699,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              fillPattern: layer.fillPattern,
              patternSize: layer.patternSize,
              pointSize: layer.pointSize,
+             pointColor: layer.pointColor,
+             pointIcon: layer.pointIcon,
+             _exactStrokeWidth: layer._exactStrokeWidth,
+             _skipAutoClassDetection: layer._skipAutoClassDetection,
+             isNetworkLayer: layer.isNetworkLayer,
              pointChart: layer.pointChart,
              lineArrow: layer.lineArrow,
              arrowStyle: layer.arrowStyle,
