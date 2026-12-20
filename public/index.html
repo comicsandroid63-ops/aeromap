@@ -5886,6 +5886,23 @@
       </div>
     </div>
 
+    <div class="mb-3 pt-2.5 border-t border-zinc-100">
+      <div class="flex items-center justify-between mb-1.5">
+        <label class="text-[8px] font-black text-zinc-400 uppercase tracking-widest">Alineación sobre Carretera</label>
+        <div class="flex items-center gap-1.5">
+          <span id="netOffsetBadge" class="text-[8px] font-mono font-bold text-zinc-500">0m, 0m</span>
+          <button type="button" onclick="resetNetOffset()" class="text-[8px] font-bold text-indigo-600 hover:underline">Reset</button>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-1 bg-zinc-50 border border-zinc-200 rounded-lg p-1.5">
+        <button type="button" onclick="nudgeNetRoute(-2.5, 0)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Oeste">←</button>
+        <button type="button" onclick="nudgeNetRoute(0, 2.5)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Norte">↑</button>
+        <button type="button" onclick="nudgeNetRoute(0, -2.5)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Sur">↓</button>
+        <button type="button" onclick="nudgeNetRoute(2.5, 0)" class="flex-1 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700" title="Mover 2.5 m al Este">→</button>
+      </div>
+      <p class="text-[7.5px] text-zinc-400 mt-1 leading-tight">Corrige desfases entre vías OSM y la imagen satelital.</p>
+    </div>
+
     <div class="flex gap-2 pt-2 pb-3">
       <button onclick="saveNetworkStyleLayer()" class="flex-1 py-2.5 bg-zinc-900 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-black transition-all flex items-center justify-center gap-1">
         <span class="material-symbols-outlined text-[14px]">save</span> Guardar
@@ -32006,7 +32023,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             style: (feature) => {
                 return getVectorFeatureStyle(layer, feature);
             },
-            smoothFactor: isExtremelyLarge ? 2.5 : 1.0
+            smoothFactor: layer.isNetworkLayer ? 0 : (isExtremelyLarge ? 2.5 : 1.0)
         };
         return L.geoJSON(layer.geoJson, layerOpts);
     }
@@ -77805,7 +77822,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _net.routeLayer = L.polyline(fullCoords, {
             color: '#6366f1',
             weight: 4,
-            opacity: 0.9
+            opacity: 0.9,
+            smoothFactor: 0
         }).addTo(m);
         _net.styleTarget = _net.routeLayer;
         m.fitBounds(_net.routeLayer.getBounds().pad(0.15));
@@ -77858,6 +77876,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             color: '#10b981',
             weight: 4,
             opacity: 0.9,
+            smoothFactor: 0,
             dashArray: route.isRoadNetwork || route.isNetwork ? undefined : '6 4'
         }).addTo(m);
         _net.styleTarget = _net.pathLayer;
@@ -78121,6 +78140,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     // ─── Network Analysis Style Panel ───
     function showNetworkStylePanel(geoJson, suggestedName, pts) {
         if (!geoJson) return;
+        _net._baseGeoJson = JSON.parse(JSON.stringify(geoJson));
+        _net._basePoints = pts ? JSON.parse(JSON.stringify(pts)) : null;
+        _net.offsetMeters = { x: 0, y: 0 };
+        var ob = document.getElementById('netOffsetBadge');
+        if (ob) ob.textContent = '0m, 0m';
         _net.pendingResult = { geoJson: geoJson, name: suggestedName, points: pts };
         document.getElementById('netStyleName').value = suggestedName;
 
@@ -78305,12 +78329,76 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 });
             }
             if (coords) {
-                var ovStyle = { color: ov.color, weight: ov.weight, opacity: ov.opacity };
+                var ovStyle = { color: ov.color, weight: ov.weight, opacity: ov.opacity, smoothFactor: 0 };
                 if (ov.dash) ovStyle.dashArray = ov.dash;
                 var ovLayer = L.polyline(coords, ovStyle).addTo(state.map);
                 _net.styleOverlays.push(ovLayer);
             }
         }
+    }
+
+    function _applyNetOffsetShift() {
+        if (!_net._baseGeoJson || !_net.pendingResult) return;
+        var ox = (_net.offsetMeters && _net.offsetMeters.x) || 0;
+        var oy = (_net.offsetMeters && _net.offsetMeters.y) || 0;
+        var ob = document.getElementById('netOffsetBadge');
+        if (ob) ob.textContent = ox.toFixed(1).replace(/\.0$/, '') + 'm, ' + oy.toFixed(1).replace(/\.0$/, '') + 'm';
+
+        var shiftCoord = function(lng, lat) {
+            var dLat = oy / 110540;
+            var dLng = ox / (111320 * Math.max(0.15, Math.cos(lat * Math.PI / 180)));
+            return [lng + dLng, lat + dLat];
+        };
+        var shiftCoordsRec = function(arr) {
+            if (!Array.isArray(arr)) return arr;
+            if (typeof arr[0] === 'number' && typeof arr[1] === 'number') return shiftCoord(arr[0], arr[1]);
+            return arr.map(shiftCoordsRec);
+        };
+
+        var shifted = JSON.parse(JSON.stringify(_net._baseGeoJson));
+        var feats = Array.isArray(shifted.features) ? shifted.features : [shifted];
+        feats.forEach(function(f) {
+            if (f && f.geometry && f.geometry.coordinates) {
+                f.geometry.coordinates = shiftCoordsRec(f.geometry.coordinates);
+            }
+        });
+        _net.pendingResult.geoJson = shifted;
+
+        if (_net._basePoints && _net._basePoints.length) {
+            _net.pendingResult.points = _net._basePoints.map(function(pt) {
+                var s = shiftCoord(pt.lng, pt.lat);
+                return Object.assign({}, pt, { lng: s[0], lat: s[1] });
+            });
+            updateNetPointPreview();
+        }
+
+        if (_net.styleTarget) {
+            var target = _net.styleTarget;
+            if (typeof target.clearLayers === 'function' && typeof target.addData === 'function') {
+                target.clearLayers();
+                target.addData(shifted);
+            } else if (typeof target.setLatLngs === 'function') {
+                var firstGeom = feats[0] && feats[0].geometry;
+                if (firstGeom && firstGeom.type === 'LineString') {
+                    target.setLatLngs(firstGeom.coordinates.map(function(c) { return [c[1], c[0]]; }));
+                } else if (firstGeom && firstGeom.type === 'MultiLineString') {
+                    target.setLatLngs(firstGeom.coordinates.map(function(ln) { return ln.map(function(c) { return [c[1], c[0]]; }); }));
+                }
+            }
+            applyNetworkStyle();
+        }
+    }
+
+    function nudgeNetRoute(dxMeters, dyMeters) {
+        if (!_net.offsetMeters) _net.offsetMeters = { x: 0, y: 0 };
+        _net.offsetMeters.x += dxMeters;
+        _net.offsetMeters.y += dyMeters;
+        _applyNetOffsetShift();
+    }
+
+    function resetNetOffset() {
+        _net.offsetMeters = { x: 0, y: 0 };
+        _applyNetOffsetShift();
     }
 
     async function saveNetworkStyleLayer() {
