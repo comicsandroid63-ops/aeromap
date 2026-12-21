@@ -2601,6 +2601,10 @@
           <span class="material-symbols-outlined text-[16px] text-blue-600">manage_accounts</span>
           Panel Admin
         </a>
+        <button type="button" onclick="openUserFilesModal()" id="btnUserFilesManager" class="flex items-center gap-2 text-xs px-3.5 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold transition-all shadow-sm cursor-pointer" title="Mis Archivos y Carpetas">
+          <span class="material-symbols-outlined text-[16px] text-amber-500">folder_open</span>
+          Mis Archivos
+        </button>
         <button onclick="signOut()" class="flex items-center gap-2 text-xs px-4 py-2 rounded-lg hover:bg-zinc-100 transition-colors" style="color:#666;">
           <span class="material-symbols-outlined text-[16px]">logout</span>
           Cerrar sesión
@@ -94414,6 +94418,550 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
   <script src="/js/pro-gis-symbology.js"></script>
   <script src="/js/pro-gis-crs.js"></script>
   <script src="/js/pro-gis-story-import.js"></script>
+
+  <!-- ═══ MODAL: MIS ARCHIVOS Y CARPETAS ═══ -->
+  <div id="userFilesModal" style="display: none;" class="fixed inset-0 z-[10005] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-5xl h-[84vh] shadow-2xl border border-zinc-200 overflow-hidden flex flex-col text-zinc-900">
+      <!-- Header -->
+      <div class="px-5 py-3.5 bg-zinc-50 border-b border-zinc-200 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+            <span class="material-symbols-outlined text-[20px]">folder_open</span>
+          </div>
+          <div>
+            <h3 class="text-sm font-black text-zinc-900 leading-tight">Mis Archivos</h3>
+            <p class="text-[10px] font-semibold text-zinc-500">Ordenados por proyecto · Arrastra archivos para moverlos entre carpetas</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-1 max-w-md justify-end">
+          <div class="relative flex-1 max-w-[240px]">
+            <span class="material-symbols-outlined text-[15px] text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+            <input type="text" id="ufSearchInput" oninput="ufRender()" placeholder="Buscar archivo o proyecto..." class="w-full bg-white border border-zinc-200 rounded-xl pl-8 pr-3 py-1.5 text-[11px] font-semibold outline-none focus:border-indigo-400" />
+          </div>
+          <button type="button" onclick="ufCreateFolder()" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-800 text-[10.5px] font-black transition-colors cursor-pointer whitespace-nowrap">
+            <span class="material-symbols-outlined text-[15px] text-amber-500">create_new_folder</span>
+            Nueva carpeta
+          </button>
+          <button type="button" onclick="closeUserFilesModal()" class="w-8 h-8 rounded-full hover:bg-zinc-200 flex items-center justify-center text-zinc-500 cursor-pointer">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Body -->
+      <div class="flex-1 flex overflow-hidden">
+        <!-- Left Sidebar: Proyectos y Carpetas -->
+        <aside class="w-64 shrink-0 border-r border-zinc-200 bg-zinc-50/70 p-3 overflow-y-auto space-y-4">
+          <div>
+            <button type="button" onclick="ufSelectFilter('all', null)" id="ufNavAll"
+              class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer bg-zinc-900 text-white">
+              <span class="flex items-center gap-2 truncate"><span class="material-symbols-outlined text-[16px]">inventory_2</span>Todos los archivos</span>
+              <span id="ufCountAll" class="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-white/20">0</span>
+            </button>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between px-2 mb-1.5">
+              <span class="text-[9px] font-black uppercase tracking-widest text-zinc-400">Por Proyecto</span>
+            </div>
+            <div id="ufProjectsSidebar" class="space-y-0.5"></div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between px-2 mb-1.5">
+              <span class="text-[9px] font-black uppercase tracking-widest text-zinc-400">Mis Carpetas</span>
+              <button type="button" onclick="ufCreateFolder()" class="text-[10px] font-black text-indigo-600 hover:text-indigo-800 cursor-pointer" title="Crear carpeta">+ Crear</button>
+            </div>
+            <div id="ufFoldersSidebar" class="space-y-0.5"></div>
+          </div>
+        </aside>
+
+        <!-- Right Content -->
+        <main class="flex-1 flex flex-col overflow-hidden bg-white">
+          <div class="px-4 py-2.5 border-b border-zinc-100 flex items-center justify-between gap-2 bg-white">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="material-symbols-outlined text-[17px] text-amber-500">folder</span>
+              <span id="ufActiveTitle" class="text-xs font-black text-zinc-800 truncate">Todos los archivos (por proyecto)</span>
+              <span id="ufActiveCount" class="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="ufSortSelect" onchange="ufRender()" class="bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-700 outline-none">
+                <option value="project">Ordenar: Por proyecto</option>
+                <option value="name">Ordenar: Nombre</option>
+                <option value="type">Ordenar: Tipo</option>
+                <option value="date">Ordenar: Más recientes</option>
+              </select>
+              <div class="flex rounded-lg border border-zinc-200 overflow-hidden bg-zinc-50">
+                <button type="button" id="ufViewListBtn" onclick="ufSetView('list')" class="px-2 py-1 bg-zinc-900 text-white cursor-pointer" title="Vista lista">
+                  <span class="material-symbols-outlined text-[14px] block">view_list</span>
+                </button>
+                <button type="button" id="ufViewGridBtn" onclick="ufSetView('grid')" class="px-2 py-1 text-zinc-600 hover:bg-zinc-100 cursor-pointer" title="Vista cuadrícula">
+                  <span class="material-symbols-outlined text-[14px] block">grid_view</span>
+                </button>
+              </div>
+              <button type="button" onclick="ufRefresh()" class="p-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-600 cursor-pointer" title="Actualizar">
+                <span class="material-symbols-outlined text-[15px] block">refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="ufFilesContainer" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const _ufState = {
+      projects: [],
+      files: [],
+      folders: [],
+      filterType: 'all',
+      filterId: null,
+      view: 'list',
+      draggedFileId: null
+    };
+
+    function _ufUid() {
+      return (typeof _currentUser !== 'undefined' && _currentUser?.id) ? String(_currentUser.id) : 'guest';
+    }
+    function _ufFolderStorageKey() {
+      return 'zima_user_folders_' + _ufUid();
+    }
+    function _ufLoadFolders() {
+      try {
+        const raw = localStorage.getItem(_ufFolderStorageKey());
+        const arr = raw ? JSON.parse(raw) : [];
+        _ufState.folders = Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        _ufState.folders = [];
+      }
+    }
+    function _ufSaveFolders() {
+      try {
+        localStorage.setItem(_ufFolderStorageKey(), JSON.stringify(_ufState.folders));
+      } catch (_) {}
+    }
+    function _ufEsc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function _ufProjectName(pid) {
+      if (!pid) return 'Sin proyecto';
+      const p = _ufState.projects.find(x => String(x.id) === String(pid));
+      return p ? (p.name || p.title || 'Proyecto sin nombre') : 'Proyecto';
+    }
+    function _ufFileIcon(file) {
+      const t = String(file.type || '').toLowerCase();
+      if (t === 'raster') return { icon: 'satellite_alt', cls: 'text-emerald-600 bg-emerald-50 border-emerald-200', label: 'Ráster' };
+      if (t === 'vector') return { icon: 'polyline', cls: 'text-indigo-600 bg-indigo-50 border-indigo-200', label: 'Vector' };
+      return { icon: 'description', cls: 'text-zinc-600 bg-zinc-100 border-zinc-200', label: t || 'Archivo' };
+    }
+    function _ufFmtDate(d) {
+      if (!d) return '';
+      const dt = new Date(d);
+      if (isNaN(dt.getTime())) return String(d).slice(0, 10);
+      return dt.toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+
+    async function ufRefresh() {
+      _ufLoadFolders();
+      const container = document.getElementById('ufFilesContainer');
+      if (container) {
+        container.innerHTML = '<div class="flex items-center justify-center py-16 text-zinc-400 text-xs font-semibold gap-2"><span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>Cargando tus archivos...</div>';
+      }
+      const uid = _ufUid();
+      let projects = [];
+      let files = [];
+      try {
+        const pRes = await fetch('/api/projects' + (uid !== 'guest' ? `?user_id=${encodeURIComponent(uid)}` : ''));
+        if (pRes.ok) {
+          const pd = await pRes.json();
+          projects = Array.isArray(pd) ? pd : (Array.isArray(pd?.projects) ? pd.projects : []);
+        }
+      } catch (_) {}
+
+      try {
+        const lRes = await fetch(`/api/layers?user_id=${encodeURIComponent(uid)}`);
+        if (lRes.ok) {
+          const ld = await lRes.json();
+          files = Array.isArray(ld) ? ld : [];
+        }
+      } catch (_) {}
+
+      const seen = new Set(files.map(f => String(f.id)));
+      for (const proj of projects.slice(0, 20)) {
+        try {
+          const r = await fetch(`/api/layers?project_id=${encodeURIComponent(proj.id)}`);
+          if (r.ok) {
+            const arr = await r.json();
+            if (Array.isArray(arr)) {
+              arr.forEach(item => {
+                if (!seen.has(String(item.id))) {
+                  seen.add(String(item.id));
+                  files.push(item);
+                }
+              });
+            }
+          }
+        } catch (_) {}
+      }
+
+      _ufState.projects = projects;
+      _ufState.files = files;
+      ufRender();
+    }
+
+    function openUserFilesModal() {
+      const m = document.getElementById('userFilesModal');
+      if (!m) return;
+      m.style.display = 'flex';
+      ufRefresh();
+    }
+
+    function closeUserFilesModal() {
+      const m = document.getElementById('userFilesModal');
+      if (m) m.style.display = 'none';
+    }
+
+    function ufSelectFilter(type, id) {
+      _ufState.filterType = type || 'all';
+      _ufState.filterId = id ?? null;
+      ufRender();
+    }
+
+    function ufSetView(mode) {
+      _ufState.view = mode === 'grid' ? 'grid' : 'list';
+      const bl = document.getElementById('ufViewListBtn');
+      const bg = document.getElementById('ufViewGridBtn');
+      if (bl && bg) {
+        bl.className = _ufState.view === 'list' ? 'px-2 py-1 bg-zinc-900 text-white cursor-pointer' : 'px-2 py-1 text-zinc-600 hover:bg-zinc-100 cursor-pointer';
+        bg.className = _ufState.view === 'grid' ? 'px-2 py-1 bg-zinc-900 text-white cursor-pointer' : 'px-2 py-1 text-zinc-600 hover:bg-zinc-100 cursor-pointer';
+      }
+      ufRender();
+    }
+
+    function ufCreateFolder() {
+      const name = prompt('Nombre de la nueva carpeta:');
+      if (!name || !name.trim()) return;
+      const folder = { id: 'fld_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: name.trim(), createdAt: new Date().toISOString() };
+      _ufState.folders.push(folder);
+      _ufSaveFolders();
+      _ufState.filterType = 'folder';
+      _ufState.filterId = folder.id;
+      ufRender();
+      if (typeof toast === 'function') toast(`Carpeta "${folder.name}" creada`, 'success');
+    }
+
+    function ufRenameFolder(folderId, ev) {
+      if (ev) ev.stopPropagation();
+      const f = _ufState.folders.find(x => x.id === folderId);
+      if (!f) return;
+      const name = prompt('Nuevo nombre para la carpeta:', f.name);
+      if (!name || !name.trim()) return;
+      f.name = name.trim();
+      _ufSaveFolders();
+      ufRender();
+    }
+
+    async function ufDeleteFolder(folderId, ev) {
+      if (ev) ev.stopPropagation();
+      const f = _ufState.folders.find(x => x.id === folderId);
+      if (!f) return;
+      if (!confirm(`¿Eliminar la carpeta "${f.name}"? Los archivos seguirán existiendo en sus proyectos.`)) return;
+      _ufState.folders = _ufState.folders.filter(x => x.id !== folderId);
+      _ufSaveFolders();
+      const inside = _ufState.files.filter(fl => (fl.metadata?.userFolderId || fl.config?.userFolderId) === folderId);
+      for (const fl of inside) {
+        await ufMoveFile(fl.id, 'folder', '', true);
+      }
+      if (_ufState.filterType === 'folder' && _ufState.filterId === folderId) {
+        _ufState.filterType = 'all';
+        _ufState.filterId = null;
+      }
+      ufRender();
+    }
+
+    async function ufMoveFile(fileId, targetType, targetId, silent) {
+      const file = _ufState.files.find(x => String(x.id) === String(fileId));
+      if (!file) return;
+      const payload = {};
+      if (targetType === 'project') {
+        payload.project_id = targetId || null;
+        file.project_id = targetId || null;
+      } else if (targetType === 'folder') {
+        const meta = Object.assign({}, file.metadata || file.config || {});
+        if (targetId) meta.userFolderId = targetId;
+        else delete meta.userFolderId;
+        payload.metadata = meta;
+        file.metadata = meta;
+        file.config = meta;
+      }
+      try {
+        const res = await fetch(`/api/layers?id=${encodeURIComponent(fileId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Error al mover');
+        if (!silent && typeof toast === 'function') toast('Archivo movido', 'success');
+      } catch (e) {
+        if (!silent && typeof toast === 'function') toast('No se pudo guardar el cambio en la nube', 'error');
+      }
+      ufRender();
+    }
+
+    function ufHandleMoveSelect(fileId, value) {
+      if (!value) return;
+      const [t, ...rest] = value.split(':');
+      const id = rest.join(':');
+      if (t === 'folder') ufMoveFile(fileId, 'folder', id);
+      else if (t === 'project') ufMoveFile(fileId, 'project', id);
+    }
+
+    async function ufDeleteFile(fileId) {
+      const file = _ufState.files.find(x => String(x.id) === String(fileId));
+      if (!file) return;
+      if (!confirm(`¿Eliminar permanentemente "${file.name || 'este archivo'}"?`)) return;
+      try {
+        const res = await fetch(`/api/layers?id=${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Error al eliminar');
+        _ufState.files = _ufState.files.filter(x => String(x.id) !== String(fileId));
+        if (typeof toast === 'function') toast('Archivo eliminado', 'success');
+      } catch (e) {
+        if (typeof toast === 'function') toast('Error al eliminar el archivo', 'error');
+      }
+      ufRender();
+    }
+
+    function ufOnDragStart(ev, fileId) {
+      _ufState.draggedFileId = String(fileId);
+      if (ev.dataTransfer) {
+        ev.dataTransfer.setData('text/plain', String(fileId));
+        ev.dataTransfer.effectAllowed = 'move';
+      }
+    }
+    function ufOnDragOver(ev) {
+      ev.preventDefault();
+      if (ev.currentTarget) ev.currentTarget.classList.add('ring-2', 'ring-indigo-400', 'bg-indigo-50');
+    }
+    function ufOnDragLeave(ev) {
+      if (ev.currentTarget) ev.currentTarget.classList.remove('ring-2', 'ring-indigo-400', 'bg-indigo-50');
+    }
+    function ufOnDrop(ev, targetType, targetId) {
+      ev.preventDefault();
+      if (ev.currentTarget) ev.currentTarget.classList.remove('ring-2', 'ring-indigo-400', 'bg-indigo-50');
+      const fid = (ev.dataTransfer && ev.dataTransfer.getData('text/plain')) || _ufState.draggedFileId;
+      if (fid) ufMoveFile(fid, targetType, targetId);
+      _ufState.draggedFileId = null;
+    }
+
+    function _ufRenderFileItem(f, isGrid) {
+      const ico = _ufFileIcon(f);
+      const projName = _ufProjectName(f.project_id);
+      const fldId = f.metadata?.userFolderId || f.config?.userFolderId || '';
+      const fldName = fldId ? (_ufState.folders.find(x => x.id === fldId)?.name || '') : '';
+      const moveOpts = [
+        '<option value="">Mover a...</option>',
+        ..._ufState.folders.map(fl => `<option value="folder:${_ufEsc(fl.id)}">📁 ${_ufEsc(fl.name)}</option>`),
+        fldId ? '<option value="folder:">↩ Quitar de carpeta</option>' : '',
+        ..._ufState.projects.map(pr => `<option value="project:${_ufEsc(pr.id)}">🗺 ${_ufEsc(pr.name || pr.title || 'Proyecto')}</option>`)
+      ].filter(Boolean).join('');
+
+      const dlBtn = f.storage_url
+        ? `<a href="${_ufEsc(f.storage_url)}" target="_blank" rel="noopener" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-500 hover:text-zinc-900" title="Abrir / Descargar"><span class="material-symbols-outlined text-[16px] block">download</span></a>`
+        : '';
+
+      if (isGrid) {
+        return `<div draggable="true" ondragstart="ufOnDragStart(event, '${_ufEsc(f.id)}')" class="group p-3 rounded-2xl border border-zinc-200 hover:border-indigo-300 bg-white hover:shadow-sm transition-all flex flex-col gap-2 cursor-grab">
+          <div class="flex items-start justify-between gap-2">
+            <div class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${ico.cls}">
+              <span class="material-symbols-outlined text-[19px]">${ico.icon}</span>
+            </div>
+            <div class="flex items-center gap-0.5">
+              ${dlBtn}
+              <button type="button" onclick="ufDeleteFile('${_ufEsc(f.id)}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-400 hover:text-rose-600 cursor-pointer" title="Eliminar"><span class="material-symbols-outlined text-[16px] block">delete</span></button>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] font-bold text-zinc-800 truncate" title="${_ufEsc(f.name)}">${_ufEsc(f.name || 'Sin nombre')}</div>
+            <div class="text-[9.5px] text-zinc-400 truncate">${_ufEsc(projName)}${fldName ? ' · ' + _ufEsc(fldName) : ''}</div>
+            <div class="text-[9px] text-zinc-400 mt-0.5">${_ufEsc(_ufFmtDate(f.created_at))} · <span class="font-bold uppercase">${_ufEsc(ico.label)}</span></div>
+          </div>
+          <select onchange="ufHandleMoveSelect('${_ufEsc(f.id)}', this.value); this.value='';" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[9.5px] font-bold text-zinc-700 outline-none cursor-pointer">
+            ${moveOpts}
+          </select>
+        </div>`;
+      }
+
+      return `<div draggable="true" ondragstart="ufOnDragStart(event, '${_ufEsc(f.id)}')" class="flex items-center gap-3 px-3 py-2 rounded-xl border border-zinc-100 hover:border-indigo-200 hover:bg-zinc-50/80 transition-all cursor-grab">
+        <div class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${ico.cls}">
+          <span class="material-symbols-outlined text-[17px]">${ico.icon}</span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="text-[11.5px] font-bold text-zinc-800 truncate">${_ufEsc(f.name || 'Sin nombre')}</div>
+          <div class="text-[9.5px] text-zinc-400 truncate">${_ufEsc(projName)}${fldName ? ` · 📁 ${_ufEsc(fldName)}` : ''} · ${_ufEsc(_ufFmtDate(f.created_at))}</div>
+        </div>
+        <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-zinc-100 text-zinc-500">${_ufEsc(ico.label)}</span>
+        <select onchange="ufHandleMoveSelect('${_ufEsc(f.id)}', this.value); this.value='';" class="bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[9.5px] font-bold text-zinc-700 outline-none cursor-pointer max-w-[140px]">
+          ${moveOpts}
+        </select>
+        ${dlBtn}
+        <button type="button" onclick="ufDeleteFile('${_ufEsc(f.id)}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-400 hover:text-rose-600 cursor-pointer" title="Eliminar"><span class="material-symbols-outlined text-[16px] block">delete</span></button>
+      </div>`;
+    }
+
+    function ufRender() {
+      const q = (document.getElementById('ufSearchInput')?.value || '').trim().toLowerCase();
+      const sort = document.getElementById('ufSortSelect')?.value || 'project';
+      const isGrid = _ufState.view === 'grid';
+
+      const navAll = document.getElementById('ufNavAll');
+      if (navAll) {
+        navAll.className = _ufState.filterType === 'all'
+          ? 'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer bg-zinc-900 text-white'
+          : 'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer text-zinc-700 hover:bg-zinc-200/70';
+      }
+      const cAll = document.getElementById('ufCountAll');
+      if (cAll) cAll.textContent = String(_ufState.files.length);
+
+      const projSide = document.getElementById('ufProjectsSidebar');
+      if (projSide) {
+        const countsByProj = new Map();
+        _ufState.files.forEach(f => {
+          const k = f.project_id ? String(f.project_id) : '__none__';
+          countsByProj.set(k, (countsByProj.get(k) || 0) + 1);
+        });
+        const itemsHtml = _ufState.projects.map(pr => {
+          const active = _ufState.filterType === 'project' && String(_ufState.filterId) === String(pr.id);
+          const cnt = countsByProj.get(String(pr.id)) || 0;
+          return `<button type="button" ondragover="ufOnDragOver(event)" ondragleave="ufOnDragLeave(event)" ondrop="ufOnDrop(event, 'project', '${_ufEsc(pr.id)}')" onclick="ufSelectFilter('project', '${_ufEsc(pr.id)}')"
+            class="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${active ? 'bg-indigo-600 text-white' : 'text-zinc-700 hover:bg-zinc-200/70'}">
+            <span class="flex items-center gap-1.5 truncate"><span class="material-symbols-outlined text-[15px] ${active ? 'text-white' : 'text-indigo-500'}">map</span>${_ufEsc(pr.name || pr.title || 'Proyecto')}</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded-full ${active ? 'bg-white/20' : 'bg-zinc-200/70 text-zinc-600'}">${cnt}</span>
+          </button>`;
+        });
+        const noneCnt = countsByProj.get('__none__') || 0;
+        if (noneCnt > 0) {
+          const active = _ufState.filterType === 'unassigned';
+          itemsHtml.push(`<button type="button" ondragover="ufOnDragOver(event)" ondragleave="ufOnDragLeave(event)" ondrop="ufOnDrop(event, 'project', '')" onclick="ufSelectFilter('unassigned', null)"
+            class="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${active ? 'bg-indigo-600 text-white' : 'text-zinc-600 hover:bg-zinc-200/70'}">
+            <span class="flex items-center gap-1.5 truncate"><span class="material-symbols-outlined text-[15px]">folder_off</span>Sin proyecto</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded-full ${active ? 'bg-white/20' : 'bg-zinc-200/70 text-zinc-600'}">${noneCnt}</span>
+          </button>`);
+        }
+        projSide.innerHTML = itemsHtml.length ? itemsHtml.join('') : '<div class="px-2 py-1 text-[10px] text-zinc-400 italic">Sin proyectos aún.</div>';
+      }
+
+      const fldSide = document.getElementById('ufFoldersSidebar');
+      if (fldSide) {
+        if (_ufState.folders.length === 0) {
+          fldSide.innerHTML = '<div class="px-2 py-1 text-[10px] text-zinc-400 italic">Crea carpetas para organizar tus archivos.</div>';
+        } else {
+          fldSide.innerHTML = _ufState.folders.map(fl => {
+            const active = _ufState.filterType === 'folder' && _ufState.filterId === fl.id;
+            const cnt = _ufState.files.filter(f => (f.metadata?.userFolderId || f.config?.userFolderId) === fl.id).length;
+            return `<div ondragover="ufOnDragOver(event)" ondragleave="ufOnDragLeave(event)" ondrop="ufOnDrop(event, 'folder', '${_ufEsc(fl.id)}')" onclick="ufSelectFilter('folder', '${_ufEsc(fl.id)}')"
+              class="group w-full flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${active ? 'bg-amber-500 text-white' : 'text-zinc-700 hover:bg-zinc-200/70'}">
+              <span class="flex items-center gap-1.5 truncate min-w-0"><span class="material-symbols-outlined text-[15px] ${active ? 'text-white' : 'text-amber-500'}">folder</span><span class="truncate">${_ufEsc(fl.name)}</span></span>
+              <span class="flex items-center gap-0.5 shrink-0">
+                <button type="button" onclick="ufRenameFolder('${_ufEsc(fl.id)}', event)" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-black/10 cursor-pointer" title="Renombrar"><span class="material-symbols-outlined text-[12px] block">edit</span></button>
+                <button type="button" onclick="ufDeleteFolder('${_ufEsc(fl.id)}', event)" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-black/10 cursor-pointer" title="Eliminar carpeta"><span class="material-symbols-outlined text-[12px] block">delete</span></button>
+                <span class="text-[9px] font-mono px-1.5 py-0.5 rounded-full ${active ? 'bg-white/25' : 'bg-zinc-200/70 text-zinc-600'}">${cnt}</span>
+              </span>
+            </div>`;
+          }).join('');
+        }
+      }
+
+      let list = _ufState.files.slice();
+      if (_ufState.filterType === 'project') {
+        list = list.filter(f => String(f.project_id) === String(_ufState.filterId));
+      } else if (_ufState.filterType === 'unassigned') {
+        list = list.filter(f => !f.project_id);
+      } else if (_ufState.filterType === 'folder') {
+        list = list.filter(f => (f.metadata?.userFolderId || f.config?.userFolderId) === _ufState.filterId);
+      }
+      if (q) {
+        list = list.filter(f => {
+          const nm = String(f.name || '').toLowerCase();
+          const pn = _ufProjectName(f.project_id).toLowerCase();
+          return nm.includes(q) || pn.includes(q);
+        });
+      }
+
+      const titleEl = document.getElementById('ufActiveTitle');
+      const countEl = document.getElementById('ufActiveCount');
+      if (titleEl) {
+        if (_ufState.filterType === 'project') titleEl.textContent = _ufProjectName(_ufState.filterId);
+        else if (_ufState.filterType === 'unassigned') titleEl.textContent = 'Sin proyecto';
+        else if (_ufState.filterType === 'folder') {
+          const fl = _ufState.folders.find(x => x.id === _ufState.filterId);
+          titleEl.textContent = fl ? fl.name : 'Carpeta';
+        } else {
+          titleEl.textContent = sort === 'project' ? 'Todos los archivos (por proyecto)' : 'Todos los archivos';
+        }
+      }
+      if (countEl) countEl.textContent = String(list.length);
+
+      const container = document.getElementById('ufFilesContainer');
+      if (!container) return;
+      if (list.length === 0) {
+        container.innerHTML = '<div class="flex flex-col items-center justify-center py-16 text-zinc-400 gap-2"><span class="material-symbols-outlined text-[40px] opacity-40">folder_open</span><span class="text-xs font-bold">No hay archivos en esta vista</span><span class="text-[10px]">Arrastra un archivo aquí o muévelo desde otro proyecto.</span></div>';
+        return;
+      }
+
+      if (sort === 'project' && _ufState.filterType === 'all') {
+        const groups = new Map();
+        list.forEach(f => {
+          const pn = _ufProjectName(f.project_id);
+          if (!groups.has(pn)) groups.set(pn, []);
+          groups.get(pn).push(f);
+        });
+        container.innerHTML = Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([gName, items]) => {
+          const body = isGrid
+            ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${items.map(f => _ufRenderFileItem(f, true)).join('')}</div>`
+            : `<div class="space-y-1.5">${items.map(f => _ufRenderFileItem(f, false)).join('')}</div>`;
+          return `<section class="space-y-2">
+            <div class="flex items-center gap-2 pb-1 border-b border-zinc-100">
+              <span class="material-symbols-outlined text-[15px] text-indigo-500">map</span>
+              <h4 class="text-[11px] font-black uppercase tracking-wider text-zinc-700">${_ufEsc(gName)}</h4>
+              <span class="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-zinc-100 text-zinc-500">${items.length}</span>
+            </div>
+            ${body}
+          </section>`;
+        }).join('');
+        return;
+      }
+
+      if (sort === 'name') list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es'));
+      else if (sort === 'type') list.sort((a, b) => String(a.type || '').localeCompare(String(b.type || ''), 'es'));
+      else if (sort === 'date') list.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+      container.innerHTML = isGrid
+        ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${list.map(f => _ufRenderFileItem(f, true)).join('')}</div>`
+        : `<div class="space-y-1.5">${list.map(f => _ufRenderFileItem(f, false)).join('')}</div>`;
+    }
+
+    window.openUserFilesModal = openUserFilesModal;
+    window.closeUserFilesModal = closeUserFilesModal;
+    window.ufRefresh = ufRefresh;
+    window.ufSelectFilter = ufSelectFilter;
+    window.ufSetView = ufSetView;
+    window.ufCreateFolder = ufCreateFolder;
+    window.ufRenameFolder = ufRenameFolder;
+    window.ufDeleteFolder = ufDeleteFolder;
+    window.ufMoveFile = ufMoveFile;
+    window.ufHandleMoveSelect = ufHandleMoveSelect;
+    window.ufDeleteFile = ufDeleteFile;
+    window.ufOnDragStart = ufOnDragStart;
+    window.ufOnDragOver = ufOnDragOver;
+    window.ufOnDragLeave = ufOnDragLeave;
+    window.ufOnDrop = ufOnDrop;
+    window.ufRender = ufRender;
+    window._ufState = _ufState;
+  })();
+  </script>
 </body>
 
 

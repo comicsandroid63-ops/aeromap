@@ -12,14 +12,18 @@ function toValidUuid(val, fallback = null) {
   return fallback;
 }
 
-function normalizeLayerData(data) {
+function normalizeLayerData(data, isUpdate = false) {
   const normalized = { ...data };
   if (normalized.config && !normalized.metadata) {
     normalized.metadata = normalized.config;
   }
   delete normalized.config;
-  normalized.user_id = toValidUuid(normalized.user_id, GUEST_UUID);
-  normalized.project_id = toValidUuid(normalized.project_id, null);
+  if (!isUpdate || Object.prototype.hasOwnProperty.call(normalized, 'user_id')) {
+    normalized.user_id = toValidUuid(normalized.user_id, GUEST_UUID);
+  }
+  if (!isUpdate || Object.prototype.hasOwnProperty.call(normalized, 'project_id')) {
+    normalized.project_id = toValidUuid(normalized.project_id, null);
+  }
   return normalized;
 }
 
@@ -123,7 +127,7 @@ module.exports = async (req, res) => {
     const { id } = req.query;
     if (!id) return res.status(400).json({ error: 'id required' });
     
-    const updateData = normalizeLayerData(req.body);
+    const updateData = normalizeLayerData(req.body, true);
     delete updateData.id;
     
     const fields = [];
