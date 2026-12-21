@@ -33560,6 +33560,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 pane: 'markerPane',
                 offset: [ox, oy]
             });
+            // Forzar renderizado inmediato en el mapa sin necesidad de hacer zoom o mover
+            if (permanent && typeof leafletLayer.openTooltip === 'function') {
+                const onMap = state && state.map && (
+                    state.map.hasLayer(leafletLayer) ||
+                    (layer.mapLayer && state.map.hasLayer(layer.mapLayer))
+                );
+                if (onMap) {
+                    try { leafletLayer.openTooltip(); } catch (_) {}
+                }
+            }
         }
     }
 
@@ -47027,6 +47037,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _updateSymLabelPreview(layer);
       refreshLayerOnMap(layer);
       _runLabelDecollision();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => _runLabelDecollision());
       debouncedSave(layer);
     }
 
