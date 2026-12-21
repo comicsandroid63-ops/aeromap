@@ -21152,7 +21152,10 @@ self.onmessage = async function(e) {
           return;
         }
         const res = await fetch(`/api/layers?project_id=${encodeURIComponent(pid)}`);
-        const layers = await res.json();
+        const allLayers = await res.json();
+        const layers = Array.isArray(allLayers)
+          ? allLayers.filter(L => !(L.config?.hiddenFromActiveLayers || L.metadata?.hiddenFromActiveLayers))
+          : [];
         if (Array.isArray(layers) && layers.length > 0) {
             toast(`Restaurando ${layers.length} capas...`, 'info');
             console.log("[Zima] Restoring total layers:", layers.length);
@@ -32645,6 +32648,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              labelBuffer: layer.labelBuffer,
              labelBufferColor: layer.labelBufferColor,
              labelStyle: layer.labelStyle || null,
+             hiddenFromActiveLayers: Boolean(layer.hiddenFromActiveLayers),
              symbologyType: layer.symbologyType,
              symbologyField: layer.symbologyField,
              symbologyMap: layer.symbologyMap,
@@ -32731,16 +32735,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (layer.mapLayer) state.map.removeLayer(layer.mapLayer);
       if (typeof remove3DLayer === 'function') remove3DLayer(id);
         
-        // BORRAR DE LA BASE DE DATOS
+        // NO borrar de la nube: solo ocultar de Active Layers para que no reaparezca al refrescar
+        layer.hiddenFromActiveLayers = true;
         if (layer.dbId) {
             try {
-                await fetch(`/api/layers?id=${layer.dbId}`, { method: 'DELETE' });
-            } catch(e) { console.error("Error deleting from DB", e); }
-        } else if (layer.storageUrl) {
-            // Deprecated fallback: delete by storage URL (dangerous if multi-layer)
-            try {
-                await fetch(`/api/layers?storage_url=${encodeURIComponent(layer.storageUrl)}`, { method: 'DELETE' });
-            } catch(e) { console.error("Error deleting from DB", e); }
+                await saveLayerToDatabase(layer);
+            } catch(e) { console.error("Error hiding layer from active layers", e); }
         }
 
         state.layers.splice(idx, 1);
@@ -32749,7 +32749,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         updateLayersSidebar();
         updateGeoprocessingDropdowns();
         renderLayersOnMap();
-        toast('Capa eliminada');
+        toast(`Capa "${layer.name}" quitada de Active Layers (conservada en la nube)`);
     }
 
     window.buildNetPointDivIcon = buildNetPointDivIcon;
@@ -43504,26 +43504,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const layer = state.layers.find(l => l.id === id);
       if (!layer) return;
 
-      // Persistence: Remove from database
-      if (layer.dbId || layer.storageUrl || layer.isWMS) {
+      // Persistence: Mantener en la nube/Carpeta, pero ocultar de Active Layers al refrescar
+      layer.hiddenFromActiveLayers = true;
+      if (layer.dbId) {
           try {
-              console.log('Permanently removing persisted layer:', layer.name);
-              let deleteUrl = '/api/layers?';
-              if (layer.dbId) {
-                  deleteUrl += `id=${layer.dbId}`;
-              } else {
-                  // Fallback to storageUrl or forged WMS url
-                  const sUrl = layer.storageUrl || (layer.isWMS ? (layer.wmsUrl + '#' + layer.wmsLayerName) : layer.wmsUrl);
-                  deleteUrl += `storage_url=${encodeURIComponent(sUrl)}`;
-              }
-              
-              await fetch(deleteUrl, { method: 'DELETE' });
-              toast(`Capa "${layer.name}" eliminada de la nube.`);
-              if (layer.dbId) emitLayerRemove(layer.dbId, layer.name);
-          } catch(e) { 
-              console.warn('Could not remove layer from backend:', e);
-              toast('Error al eliminar de la nube (ver consola).', 'error');
+              console.log('Hiding layer from Active Layers (kept in cloud):', layer.name);
+              await saveLayerToDatabase(layer);
+              toast(`Capa "${layer.name}" quitada de Active Layers (conservada en la nube).`);
+              if (typeof emitLayerRemove === 'function') emitLayerRemove(layer.dbId, layer.name);
+          } catch(e) {
+              console.warn('Could not update layer state in backend:', e);
+              toast('Error al actualizar el estado en la nube (ver consola).', 'error');
           }
+      } else {
+          toast(`Capa "${layer.name}" quitada de Active Layers.`);
       }
 
       if (layer._tileLayer) { try { state.map.removeLayer(layer._tileLayer); } catch(e) {} layer._tileLayer = null; }
@@ -94757,11 +94751,37 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _ufState.draggedFileId = null;
     }
 
+    async function ufRestoreToMap(fileId) {
+      const file = _ufState.files.find(x => String(x.id) === String(fileId));
+      if (!file) return;
+      const meta = Object.assign({}, file.metadata || file.config || {});
+      meta.hiddenFromActiveLayers = false;
+      file.metadata = meta;
+      file.config = meta;
+      try {
+        const res = await fetch(`/api/layers?id=${encodeURIComponent(fileId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ metadata: meta })
+        });
+        if (!res.ok) throw new Error('Error al restaurar');
+        if (typeof toast === 'function') toast(`"${file.name}" restaurada a Active Layers`, 'success');
+      } catch (e) {
+        if (typeof toast === 'function') toast('No se pudo restaurar en la nube', 'error');
+      }
+      ufRender();
+    }
+
     function _ufRenderFileItem(f, isGrid) {
       const ico = _ufFileIcon(f);
       const projName = _ufProjectName(f.project_id);
       const fldId = f.metadata?.userFolderId || f.config?.userFolderId || '';
       const fldName = fldId ? (_ufState.folders.find(x => x.id === fldId)?.name || '') : '';
+      const isHiddenFromMap = Boolean(f.metadata?.hiddenFromActiveLayers || f.config?.hiddenFromActiveLayers);
+      const hiddenBadge = isHiddenFromMap ? '<span class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[8.5px] font-bold">Fuera del mapa</span>' : '';
+      const restoreBtn = isHiddenFromMap
+        ? `<button type="button" onclick="ufRestoreToMap('${_ufEsc(f.id)}')" class="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600 cursor-pointer" title="Volver a mostrar en Active Layers"><span class="material-symbols-outlined text-[16px] block">add_circle</span></button>`
+        : '';
       const moveOpts = [
         '<option value="">Mover a...</option>',
         ..._ufState.folders.map(fl => `<option value="folder:${_ufEsc(fl.id)}">📁 ${_ufEsc(fl.name)}</option>`),
@@ -94780,6 +94800,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               <span class="material-symbols-outlined text-[19px]">${ico.icon}</span>
             </div>
             <div class="flex items-center gap-0.5">
+              ${restoreBtn}
               ${dlBtn}
               <button type="button" onclick="ufDeleteFile('${_ufEsc(f.id)}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-400 hover:text-rose-600 cursor-pointer" title="Eliminar"><span class="material-symbols-outlined text-[16px] block">delete</span></button>
             </div>
@@ -94804,9 +94825,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           <div class="text-[9.5px] text-zinc-400 truncate">${_ufEsc(projName)}${fldName ? ` · 📁 ${_ufEsc(fldName)}` : ''} · ${_ufEsc(_ufFmtDate(f.created_at))}</div>
         </div>
         <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-zinc-100 text-zinc-500">${_ufEsc(ico.label)}</span>
+        ${hiddenBadge}
         <select onchange="ufHandleMoveSelect('${_ufEsc(f.id)}', this.value); this.value='';" class="bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[9.5px] font-bold text-zinc-700 outline-none cursor-pointer max-w-[140px]">
           ${moveOpts}
         </select>
+        ${restoreBtn}
         ${dlBtn}
         <button type="button" onclick="ufDeleteFile('${_ufEsc(f.id)}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-zinc-400 hover:text-rose-600 cursor-pointer" title="Eliminar"><span class="material-symbols-outlined text-[16px] block">delete</span></button>
       </div>`;
@@ -94955,6 +94978,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.ufMoveFile = ufMoveFile;
     window.ufHandleMoveSelect = ufHandleMoveSelect;
     window.ufDeleteFile = ufDeleteFile;
+    window.ufRestoreToMap = ufRestoreToMap;
     window.ufOnDragStart = ufOnDragStart;
     window.ufOnDragOver = ufOnDragOver;
     window.ufOnDragLeave = ufOnDragLeave;
