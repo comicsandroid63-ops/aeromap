@@ -12188,6 +12188,20 @@
         <span class="material-symbols-outlined text-zinc-400 text-[20px]">close</span>
       </button>
     </div>
+
+    <!-- Pestañas tipo páginas: Etiquetas (izquierda) | Tipo de Simbología (derecha) -->
+    <div id="symModalTabs" style="display: none" class="grid grid-cols-2 border-b border-zinc-200 bg-zinc-50/80 px-2 pt-2 gap-1 shrink-0">
+      <button type="button" id="symTabBtnLabels" onclick="switchSymbologyTab('labels')"
+        class="py-2 px-2 rounded-t-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border border-b-0 border-transparent text-zinc-500 hover:text-zinc-800 transition-all">
+        <span class="material-symbols-outlined text-[15px]">label</span>
+        <span>Etiquetas</span>
+      </button>
+      <button type="button" id="symTabBtnSymbology" onclick="switchSymbologyTab('symbology')"
+        class="py-2 px-2 rounded-t-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border border-b-0 border-zinc-200 bg-white text-zinc-900 shadow-sm transition-all">
+        <span class="material-symbols-outlined text-[15px]">palette</span>
+        <span>Tipo de Simbología</span>
+      </button>
+    </div>
     
     <div class="p-4 flex-1 overflow-y-auto custom-scrollbar space-y-4">
       <!-- Side Section: Colors -->
@@ -12569,6 +12583,7 @@
         </div>
       </div>
 
+      <div id="symVectorTabContent" class="space-y-4">
       <div class="flex flex-col gap-2">
           <label class="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Tipo de Simbología</label>
           <select id="propSymType" onchange="updatePropSymbology()" class="w-full bg-zinc-100 rounded-xl p-2.5 text-sm font-bold border-none outline-none focus:ring-2 focus:ring-black/5">
@@ -12851,6 +12866,7 @@
               <div><label class="text-[8px] font-bold uppercase text-zinc-500">Organización Puntos (QGIS)</label><select id="symAdvPointArrange" onchange="applyAdvancedLayerRendering()" class="w-full bg-white border border-zinc-200 rounded-lg p-1.5 text-[10px] font-bold"><option value="none">Estándar</option><option value="displacement">Desplazamiento en Anillo</option><option value="cluster">Agrupación (Cluster)</option></select></div>
           </div>
       </details>
+      </div>
 
       <!-- Raster Styling (NEW) -->
       <div id="symRasterUI" style="display: none" class="space-y-4">
@@ -45369,6 +45385,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (layer) openSymbologyModal(layer);
     }
 
+    function switchSymbologyTab(tab) {
+        const isLabels = tab === 'labels';
+        const lblSec = document.getElementById('sideSectionLabels');
+        const vecSec = document.getElementById('symVectorTabContent');
+        const btnLbl = document.getElementById('symTabBtnLabels');
+        const btnSym = document.getElementById('symTabBtnSymbology');
+        if (lblSec) lblSec.style.display = isLabels ? 'block' : 'none';
+        if (vecSec) vecSec.style.display = isLabels ? 'none' : 'block';
+        if (btnLbl) {
+            btnLbl.className = isLabels
+                ? 'py-2 px-2 rounded-t-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border border-b-0 border-zinc-200 bg-white text-indigo-700 shadow-sm transition-all'
+                : 'py-2 px-2 rounded-t-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border border-b-0 border-transparent text-zinc-500 hover:text-zinc-800 transition-all';
+        }
+        if (btnSym) {
+            btnSym.className = !isLabels
+                ? 'py-2 px-2 rounded-t-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border border-b-0 border-zinc-200 bg-white text-zinc-900 shadow-sm transition-all'
+                : 'py-2 px-2 rounded-t-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 border border-b-0 border-transparent text-zinc-500 hover:text-zinc-800 transition-all';
+        }
+    }
+
     function openSymbologyModal(layer) {
         const panel = document.getElementById('symbologyPanel');
         document.getElementById('symModalTitle').textContent = `Simbología: ${layer.name}`;
@@ -45377,10 +45413,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         document.getElementById('sideSectionOpacity').style.display = 'none';
         document.getElementById('sideSectionLinewidth').style.display = 'none';
         document.getElementById('sideSectionLabels').style.display = 'none';
+        const $symTabs = document.getElementById('symModalTabs');
+        const $vecWrap = document.getElementById('symVectorTabContent');
         
         const $typeControl = document.getElementById('propSymType').parentElement;
         
         if (layer.type === 'vector') {
+            if ($symTabs) $symTabs.style.display = 'grid';
             $typeControl.style.display = 'flex';
             const $symType = document.getElementById('propSymType');
             $symType.value = layer.symbologyType || 'single';
@@ -45403,11 +45442,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const $adv = document.getElementById('symAdvRenderingBox'); if ($adv) $adv.style.display = 'block';
             if (typeof window.populateAdvSymbologyDropdowns === 'function') window.populateAdvSymbologyDropdowns(layer, layerFields);
             const $lblSec = document.getElementById('sideSectionLabels');
-            if ($lblSec) {
-                $lblSec.style.display = 'block';
-                _populateSymLabelControls(layer, layerFields);
-            }
+            if ($lblSec) _populateSymLabelControls(layer, layerFields);
+            switchSymbologyTab('symbology');
         } else {
+            if ($symTabs) $symTabs.style.display = 'none';
+            if ($vecWrap) $vecWrap.style.display = 'none';
             $typeControl.style.display = 'none';
             document.getElementById('symSingleUI').style.display = 'none';
             document.getElementById('symCategorizedUI').style.display = 'none';
