@@ -33316,14 +33316,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const ls = layer.labelStyle || {};
         const bgHex = layer.labelBufferColor || '#ffffff';
         const bgHex2 = ls.bgColor2 || '#e2e8f0';
-        const bgOp = ls.bgOpacity !== undefined ? ls.bgOpacity : 1;
-        const padX = ls.padX !== undefined ? ls.padX : 6;
-        const padY = ls.padY !== undefined ? ls.padY : 2;
+        const rawBgOp = Number(ls.bgOpacity);
+        const bgOp = Number.isFinite(rawBgOp) ? Math.max(0, Math.min(1, rawBgOp)) : 1;
+        const padX = Number.isFinite(Number(ls.padX)) ? Math.max(0, Number(ls.padX)) : 6;
+        const padY = Number.isFinite(Number(ls.padY)) ? Math.max(0, Number(ls.padY)) : 2;
         const shape = ls.shape || 'rect';
-        const rad = shape === 'pill' ? 999 : (ls.radius !== undefined ? ls.radius : 4);
+        const rad = shape === 'pill' ? 999 : (Number.isFinite(Number(ls.radius)) ? Math.max(0, Number(ls.radius)) : 4);
         const bCol = ls.borderColor || '#cbd5e1';
-        const bOp = ls.borderOpacity !== undefined ? ls.borderOpacity : 1;
-        const bW = ls.borderWidth !== undefined ? parseFloat(ls.borderWidth) : 0;
+        const rawBOp = Number(ls.borderOpacity);
+        const bOp = Number.isFinite(rawBOp) ? Math.max(0, Math.min(1, rawBOp)) : 1;
+        const bW = Number.isFinite(Number(ls.borderWidth)) ? Math.max(0, parseFloat(ls.borderWidth)) : 0;
         const bStyle = ls.borderStyle || 'solid';
         const blur = parseFloat(ls.blur || 0) || 0;
         let shadowCss = 'none';
@@ -33527,10 +33529,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (ls.hideZero && rawStr.trim() !== '' && Number.isFinite(Number(rawStr)) && Number(rawStr) === 0) return;
 
             const mode = ls.displayMode || 'always';
-            const z = (state && state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
-            const minZ = ls.minZoom !== undefined ? Number(ls.minZoom) : 0;
-            const maxZ = ls.maxZoom !== undefined ? Number(ls.maxZoom) : 24;
-            if (z < minZ || z > maxZ) return;
+            if (mode === 'zoom') {
+                const z = (state && state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
+                const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
+                const maxZ = Number.isFinite(Number(ls.maxZoom)) ? Number(ls.maxZoom) : 24;
+                if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
+            }
             if (mode === 'selected' && !feature.properties?._selected) return;
 
             const formatted = _formatLabelText(layer, rawVal, feature.properties);
@@ -33539,7 +33543,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const style = _buildLabelStyleCss(layer);
             const ox = mode === 'centroid' ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
             const oy = mode === 'centroid' ? 0 : (parseInt(ls.offsetY || 0, 10) || 0);
-            const op = ls.opacity !== undefined ? ls.opacity : 0.95;
+            const rawOp = Number(ls.opacity);
+            const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
             const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
             const decolAttr = mode === 'decollide' ? ' data-decollide="1"' : '';
             const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
@@ -46880,8 +46885,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         badge:   { labelColor: '#ffffff', labelFont: 'Inter', labelSize: 11, labelWeight: 'bold', labelItalic: false, labelBuffer: true, labelBufferColor: '#0f172a', ls: { halo: false, bgOpacity: 1, bgGrad: false, shape: 'rect', borderColor: '#334155', borderWidth: 0, borderStyle: 'solid', radius: 6, padX: 8, padY: 3, blur: 2, shadow: 'strong', underline: false, smallCaps: false, letterSpacing: 0.5, weightNum: '700' } },
         pill:    { labelColor: '#18181b', labelFont: 'Poppins', labelSize: 11, labelWeight: 'bold', labelItalic: false, labelBuffer: true, labelBufferColor: '#ffffff', ls: { halo: false, bgOpacity: 1, bgGrad: false, shape: 'pill', borderColor: '#e4e4e7', borderWidth: 0, borderStyle: 'solid', radius: 18, padX: 10, padY: 3, blur: 0, shadow: 'soft', underline: false, smallCaps: false, letterSpacing: 0, weightNum: '700' } },
         vintage: { labelColor: '#451a03', labelFont: 'Merriweather', labelSize: 11, labelWeight: 'bold', labelItalic: true, labelBuffer: true, labelBufferColor: '#fef3c7', ls: { halo: false, bgOpacity: 1, bgGrad: false, shape: 'rect', borderColor: '#b45309', borderWidth: 1.5, borderStyle: 'solid', radius: 3, padX: 7, padY: 2, blur: 0, shadow: 'soft', underline: false, smallCaps: false, letterSpacing: 0.5, weightNum: '700' } },
-        neon:    { labelColor: '#67e8f9', labelFont: 'Oswald', labelSize: 12, labelWeight: 'bold', labelItalic: false, labelBuffer: true, labelBufferColor: '#082f49', ls: { halo: false, bgOpacity: 0.85, bgGrad: false, shape: 'rect', borderColor: '#22d3ee', borderWidth: 1.5, borderStyle: 'solid', radius: 6, padX: 8, padY: 2, blur: 4, shadow: 'glow', underline: false, smallCaps: false, letterSpacing: 1, weightNum: '700' } },
-        outline: { labelColor: '#0f172a', labelFont: 'Montserrat', labelSize: 12, labelWeight: 'bold', labelItalic: false, labelBuffer: false, labelBufferColor: '#ffffff', ls: { halo: true, haloMode: 'halo', haloColor: '#ffffff', haloWidth: 2.5, bgOpacity: 0, borderWidth: 0, radius: 0, padX: 0, padY: 0, blur: 0, shadow: 'none', underline: false, smallCaps: false, letterSpacing: 0.5, weightNum: '700' } }
+        neon:    { labelColor: '#67e8f9', labelFont: 'Oswald', labelSize: 12, labelWeight: 'bold', labelItalic: false, labelBuffer: true, labelBufferColor: '#082f49', ls: { halo: false, bgOpacity: 1, bgGrad: false, shape: 'rect', borderColor: '#22d3ee', borderWidth: 1.5, borderStyle: 'solid', radius: 6, padX: 8, padY: 2, blur: 4, shadow: 'glow', underline: false, smallCaps: false, letterSpacing: 1, weightNum: '700' } },
+        outline: { labelColor: '#0f172a', labelFont: 'Montserrat', labelSize: 12, labelWeight: 'bold', labelItalic: false, labelBuffer: false, labelBufferColor: '#ffffff', ls: { halo: true, haloMode: 'halo', haloColor: '#ffffff', haloWidth: 2.5, bgOpacity: 1, borderWidth: 0, radius: 0, padX: 0, padY: 0, blur: 0, shadow: 'none', underline: false, smallCaps: false, letterSpacing: 0.5, weightNum: '700' } }
       };
       const pr = presets[key];
       if (!pr) return;
@@ -46909,20 +46914,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (!layer) return;
 
       const gV = (id, fb) => { const el = document.getElementById(id); return el ? el.value : fb; };
+      const gInt = (id, fb) => { const n = parseInt(gV(id, String(fb)), 10); return Number.isFinite(n) ? n : fb; };
       const gNV = (baseId, fb) => {
         const num = document.getElementById(baseId + 'Num');
         if (num && num.value !== '' && Number.isFinite(Number(num.value))) return num.value;
         const rng = document.getElementById(baseId);
-        return rng ? rng.value : fb;
+        return (rng && rng.value !== '' && Number.isFinite(Number(rng.value))) ? rng.value : fb;
       };
       const gC = (id, fb) => { const el = document.getElementById(id); return el ? el.checked : fb; };
       const sT = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
       const prevField = layer.labelField || '';
-      const newField = gV('propLabelField', '');
+      let newField = gV('propLabelField', '');
+      const wantsShow = gC('propShowLabels', false);
+      const tplVal = gV('propLabelTemplate', '');
+      if (wantsShow && !newField && !String(tplVal).trim()) {
+        const { fields } = _collectVectorLabelFields(_getVectorLayerFeatures(layer));
+        if (fields.length > 0) {
+          newField = fields[0];
+          const selF = document.getElementById('propLabelField');
+          if (selF) selF.value = newField;
+        }
+      }
       const fieldChanged = newField !== prevField;
 
-      layer.showLabels = gC('propShowLabels', false);
+      layer.showLabels = wantsShow;
       layer.labelField = newField;
       layer.labelSize = Math.max(1, parseFloat(gNV('propLabelSize', '11')) || 11);
       layer.labelColor = gV('propLabelColor', '#000000');
@@ -46938,14 +46954,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const prevLs = layer.labelStyle || {};
       const ls = {
         displayMode: gV('propLabelDisplayMode', prevLs.displayMode || 'always'),
-        template: gV('propLabelTemplate', ''),
+        template: tplVal,
         prefix: gV('propLabelPrefix', ''),
         suffix: gV('propLabelSuffix', ''),
         replaceFrom: gV('propLabelReplaceFrom', ''),
         replaceTo: gV('propLabelReplaceTo', ''),
         transform: gV('propLabelTransform', 'none'),
         decimals: gV('propLabelDecimals', 'auto'),
-        maxChars: parseInt(gV('propLabelMaxChars', '0'), 10) || 0,
+        maxChars: Math.max(0, gInt('propLabelMaxChars', 0)),
         thousands: gC('propLabelThousands', false),
         compactNum: gC('propLabelCompactNum', false),
         hideZero: gC('propLabelHideZero', false),
@@ -46956,20 +46972,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         overline: gC('propLabelOverline', false),
         smallCaps: Boolean(prevLs.smallCaps),
         letterSpacing: parseFloat(gNV('propLabelLetterSpacing', '0')) || 0,
-        lineHeight: parseFloat(gNV('propLabelLineHeight', '1.25')) || 1.25,
+        lineHeight: Math.max(0.5, parseFloat(gNV('propLabelLineHeight', '1.25')) || 1.25),
         skewX: parseFloat(gNV('propLabelSkewX', '0')) || 0,
-        scaleX: parseFloat(gNV('propLabelScaleX', '100')) || 100,
+        scaleX: Math.max(10, parseFloat(gNV('propLabelScaleX', '100')) || 100),
         align: gV('propLabelAlign', 'center'),
         wrap: gC('propLabelWrap', false),
-        maxWidth: parseInt(gNV('propLabelMaxWidth', '160'), 10) || 160,
-        opacity: (parseInt(gV('propLabelOpacity', '100'), 10) ?? 100) / 100,
+        maxWidth: Math.max(10, parseInt(gNV('propLabelMaxWidth', '160'), 10) || 160),
+        opacity: Math.max(0, Math.min(1, gInt('propLabelOpacity', 100) / 100)),
         halo: gC('propLabelHalo', false),
         haloMode: gV('propLabelHaloMode', 'halo'),
         haloColor: gV('propLabelHaloColor', '#ffffff'),
-        haloWidth: parseFloat(gNV('propLabelHaloWidth', '2')) || 0,
+        haloWidth: Math.max(0, parseFloat(gNV('propLabelHaloWidth', '2')) || 0),
         textShadow: gC('propLabelTextShadow', false),
         textShadowColor: gV('propLabelTextShadowColor', '#000000'),
-        textShadowBlur: parseFloat(gV('propLabelTextShadowBlur', '3')) || 0,
+        textShadowBlur: Math.max(0, parseFloat(gV('propLabelTextShadowBlur', '3')) || 0),
         textShadowX: parseFloat(gV('propLabelTextShadowX', '1')) || 0,
         textShadowY: parseFloat(gV('propLabelTextShadowY', '1')) || 0,
         shape: gV('propLabelShape', 'rect'),
@@ -46977,23 +46993,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         bgGrad: gC('propLabelBgGrad', false),
         bgColor2: gV('propLabelBgColor2', '#e2e8f0'),
         bgGradAngle: parseFloat(gV('propLabelBgGradAngle', '135')) || 0,
-        bgOpacity: (parseInt(gV('propLabelBgOpacity', '100'), 10) ?? 100) / 100,
+        bgOpacity: Math.max(0, Math.min(1, gInt('propLabelBgOpacity', 100) / 100)),
         borderColor: gV('propLabelBorderColor', '#cbd5e1'),
-        borderOpacity: (parseInt(gV('propLabelBorderOpacity', '100'), 10) ?? 100) / 100,
-        bannerWidth: parseFloat(gV('propLabelBannerWidth', '3')) || 0,
+        borderOpacity: Math.max(0, Math.min(1, gInt('propLabelBorderOpacity', 100) / 100)),
+        bannerWidth: Math.max(0, parseFloat(gV('propLabelBannerWidth', '3')) || 0),
         bannerColor: gV('propLabelBannerColor', '#4f46e5'),
-        borderWidth: parseFloat(gNV('propLabelBorderWidth', '0')) || 0,
-        radius: parseInt(gNV('propLabelRadius', '4'), 10) || 0,
-        blur: parseInt(gNV('propLabelBlur', '0'), 10) || 0,
+        borderWidth: Math.max(0, parseFloat(gNV('propLabelBorderWidth', '0')) || 0),
+        radius: Math.max(0, parseInt(gNV('propLabelRadius', '4'), 10) || 0),
+        blur: Math.max(0, parseInt(gNV('propLabelBlur', '0'), 10) || 0),
         shadow: gV('propLabelShadow', 'none'),
-        padX: parseInt(gNV('propLabelPadX', '6'), 10) || 0,
-        padY: parseInt(gNV('propLabelPadY', '2'), 10) || 0,
+        padX: Math.max(0, parseInt(gNV('propLabelPadX', '6'), 10) || 0),
+        padY: Math.max(0, parseInt(gNV('propLabelPadY', '2'), 10) || 0),
         rotation: parseFloat(gNV('propLabelRotation', '0')) || 0,
         offsetX: parseFloat(gNV('propLabelOffsetX', '0')) || 0,
         offsetY: parseFloat(gNV('propLabelOffsetY', '0')) || 0,
-        minZoom: parseInt(gV('propLabelMinZoom', '0'), 10) || 0,
-        maxZoom: parseInt(gV('propLabelMaxZoom', '24'), 10) || 24,
-        priority: parseInt(gV('propLabelPriority', '0'), 10) || 0,
+        minZoom: Math.max(0, gInt('propLabelMinZoom', 0)),
+        maxZoom: Math.max(0, gInt('propLabelMaxZoom', 24)),
+        priority: gInt('propLabelPriority', 0),
         hiddenValues: fieldChanged ? [] : (Array.isArray(prevLs.hiddenValues) ? prevLs.hiddenValues.slice() : [])
       };
       layer.labelStyle = ls;
