@@ -12382,6 +12382,16 @@
             <label class="text-[7px] font-bold text-zinc-500 uppercase">Campo de Etiqueta</label>
             <select id="propLabelField" onchange="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold outline-none"></select>
           </div>
+          <div id="symLabelValuesWrap" class="rounded-lg bg-zinc-50 border border-zinc-200/80 p-1.5 space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[7px] font-black text-zinc-500 uppercase tracking-wide">Etiquetas visibles</span>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="setAllSymLabelValues(true)" class="px-1.5 py-0.5 rounded bg-white border border-zinc-200 hover:bg-zinc-100 text-[7px] font-bold text-zinc-700">Todas</button>
+                <button type="button" onclick="setAllSymLabelValues(false)" class="px-1.5 py-0.5 rounded bg-white border border-zinc-200 hover:bg-zinc-100 text-[7px] font-bold text-zinc-700">Ninguna</button>
+              </div>
+            </div>
+            <div id="symLabelValuesList" class="max-h-28 overflow-y-auto space-y-0.5 pr-0.5 text-[9px] text-zinc-700"></div>
+          </div>
           <div class="grid grid-cols-2 gap-1.5">
             <div>
               <label class="text-[7px] font-bold text-zinc-500 uppercase block">Prefijo</label>
@@ -32970,11 +32980,60 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         `;
     }
 
+    const _LABEL_INTERNAL_KEYS = new Set([
+        '_netOverlay', '_selected', 'stroke', 'stroke-width', 'dash-array', 'line-cap', 'opacity',
+        'pointColor', 'pointColor2', 'pointFillMode', 'pointOpacity', 'pointBorderColor',
+        'pointBorderWidth', 'pointSize', 'pointShape', 'pointShadow', 'pointTextColor',
+        'pointLabelMode', 'pointExtLabel', 'pointExtPrefix', 'pointExtPos', 'pointExtBg',
+        'pointExtTextColor', 'pointExtSize'
+    ]);
+
+    function _getVectorLayerFeatures(layer) {
+        if (!layer || !layer.geoJson) return [];
+        if (Array.isArray(layer.geoJson)) return layer.geoJson.flatMap(g => (g && Array.isArray(g.features)) ? g.features : []);
+        return Array.isArray(layer.geoJson.features) ? layer.geoJson.features : [];
+    }
+
+    function _collectVectorLabelFields(features) {
+        const allSet = new Set();
+        const filteredSet = new Set();
+        const samples = {};
+        if (Array.isArray(features)) {
+            for (let i = 0; i < features.length; i++) {
+                const p = features[i] && features[i].properties;
+                if (!p || typeof p !== 'object') continue;
+                if (p._netOverlay) continue;
+                const keys = Object.keys(p);
+                for (let j = 0; j < keys.length; j++) {
+                    const k = keys[j];
+                    allSet.add(k);
+                    if (!k.startsWith('_') && !_LABEL_INTERNAL_KEYS.has(k)) {
+                        filteredSet.add(k);
+                    }
+                    if (samples[k] === undefined && p[k] !== undefined && p[k] !== null && String(p[k]).trim() !== '') {
+                        const s = String(p[k]).trim();
+                        samples[k] = s.length > 26 ? s.slice(0, 26) + '…' : s;
+                    }
+                }
+            }
+        }
+        const allFields = Array.from(allSet);
+        const fields = filteredSet.size > 0 ? Array.from(filteredSet) : allFields;
+        return { fields, allFields, samples };
+    }
+
+    function _escHtmlLbl(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     function applyLabelToFeature(layer, feature, leafletLayer) {
         if (leafletLayer.getTooltip()) leafletLayer.unbindTooltip();
+        if (feature && feature.properties && feature.properties._netOverlay) return;
 
-        if (layer.showLabels && layer.labelField && feature.properties && feature.properties[layer.labelField] !== undefined && feature.properties[layer.labelField] !== null && String(feature.properties[layer.labelField]) !== '') {
+        if (layer.showLabels && layer.labelField && feature && feature.properties && feature.properties[layer.labelField] !== undefined && feature.properties[layer.labelField] !== null && String(feature.properties[layer.labelField]) !== '') {
             const ls = layer.labelStyle || {};
+            const rawStr = String(feature.properties[layer.labelField]);
+            if (Array.isArray(ls.hiddenValues) && ls.hiddenValues.includes(rawStr)) return;
             const z = (state && state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
             const minZ = ls.minZoom !== undefined ? Number(ls.minZoom) : 0;
             const maxZ = ls.maxZoom !== undefined ? Number(ls.maxZoom) : 24;
@@ -45424,13 +45483,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const $symType = document.getElementById('propSymType');
             $symType.value = layer.symbologyType || 'single';
             
-            const layerFeatures = layer.geoJson?.features || (Array.isArray(layer.geoJson) ? layer.geoJson[0]?.features : []) || [];
-            const layerFields = layerFeatures.length > 0 ? Object.keys(layerFeatures[0].properties) : [];
+            const layerFeatures = _getVectorLayerFeatures(layer);
+            const { fields: layerFields, samples: labelSamples } = _collectVectorLabelFields(layerFeatures);
             
-            document.getElementById('propSymField').innerHTML = layerFields.map(f => `<option value="${f}" ${layer.symbologyField === f ? 'selected' : ''}>${f}</option>`).join('');
-            document.getElementById('propGradField').innerHTML = layerFields.map(f => `<option value="${f}" ${layer.symbologyField === f ? 'selected' : ''}>${f}</option>`).join('');
+            document.getElementById('propSymField').innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.symbologyField === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
+            document.getElementById('propGradField').innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.symbologyField === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
             const $propF = document.getElementById('propProportionalField');
-            if ($propF) $propF.innerHTML = layerFields.map(f => `<option value="${f}" ${layer.proportionalConfig?.field === f ? 'selected' : ''}>${f}</option>`).join('');
+            if ($propF) $propF.innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.proportionalConfig?.field === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
             const sf = document.getElementById('symSingleFill'); if (sf) sf.value = layer.color || '#38bdf8';
             const ss = document.getElementById('symSingleStroke'); if (ss) ss.value = layer.strokeColor || '#0f172a';
             const sw = document.getElementById('symSingleWeight'); if (sw) { sw.value = layer.strokeWidth || 1.5; const swv = document.getElementById('symSingleWeightVal'); if (swv) swv.textContent = (layer.strokeWidth || 1.5) + 'px'; }
@@ -45442,7 +45501,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const $adv = document.getElementById('symAdvRenderingBox'); if ($adv) $adv.style.display = 'block';
             if (typeof window.populateAdvSymbologyDropdowns === 'function') window.populateAdvSymbologyDropdowns(layer, layerFields);
             const $lblSec = document.getElementById('sideSectionLabels');
-            if ($lblSec) _populateSymLabelControls(layer, layerFields);
+            if ($lblSec) _populateSymLabelControls(layer, layerFields, labelSamples);
             switchSymbologyTab('symbology');
         } else {
             if ($symTabs) $symTabs.style.display = 'none';
@@ -45719,12 +45778,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         syncLayerOrder();
     }
 
-    function _populateSymLabelControls(layer, layerFields) {
+    function _populateSymLabelControls(layer, layerFields, samples) {
       const ls = layer.labelStyle || {};
+      if (!layerFields || !samples) {
+        const collected = _collectVectorLabelFields(_getVectorLayerFeatures(layer));
+        if (!layerFields) layerFields = collected.fields;
+        if (!samples) samples = collected.samples;
+      }
       const selF = document.getElementById('propLabelField');
       if (selF) {
-        const curField = layer.labelField || (layerFields && layerFields[0]) || '';
-        selF.innerHTML = (layerFields || []).map(f => `<option value="${f}" ${curField === f ? 'selected' : ''}>${f}</option>`).join('');
+        const curField = layer.labelField || '';
+        const placeholder = `<option value="" ${!curField ? 'selected' : ''}>-- Seleccionar campo --</option>`;
+        const opts = (layerFields || []).map(f => {
+          const sampleTxt = (samples && samples[f] !== undefined) ? ` — ${samples[f]}` : '';
+          return `<option value="${_escHtmlLbl(f)}" ${curField === f ? 'selected' : ''}>${_escHtmlLbl(f + sampleTxt)}</option>`;
+        }).join('');
+        selF.innerHTML = placeholder + opts;
       }
       const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
       const setC = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
@@ -45772,17 +45841,82 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       syncBtn('btnLabelBold', layer.labelWeight === 'bold');
       syncBtn('btnLabelItalic', Boolean(layer.labelItalic));
       syncBtn('btnLabelUnderline', Boolean(ls.underline));
+      _renderSymLabelValuesChecklist(layer);
       _updateSymLabelPreview(layer);
+    }
+
+    function _getUniqueLabelValues(layer) {
+      const counts = new Map();
+      const field = layer && layer.labelField;
+      if (!field) return [];
+      const feats = _getVectorLayerFeatures(layer);
+      for (let i = 0; i < feats.length; i++) {
+        const p = feats[i] && feats[i].properties;
+        if (!p || p._netOverlay) continue;
+        const v = p[field];
+        if (v === undefined || v === null || String(v) === '') continue;
+        const s = String(v);
+        counts.set(s, (counts.get(s) || 0) + 1);
+      }
+      return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }));
+    }
+
+    function _renderSymLabelValuesChecklist(layer) {
+      const list = document.getElementById('symLabelValuesList');
+      if (!list) return;
+      if (!layer || !layer.labelField) {
+        list.innerHTML = '<div class="text-[8px] text-zinc-400 italic py-1 px-0.5">Selecciona un campo para elegir qué etiquetas mostrar.</div>';
+        return;
+      }
+      const entries = _getUniqueLabelValues(layer);
+      if (entries.length === 0) {
+        list.innerHTML = '<div class="text-[8px] text-zinc-400 italic py-1 px-0.5">Sin valores disponibles para este campo.</div>';
+        return;
+      }
+      const hidden = new Set(Array.isArray(layer.labelStyle?.hiddenValues) ? layer.labelStyle.hiddenValues : []);
+      list.innerHTML = entries.map(([val, cnt]) => {
+        const checked = !hidden.has(val) ? 'checked' : '';
+        const badge = cnt > 1 ? `<span class="text-[7.5px] text-zinc-400 font-bold ml-auto">${cnt}</span>` : '';
+        return `<label class="flex items-center gap-1.5 px-1 py-0.5 rounded hover:bg-white cursor-pointer select-none">
+          <input type="checkbox" ${checked} data-val="${_escHtmlLbl(val)}" onchange="toggleSymLabelValue(this.dataset.val, this.checked)" class="w-3 h-3 rounded accent-indigo-600 cursor-pointer shrink-0" />
+          <span class="truncate font-semibold text-zinc-700">${_escHtmlLbl(val)}</span>
+          ${badge}
+        </label>`;
+      }).join('');
+    }
+
+    function toggleSymLabelValue(val, checked) {
+      const layer = state.layers.find(l => l.id === state.selectedLayerId);
+      if (!layer) return;
+      layer.labelStyle = layer.labelStyle || {};
+      const hidden = new Set(Array.isArray(layer.labelStyle.hiddenValues) ? layer.labelStyle.hiddenValues : []);
+      if (checked) hidden.delete(val);
+      else hidden.add(val);
+      layer.labelStyle.hiddenValues = Array.from(hidden);
+      refreshLayerOnMap(layer);
+      debouncedSave(layer);
+    }
+
+    function setAllSymLabelValues(showAll) {
+      const layer = state.layers.find(l => l.id === state.selectedLayerId);
+      if (!layer) return;
+      layer.labelStyle = layer.labelStyle || {};
+      layer.labelStyle.hiddenValues = showAll ? [] : _getUniqueLabelValues(layer).map(([v]) => v);
+      _renderSymLabelValuesChecklist(layer);
+      refreshLayerOnMap(layer);
+      debouncedSave(layer);
     }
 
     function _updateSymLabelPreview(layer) {
       const pv = document.getElementById('symLabelPreviewText');
       if (!pv || !layer) return;
       pv.style.cssText = _buildLabelStyleCss(layer);
-      const sampleFeat = layer.geoJson?.features?.[0];
-      const raw = (layer.labelField && sampleFeat?.properties?.[layer.labelField] !== undefined)
-        ? sampleFeat.properties[layer.labelField]
-        : 'Ejemplo 123';
+      const feats = _getVectorLayerFeatures(layer);
+      let raw = 'Ejemplo 123';
+      if (layer.labelField) {
+        const match = feats.find(f => f && f.properties && !f.properties._netOverlay && f.properties[layer.labelField] !== undefined && f.properties[layer.labelField] !== null && String(f.properties[layer.labelField]) !== '');
+        if (match) raw = match.properties[layer.labelField];
+      }
       pv.textContent = _formatLabelText(layer, raw);
       pv.style.opacity = String((layer.labelStyle?.opacity !== undefined) ? layer.labelStyle.opacity : 0.95);
     }
@@ -45809,12 +45943,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.labelBuffer = pr.labelBuffer;
       layer.labelBufferColor = pr.labelBufferColor;
       layer.labelStyle = Object.assign({}, layer.labelStyle || {}, pr.ls);
-      const features = layer.geoJson?.features || [];
-      if (!layer.labelField && features.length && features[0].properties) {
-        layer.labelField = Object.keys(features[0].properties)[0];
+      const { fields: layerFields, samples } = _collectVectorLabelFields(_getVectorLayerFeatures(layer));
+      if (!layer.labelField && layerFields.length > 0) {
+        layer.labelField = layerFields[0];
       }
-      const layerFields = features.length && features[0].properties ? Object.keys(features[0].properties) : [];
-      _populateSymLabelControls(layer, layerFields);
+      _populateSymLabelControls(layer, layerFields, samples);
       refreshLayerOnMap(layer);
       debouncedSave(layer);
     }
@@ -45827,8 +45960,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const gC = (id, fb) => { const el = document.getElementById(id); return el ? el.checked : fb; };
       const sT = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
+      const prevField = layer.labelField || '';
+      const newField = gV('propLabelField', '');
+      const fieldChanged = newField !== prevField;
+
       layer.showLabels = gC('propShowLabels', false);
-      layer.labelField = gV('propLabelField', layer.labelField || '');
+      layer.labelField = newField;
       layer.labelSize = parseInt(gV('propLabelSize', '11'), 10) || 11;
       layer.labelColor = gV('propLabelColor', '#000000');
       layer.labelPos = gV('propLabelPos', 'center');
@@ -45860,7 +45997,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         offsetX: parseInt(gV('propLabelOffsetX', '0'), 10) || 0,
         offsetY: parseInt(gV('propLabelOffsetY', '0'), 10) || 0,
         minZoom: parseInt(gV('propLabelMinZoom', '0'), 10) || 0,
-        maxZoom: parseInt(gV('propLabelMaxZoom', '24'), 10) || 24
+        maxZoom: parseInt(gV('propLabelMaxZoom', '24'), 10) || 24,
+        hiddenValues: fieldChanged ? [] : (Array.isArray(prevLs.hiddenValues) ? prevLs.hiddenValues.slice() : [])
       };
       layer.labelStyle = ls;
 
@@ -45879,6 +46017,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       sT('labelMinZVal', String(ls.minZoom));
       sT('labelMaxZVal', String(ls.maxZoom));
 
+      if (fieldChanged) _renderSymLabelValuesChecklist(layer);
       _updateSymLabelPreview(layer);
       refreshLayerOnMap(layer);
       debouncedSave(layer);
