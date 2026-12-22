@@ -5115,16 +5115,21 @@
       </div>
     </div>
 
-    <!-- Quick Tabs (compacto, sin scroll infinito) -->
-    <div class="px-4 pt-2 pb-1.5 bg-zinc-50/80 border-b border-zinc-200/70 grid grid-cols-4 gap-1" id="fvStyleTabs">
+    <!-- Quick Tabs (unificado: Borde, Relleno, Simbología, Etiquetas, Forma/Pt, Convertir) -->
+    <div class="px-4 pt-2 pb-1.5 bg-zinc-50/80 border-b border-zinc-200/70 grid grid-cols-3 gap-1" id="fvStyleTabs">
       <button type="button" data-tab="stroke" onclick="switchFloatingVectorTab('stroke')" class="py-1 px-1 rounded-lg text-[8px] font-black uppercase bg-indigo-600 text-white border border-indigo-600 transition-colors">Borde</button>
       <button type="button" data-tab="fill" onclick="switchFloatingVectorTab('fill')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Relleno</button>
+      <button type="button" data-tab="symbology" onclick="switchFloatingVectorTab('symbology')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Simbología</button>
+      <button type="button" data-tab="labels" onclick="switchFloatingVectorTab('labels')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Etiquetas</button>
       <button type="button" data-tab="extra" onclick="switchFloatingVectorTab('extra')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Forma/Pt</button>
       <button type="button" data-tab="convert" onclick="switchFloatingVectorTab('convert')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Convertir</button>
     </div>
 
     <!-- Scrollable Controls -->
     <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3 custom-scrollbar text-[11px]">
+      <!-- Contenedores unificados para Simbología y Etiquetas -->
+      <div id="fvTabSymbology" style="display: none;" class="space-y-3"></div>
+      <div id="fvTabLabels" style="display: none;" class="space-y-2"></div>
 
       <!-- SECCIÓN 1: TRAZO Y BORDE -->
       <div id="fvTabStroke" class="space-y-2.5">
@@ -34599,6 +34604,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (panel) panel.style.display = 'none';
       const adv = document.getElementById('pointChartAdvancedWindow');
       if (adv) adv.style.display = 'none';
+      if (typeof closeSymLabelFontModal === 'function') closeSymLabelFontModal();
+      if (typeof closeSymLabelAdvModal === 'function') closeSymLabelAdvModal();
       _currentFloatingVectorLayerId = null;
     }
 
@@ -34623,9 +34630,64 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       return state.layers.find(l => l.id === _currentFloatingVectorLayerId);
     }
 
+    function _mountVectorSymbologyIntoFV(layer) {
+      if (!layer || layer.type !== 'vector') return;
+      state.selectedLayerId = layer.id;
+      const symWrap = document.getElementById('symVectorTabContent');
+      const symSlot = document.getElementById('fvTabSymbology');
+      if (symWrap && symSlot && symWrap.parentElement !== symSlot) {
+        symSlot.appendChild(symWrap);
+      }
+      const advBox = document.getElementById('symAdvRenderingBox');
+      if (advBox && symSlot && advBox.parentElement !== symSlot) {
+        symSlot.appendChild(advBox);
+      }
+      const lblSec = document.getElementById('sideSectionLabels');
+      const lblSlot = document.getElementById('fvTabLabels');
+      if (lblSec && lblSlot && lblSec.parentElement !== lblSlot) {
+        lblSlot.appendChild(lblSec);
+      }
+
+      const layerFeatures = _getVectorLayerFeatures(layer);
+      const { fields: layerFields, samples: labelSamples } = _collectVectorLabelFields(layerFeatures);
+      const $symType = document.getElementById('propSymType');
+      if ($symType) {
+        $symType.value = layer.symbologyType || 'single';
+        if ($symType.parentElement) $symType.parentElement.style.display = 'flex';
+      }
+      const $pf = document.getElementById('propSymField');
+      if ($pf) $pf.innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.symbologyField === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
+      const $gf = document.getElementById('propGradField');
+      if ($gf) $gf.innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.symbologyField === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
+      const $propF = document.getElementById('propProportionalField');
+      if ($propF) $propF.innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.proportionalConfig?.field === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
+      const sf = document.getElementById('symSingleFill'); if (sf) sf.value = layer.color || '#38bdf8';
+      const ss = document.getElementById('symSingleStroke'); if (ss) ss.value = layer.strokeColor || '#0f172a';
+      const sw = document.getElementById('symSingleWeight'); if (sw) { sw.value = layer.strokeWidth || 1.5; const swv = document.getElementById('symSingleWeightVal'); if (swv) swv.textContent = (layer.strokeWidth || 1.5) + 'px'; }
+      const so = document.getElementById('symSingleOpacity'); if (so) { const ov = Math.round((layer.fillOpacity ?? 1) * 100); so.value = ov; const sov = document.getElementById('symSingleOpVal'); if (sov) sov.textContent = ov + '%'; }
+      const sd = document.getElementById('symSingleDash'); if (sd) sd.value = layer.dashArray || '';
+      const sp = document.getElementById('symSinglePointSize'); if (sp) { sp.value = layer.pointSize || 6; const spv = document.getElementById('symSinglePtVal'); if (spv) spv.textContent = (layer.pointSize || 6) + 'px'; }
+      if (advBox) advBox.style.display = 'block';
+      if (symWrap) symWrap.style.display = 'block';
+      if (lblSec) lblSec.style.display = 'block';
+      if (typeof window.populateAdvSymbologyDropdowns === 'function') window.populateAdvSymbologyDropdowns(layer, layerFields);
+      if (typeof _populateSymLabelControls === 'function') _populateSymLabelControls(layer, layerFields, labelSamples);
+    }
+
     function switchFloatingVectorTab(tab) {
       const t = tab || 'stroke';
-      const map = { stroke: 'fvTabStroke', fill: 'fvTabFill', extra: 'fvTabExtra', convert: 'fvTabConvert' };
+      const layer = getActiveFloatingLayer();
+      if ((t === 'symbology' || t === 'labels') && layer) {
+        _mountVectorSymbologyIntoFV(layer);
+      }
+      const map = {
+        stroke: 'fvTabStroke',
+        fill: 'fvTabFill',
+        symbology: 'fvTabSymbology',
+        labels: 'fvTabLabels',
+        extra: 'fvTabExtra',
+        convert: 'fvTabConvert'
+      };
       Object.entries(map).forEach(([k, id]) => {
         const el = document.getElementById(id);
         if (el) el.style.display = k === t ? 'block' : 'none';
@@ -46442,31 +46504,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const $typeControl = document.getElementById('propSymType').parentElement;
         
         if (layer.type === 'vector') {
-            if ($symTabs) $symTabs.style.display = 'grid';
-            $typeControl.style.display = 'flex';
-            const $symType = document.getElementById('propSymType');
-            $symType.value = layer.symbologyType || 'single';
-            
-            const layerFeatures = _getVectorLayerFeatures(layer);
-            const { fields: layerFields, samples: labelSamples } = _collectVectorLabelFields(layerFeatures);
-            
-            document.getElementById('propSymField').innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.symbologyField === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
-            document.getElementById('propGradField').innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.symbologyField === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
-            const $propF = document.getElementById('propProportionalField');
-            if ($propF) $propF.innerHTML = layerFields.map(f => `<option value="${_escHtmlLbl(f)}" ${layer.proportionalConfig?.field === f ? 'selected' : ''}>${_escHtmlLbl(f)}</option>`).join('');
-            const sf = document.getElementById('symSingleFill'); if (sf) sf.value = layer.color || '#38bdf8';
-            const ss = document.getElementById('symSingleStroke'); if (ss) ss.value = layer.strokeColor || '#0f172a';
-            const sw = document.getElementById('symSingleWeight'); if (sw) { sw.value = layer.strokeWidth || 1.5; const swv = document.getElementById('symSingleWeightVal'); if (swv) swv.textContent = (layer.strokeWidth || 1.5) + 'px'; }
-            const so = document.getElementById('symSingleOpacity'); if (so) { const ov = Math.round((layer.fillOpacity ?? 1) * 100); so.value = ov; const sov = document.getElementById('symSingleOpVal'); if (sov) sov.textContent = ov + '%'; }
-            const sd = document.getElementById('symSingleDash'); if (sd) sd.value = layer.dashArray || '';
-            const sp = document.getElementById('symSinglePointSize'); if (sp) { sp.value = layer.pointSize || 6; const spv = document.getElementById('symSinglePtVal'); if (spv) spv.textContent = (layer.pointSize || 6) + 'px'; }
-
-            document.getElementById('symRasterUI').style.display = 'none';
-            const $adv = document.getElementById('symAdvRenderingBox'); if ($adv) $adv.style.display = 'block';
-            if (typeof window.populateAdvSymbologyDropdowns === 'function') window.populateAdvSymbologyDropdowns(layer, layerFields);
-            const $lblSec = document.getElementById('sideSectionLabels');
-            if ($lblSec) _populateSymLabelControls(layer, layerFields, labelSamples);
-            switchSymbologyTab('symbology');
+            // Unificado en Estilo & Forma Vectorial
+            if (panel) panel.style.display = 'none';
+            state.selectedLayerId = layer.id;
+            if (typeof openFloatingVectorStylePanel === 'function') {
+                openFloatingVectorStylePanel(layer.id);
+                if (typeof switchFloatingVectorTab === 'function') switchFloatingVectorTab('symbology');
+            }
+            return;
         } else {
             if ($symTabs) $symTabs.style.display = 'none';
             if ($vecWrap) $vecWrap.style.display = 'none';
@@ -46817,10 +46862,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function openSymLabelFontModal() {
       const modal = document.getElementById('symLabelFontModal');
       if (!modal) return;
+      if (modal.parentElement !== document.body) document.body.appendChild(modal);
       _initSymLabelFontModalDrag();
+      const fvPanel = document.getElementById('floatingVectorStylePanel');
       const symPanel = document.getElementById('symbologyPanel');
-      if (symPanel && modal.style.display === 'none') {
-        const r = symPanel.getBoundingClientRect();
+      const anchor = (fvPanel && fvPanel.style.display !== 'none') ? fvPanel : symPanel;
+      if (anchor && modal.style.display === 'none') {
+        const r = anchor.getBoundingClientRect();
         const targetLeft = r.right + 12 + 320 <= window.innerWidth ? r.right + 12 : Math.max(12, r.left - 332);
         modal.style.left = targetLeft + 'px';
         modal.style.top = Math.max(16, Math.min(window.innerHeight - 360, r.top)) + 'px';
@@ -46862,10 +46910,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function openSymLabelAdvModal(defaultTab) {
       const modal = document.getElementById('symLabelAdvModal');
       if (!modal) return;
+      if (modal.parentElement !== document.body) document.body.appendChild(modal);
       _initSymLabelAdvModalDrag();
+      const fvPanel = document.getElementById('floatingVectorStylePanel');
       const symPanel = document.getElementById('symbologyPanel');
-      if (symPanel && modal.style.display === 'none') {
-        const r = symPanel.getBoundingClientRect();
+      const anchor = (fvPanel && fvPanel.style.display !== 'none') ? fvPanel : symPanel;
+      if (anchor && modal.style.display === 'none') {
+        const r = anchor.getBoundingClientRect();
         const targetLeft = r.right + 12 + 320 <= window.innerWidth ? r.right + 12 : Math.max(12, r.left - 332);
         modal.style.left = targetLeft + 'px';
         modal.style.top = Math.max(16, Math.min(window.innerHeight - 360, r.top)) + 'px';
