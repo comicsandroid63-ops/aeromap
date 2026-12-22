@@ -4553,8 +4553,11 @@
             </div>
             <div class="grid grid-cols-2 gap-1.5">
               <div>
-                <label class="text-[7px] font-black text-indigo-800 uppercase block mb-0.5">Repartidores</label>
-                <input type="number" id="netCourierCount" min="1" step="1" value="1" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none" />
+                <div class="flex items-center justify-between mb-0.5">
+                  <label class="text-[7px] font-black text-indigo-800 uppercase">Repartidores</label>
+                  <span id="netCourierAutoBadge" class="hidden text-[6.5px] font-black bg-sky-100 text-sky-700 px-1 rounded uppercase">AUTO</span>
+                </div>
+                <input type="number" id="netCourierCount" min="1" step="1" value="1" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none disabled:bg-zinc-100 disabled:text-sky-700 disabled:cursor-not-allowed" />
               </div>
               <div>
                 <label class="text-[7px] font-black text-indigo-800 uppercase block mb-0.5">Cap. pedidos (0=∞)</label>
@@ -4571,6 +4574,57 @@
               </button>
             </div>
             <div id="netDepotLabel" class="hidden text-[7.5px] font-semibold text-rose-700 bg-white/80 rounded px-1.5 py-0.5 border border-rose-100 truncate"></div>
+            <button type="button" id="btnNetAdvToggle" onclick="document.getElementById('netFleetAdvPanel')?.classList.toggle('hidden')" class="w-full py-1 px-2 bg-white/80 hover:bg-white border border-indigo-200/80 text-indigo-800 rounded-lg text-[7.5px] font-black uppercase tracking-wide flex items-center justify-between cursor-pointer">
+              <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">tune</span> Personalización e inteligencia</span>
+              <span class="material-symbols-outlined text-[12px]">expand_more</span>
+            </button>
+            <div id="netFleetAdvPanel" class="hidden space-y-1.5 p-2 bg-white/90 rounded-lg border border-indigo-100">
+              <div class="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label class="text-[6.5px] font-black text-zinc-600 uppercase block mb-0.5">Estrategia</label>
+                  <select id="netAssignStrategy" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-1 text-[8.5px] font-bold outline-none">
+                    <option value="balanced" selected>Equilibrado</option>
+                    <option value="distance">Menor distancia</option>
+                    <option value="load">Máx. balance carga</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[6.5px] font-black text-zinc-600 uppercase block mb-0.5">Tipo de ruta</label>
+                  <select id="netTripType" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-1 text-[8.5px] font-bold outline-none">
+                    <option value="roundtrip" selected>Ida y vuelta</option>
+                    <option value="base_to_stops">Salir desde base</option>
+                    <option value="oneway">Solo ida</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label class="text-[6.5px] font-black text-zinc-600 uppercase block mb-0.5">Color de rutas</label>
+                  <select id="netColorMode" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-1 text-[8.5px] font-bold outline-none">
+                    <option value="courier" selected>Por repartidor</option>
+                    <option value="base">Por base</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[6.5px] font-black text-zinc-600 uppercase block mb-0.5">Dist. máx. apoyo (km)</label>
+                  <input type="number" id="netMaxSupportKm" min="0" step="5" value="0" title="0 = sin límite de distancia" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-1 text-[9px] font-bold outline-none" />
+                </div>
+              </div>
+              <div class="space-y-1 pt-0.5 text-[7.5px] font-bold text-zinc-700">
+                <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                  <input type="checkbox" id="netAllowSupport" checked class="accent-indigo-600 rounded" />
+                  Permitir apoyo entre municipios
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                  <input type="checkbox" id="netUse2Opt" checked class="accent-indigo-600 rounded" />
+                  Optimizar orden (2-Opt sin cruces)
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                  <input type="checkbox" id="netShowStopLabels" class="accent-indigo-600 rounded" />
+                  Etiquetas visibles en paradas
+                </label>
+              </div>
+            </div>
             <button type="button" id="btnCalcFleetRoute" onclick="solveTripRoute()" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-all text-[8.5px] font-black uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
               <span class="material-symbols-outlined text-[14px]">route</span> Calcular Ruta de Flota
             </button>
@@ -80604,6 +80658,74 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         toast(`Cargadas ${pts.length} base(s) de la empresa.`, 'success');
     }
 
+    function _syncNetCourierCountLock(autoCount) {
+        const cntInput = document.getElementById('netCourierCount');
+        const badge = document.getElementById('netCourierAutoBadge');
+        const locked = Number.isFinite(autoCount) && autoCount > 0;
+        if (cntInput) {
+            if (locked) cntInput.value = String(autoCount);
+            cntInput.disabled = locked;
+            cntInput.title = locked
+                ? `Sincronizado automáticamente con la capa de repartidores (${autoCount})`
+                : 'Número de repartidores';
+        }
+        if (badge) badge.classList.toggle('hidden', !locked);
+    }
+
+    function _netOptimizeOrder2Opt(stops, origin) {
+        if (!Array.isArray(stops) || stops.length < 3) return (stops || []).slice();
+        const route = stops.slice();
+        const dist = (a, b) => _netHaversineKm(a, b);
+        const legCost = (seq) => {
+            let total = 0;
+            if (origin && seq.length) total += dist(origin, seq[0]);
+            for (let i = 0; i < seq.length - 1; i++) total += dist(seq[i], seq[i + 1]);
+            if (origin && seq.length) total += dist(seq[seq.length - 1], origin);
+            return total;
+        };
+        let bestDist = legCost(route);
+        let improved = true;
+        let guard = 0;
+        while (improved && guard++ < 40) {
+            improved = false;
+            for (let i = 0; i < route.length - 1; i++) {
+                for (let j = i + 1; j < route.length; j++) {
+                    const cand = route.slice(0, i).concat(route.slice(i, j + 1).reverse(), route.slice(j + 1));
+                    const d = legCost(cand);
+                    if (d + 1e-6 < bestDist) {
+                        route.splice(0, route.length, ...cand);
+                        bestDist = d;
+                        improved = true;
+                    }
+                }
+            }
+        }
+        return route;
+    }
+
+    function focusNetCourierRoute(routeIdx) {
+        const layersMap = _net._routePolylinesByIdx || {};
+        const pl = layersMap[String(routeIdx)];
+        if (!pl || !state.map) return;
+        Object.entries(layersMap).forEach(([k, line]) => {
+            if (!line || !line.setStyle) return;
+            line.setStyle(k === String(routeIdx)
+                ? { weight: 6.5, opacity: 1 }
+                : { weight: 2.5, opacity: 0.25 });
+        });
+        try { state.map.fitBounds(pl.getBounds().pad(0.2)); } catch (_) {}
+    }
+
+    function resetNetCourierFocus() {
+        const layersMap = _net._routePolylinesByIdx || {};
+        Object.values(layersMap).forEach(line => {
+            if (line && line.setStyle) line.setStyle({ weight: 4.5, opacity: 1 });
+        });
+        if (_net.routeLayer && state.map) {
+            try { state.map.fitBounds(_net.routeLayer.getBounds().pad(0.15)); } catch (_) {}
+        }
+    }
+
     function clearNetworkCouriers() {
         _net.couriers = [];
         if (Array.isArray(_net.courierMarkers) && state.map) {
@@ -80614,6 +80736,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (sel) sel.value = '';
         const st = document.getElementById('netCouriersStatus');
         if (st) { st.textContent = ''; st.classList.add('hidden'); }
+        _syncNetCourierCountLock(null);
     }
 
     function loadNetworkCouriersFromLayer() {
@@ -80627,17 +80750,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const st = document.getElementById('netCouriersStatus');
         if (!lid) {
             if (st) { st.textContent = ''; st.classList.add('hidden'); }
+            _syncNetCourierCountLock(null);
             return;
         }
         const { layer, pts } = _extractNetPointsFromLayer(lid, 'Repartidor');
         if (!pts.length) {
             toast('No se encontraron puntos válidos en la capa de repartidores.', 'warning');
             if (st) { st.textContent = ''; st.classList.add('hidden'); }
+            _syncNetCourierCountLock(null);
             return;
         }
         _net.couriers = pts;
-        const cntInput = document.getElementById('netCourierCount');
-        if (cntInput) cntInput.value = String(pts.length);
+        _syncNetCourierCountLock(pts.length);
         if (state.map) {
             pts.forEach((c, i) => {
                 const col = _COURIER_COLORS[i % _COURIER_COLORS.length];
@@ -80728,11 +80852,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return { buckets: buckets.filter(b => b.length > 0), unassigned, perCourier };
     }
 
-    function _assignFleetWithLocations(stops, bases, couriers, numCouriers, capacity, singleDepot) {
+    function _assignFleetWithLocations(stops, bases, couriers, numCouriers, capacity, singleDepot, opts = {}) {
         const cap = Math.max(0, parseInt(capacity, 10) || 0);
+        const strategy = opts.strategy || 'balanced';
+        const allowSupport = opts.allowSupport !== false;
+        const maxSupportKm = Math.max(0, parseFloat(opts.maxSupportKm) || 0);
+        const loadPenalty = strategy === 'distance' ? 0.05 : (strategy === 'load' ? 3.5 : 0.75);
 
         // Mode A: Fixed couriers layer provided
         if (Array.isArray(couriers) && couriers.length > 0) {
+            const courierMuns = new Set(couriers.map(c => String(c.municipio || '').trim().toLowerCase()).filter(Boolean));
+            const zoneCounts = {};
+            stops.forEach(s => {
+                const m = String(s.municipio || '').trim();
+                if (!m) return;
+                if (!courierMuns.has(m.toLowerCase())) {
+                    zoneCounts[m] = (zoneCounts[m] || 0) + 1;
+                }
+            });
+            const uncoveredZones = Object.entries(zoneCounts).map(([name, count]) => ({ name, count }));
+
             const slots = couriers.map((c, i) => {
                 let homeBase = null;
                 if (Array.isArray(bases) && bases.length > 0) {
@@ -80746,9 +80885,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 return { idx: i + 1, name: c.label || `Rep. ${i + 1}`, municipio: c.municipio || '', origin: c, homeBase, maxCap: cCap, stops: [], crossZone: false };
             });
 
-            // Assign each stop to its nearest courier with available capacity.
-            // Sort stops by distance to their nearest courier ASC so local municipalities get served by local couriers first;
-            // stops in municipalities WITHOUT a fixed courier get assigned to the nearest available support courier!
             const scored = stops.map(s => {
                 let minD = Infinity;
                 slots.forEach(sl => {
@@ -80761,14 +80897,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const unassigned = [];
             scored.forEach(({ stop }) => {
                 let best = null;
-                let bestDist = Infinity;
+                let bestScore = Infinity;
                 slots.forEach(sl => {
                     if (sl.maxCap > 0 && sl.stops.length >= sl.maxCap) return;
-                    const d = _netHaversineKm(stop, sl.origin);
-                    // Prefer lighter load slightly when two couriers are co-located in the same municipality
-                    const effectiveD = d + sl.stops.length * 0.25;
-                    if (effectiveD < bestDist) {
-                        bestDist = effectiveD;
+                    const rawD = _netHaversineKm(stop, sl.origin);
+                    const diffMun = Boolean(stop.municipio && sl.municipio && stop.municipio.toLowerCase() !== sl.municipio.toLowerCase());
+                    const isSupport = diffMun || rawD > 12;
+                    if (isSupport && !allowSupport) return;
+                    if (isSupport && maxSupportKm > 0 && rawD > maxSupportKm) return;
+                    const score = rawD + sl.stops.length * loadPenalty;
+                    if (score < bestScore) {
+                        bestScore = score;
                         best = sl;
                     }
                 });
@@ -80786,7 +80925,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 mode: 'fixed_couriers',
                 activeRoutes: slots.filter(sl => sl.stops.length > 0),
                 idleCouriers: slots.filter(sl => sl.stops.length === 0),
-                unassigned
+                unassigned,
+                uncoveredZones
             };
         }
 
@@ -80903,10 +81043,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _net.waypointMarkers.forEach(function(mk) { try { m.removeLayer(mk); } catch (_) {} });
         _net.waypointMarkers = [];
 
-        const plan = _assignFleetWithLocations(_net.waypoints, _net.bases || [], _net.couriers || [], numCouriers, orderCap, singleDepot);
+        const strategy = document.getElementById('netAssignStrategy')?.value || 'balanced';
+        const tripType = document.getElementById('netTripType')?.value || 'roundtrip';
+        const colorMode = document.getElementById('netColorMode')?.value || 'courier';
+        const allowSupport = document.getElementById('netAllowSupport') ? Boolean(document.getElementById('netAllowSupport').checked) : true;
+        const maxSupportKm = Math.max(0, parseFloat(document.getElementById('netMaxSupportKm')?.value || '0') || 0);
+        const use2Opt = document.getElementById('netUse2Opt') ? Boolean(document.getElementById('netUse2Opt').checked) : true;
+        const showStopLabels = Boolean(document.getElementById('netShowStopLabels')?.checked);
+
+        const plan = _assignFleetWithLocations(_net.waypoints, _net.bases || [], _net.couriers || [], numCouriers, orderCap, singleDepot, {
+            strategy, allowSupport, maxSupportKm
+        });
         const activeRoutes = plan.activeRoutes;
         const unassigned = plan.unassigned;
         const fleetGroup = L.featureGroup().addTo(m);
+        _net._routePolylinesByIdx = {};
+        const baseColorMap = {};
+        (_net.bases || []).forEach((b, bi) => { baseColorMap[b.label] = _COURIER_COLORS[bi % _COURIER_COLORS.length]; });
         const allBounds = [];
         const courierSummaries = [];
         const geoFeatures = [];
@@ -80917,15 +81070,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         for (let rPos = 0; rPos < activeRoutes.length; rPos++) {
             const rt = activeRoutes[rPos];
-            const color = _COURIER_COLORS[(rt.idx - 1) % _COURIER_COLORS.length];
+            const color = (colorMode === 'base' && rt.homeBase && baseColorMap[rt.homeBase.label])
+                ? baseColorMap[rt.homeBase.label]
+                : _COURIER_COLORS[(rt.idx - 1) % _COURIER_COLORS.length];
             const rawStops = rt.stops;
-            const optimized = rawStops.length >= 2 ? ClientNetwork.solveTripTSP(rawStops) : rawStops.slice();
-            const routeSeq = rt.origin ? [rt.origin].concat(optimized, [rt.origin]) : optimized;
+            const startAnchor = (tripType === 'base_to_stops' && rt.homeBase) ? rt.homeBase : rt.origin;
+            const tspInit = rawStops.length >= 2 ? ClientNetwork.solveTripTSP(rawStops) : rawStops.slice();
+            const optimized = use2Opt ? _netOptimizeOrder2Opt(tspInit, startAnchor) : tspInit;
+            let routeSeq = optimized;
+            if (startAnchor) {
+                routeSeq = tripType === 'oneway'
+                    ? [startAnchor].concat(optimized)
+                    : [startAnchor].concat(optimized, [startAnchor]);
+            }
 
             optimized.forEach(function(p, i) {
                 var mk = L.circleMarker([p.lat, p.lng], {
                     radius: 7.5, color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 2
-                }).addTo(m).bindTooltip(`R${rt.idx} · ${p.label || ('Parada ' + (i + 1))}${p.municipio ? ' (' + p.municipio + ')' : ''}`, { permanent: false, direction: 'top' });
+                }).addTo(m).bindTooltip(`R${rt.idx} · ${i + 1}. ${p.label || ('Parada ' + (i + 1))}${p.municipio ? ' (' + p.municipio + ')' : ''}`, { permanent: showStopLabels, direction: 'top' });
                 _net.waypointMarkers.push(mk);
             });
 
@@ -80955,6 +81117,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
             if (fullCoords.length > 1) {
                 const pl = L.polyline(fullCoords, { color, weight: 4.5, opacity: 1, smoothFactor: 0 }).addTo(fleetGroup);
+                _net._routePolylinesByIdx[String(rt.idx)] = pl;
                 allBounds.push(pl.getBounds());
                 geoFeatures.push({
                     type: 'Feature',
@@ -81012,24 +81175,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const cardsHtml = courierSummaries.map(s => {
             const sub = s.municipio ? ` <span class="text-[7px] text-zinc-400">(${s.municipio})</span>` : '';
             const apoio = s.crossZone ? ` <span class="text-[6.5px] bg-amber-100 text-amber-800 px-1 rounded font-bold">Apoyo</span>` : '';
-            return `<div class="flex items-center justify-between py-0.5 border-b border-zinc-100 last:border-0 gap-1">
+            return `<div onclick="focusNetCourierRoute(${s.idx})" title="Clic para enfocar esta ruta en el mapa" class="flex items-center justify-between py-0.5 px-1 rounded hover:bg-indigo-50 cursor-pointer border-b border-zinc-100 last:border-0 gap-1">
                <span class="flex items-center gap-1 font-bold min-w-0 truncate"><span class="w-2.5 h-2.5 rounded-full inline-block shrink-0" style="background:${s.color}"></span><span class="truncate">R${s.idx} (${s.count}${s.maxCap > 0 ? '/' + s.maxCap : ''})${sub}</span>${apoio}</span>
                <span class="font-mono text-[8px] shrink-0">${s.km}km · ${s.min}m</span>
              </div>`;
         }).join('');
+        const uncoveredHtml = (Array.isArray(plan.uncoveredZones) && plan.uncoveredZones.length > 0)
+            ? `<div class="mt-1 p-1.5 rounded bg-sky-50 border border-sky-200 text-sky-900 text-[7.5px] font-bold">📍 Zona(s) sin repartidor fijo: ${plan.uncoveredZones.map(z => `${z.name} (${z.count} ped.)`).join(', ')}${allowSupport ? ' — cubiertas por apoyo.' : ' — sin apoyo.'}</div>`
+            : '';
         const idleHtml = plan.idleCouriers.length > 0
             ? `<div class="text-[7.5px] text-zinc-500 mt-0.5">Sin pedidos asignados: ${plan.idleCouriers.map(ic => `R${ic.idx}${ic.municipio ? ' (' + ic.municipio + ')' : ''}`).join(', ')}</div>`
             : '';
         const warnHtml = unassigned.length > 0
-            ? `<div class="mt-1 p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[8px] font-bold">⚠ ${unassigned.length} pedido(s) sin asignar por límite de capacidad.${orderCap > 0 ? ' Sugeridos: ' + Math.ceil(_net.waypoints.length / orderCap) + ' repartidores.' : ''}</div>`
+            ? `<div class="mt-1 p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[8px] font-bold">⚠ ${unassigned.length} pedido(s) sin asignar (${allowSupport ? 'capacidad/distancia límite' : 'apoyo desactivado'}).${orderCap > 0 ? ' Sugeridos: ' + Math.ceil(_net.waypoints.length / orderCap) + ' repartidores.' : ''}</div>`
             : '';
 
         var resEl = document.getElementById('networkResults');
         resEl.innerHTML = `<div class="flex items-center justify-between mb-1">
             <div class="font-bold text-indigo-600">${activeRoutes.length > 1 ? `Flota (${activeRoutes.length} Repartidores)` : 'Ruta de Reparto Óptima'}</div>
-            <span class="text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded text-[7.5px] font-bold">Carretera</span>
+            <div class="flex items-center gap-1">
+              ${activeRoutes.length > 1 ? '<button type="button" onclick="resetNetCourierFocus()" class="text-[7px] font-bold text-zinc-600 hover:text-zinc-900 bg-zinc-200/80 px-1 py-0.5 rounded cursor-pointer">Ver todas</button>' : ''}
+              <span class="text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded text-[7.5px] font-bold">Carretera</span>
+            </div>
           </div>
           <div class="space-y-0.5 mb-1 max-h-40 overflow-y-auto">${cardsHtml}</div>
+          ${uncoveredHtml}
           ${idleHtml}
           <div class="text-[8.5px] pt-1 border-t border-zinc-200">Total flota: <strong>${totalKmStr} km</strong> · <strong>${fleetTotalMin} min</strong>${capInfo}${modeInfo}</div>
           ${warnHtml}`;
