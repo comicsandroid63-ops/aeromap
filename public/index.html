@@ -12493,8 +12493,11 @@
           <div class="grid grid-cols-3 gap-1" id="symLabelDisplayModes">
             <button type="button" data-mode="always" onclick="setSymLabelDisplayMode('always')" class="py-1 px-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[7.5px] font-bold transition-colors">Siempre</button>
             <button type="button" data-mode="decollide" onclick="setSymLabelDisplayMode('decollide')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Sin solapar</button>
-            <button type="button" data-mode="hover" onclick="setSymLabelDisplayMode('hover')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al pasar mouse</button>
+            <button type="button" data-mode="outside" onclick="setSymLabelDisplayMode('outside')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Por fuera</button>
+            <button type="button" data-mode="fit_only" onclick="setSymLabelDisplayMode('fit_only')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Solo si cabe</button>
+            <button type="button" data-mode="zoom_scale" onclick="setSymLabelDisplayMode('zoom_scale')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Escalar zoom</button>
             <button type="button" data-mode="zoom" onclick="setSymLabelDisplayMode('zoom')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Por zoom</button>
+            <button type="button" data-mode="hover" onclick="setSymLabelDisplayMode('hover')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al pasar mouse</button>
             <button type="button" data-mode="selected" onclick="setSymLabelDisplayMode('selected')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al seleccionar</button>
             <button type="button" data-mode="centroid" onclick="setSymLabelDisplayMode('centroid')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Centroide</button>
           </div>
@@ -33259,12 +33262,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     const _SYM_LABEL_MODE_HINTS = {
-        always:    { label: 'Siempre', hint: 'Muestra todas las etiquetas visibles permanentemente.' },
-        decollide: { label: 'Sin solapar', hint: 'Oculta automáticamente las etiquetas que se superpongan al mover o hacer zoom.' },
-        hover:     { label: 'Al pasar mouse', hint: 'Solo aparece la etiqueta cuando pasas el cursor sobre la entidad.' },
-        zoom:      { label: 'Por zoom', hint: 'Solo visible dentro del rango Zoom mín. – Zoom máx. configurado abajo.' },
-        selected:  { label: 'Al seleccionar', hint: 'Solo muestra la etiqueta de la entidad seleccionada al hacer clic.' },
-        centroid:  { label: 'Centroide', hint: 'Centra limpiamente la etiqueta sobre el punto medio o centroide de la geometría.' }
+        always:     { label: 'Siempre', hint: 'Muestra todas las etiquetas visibles permanentemente.' },
+        decollide:  { label: 'Sin solapar', hint: 'Oculta automáticamente las etiquetas que se superpongan al mover o hacer zoom.' },
+        outside:    { label: 'Por fuera', hint: 'Coloca la etiqueta por fuera de la geometría sin dejar que se salga de la pantalla.' },
+        fit_only:   { label: 'Solo si cabe', hint: 'Oculta la etiqueta si no cabe dentro del polígono; aparece al hacer zoom.' },
+        zoom_scale: { label: 'Escalar zoom', hint: 'El tamaño del texto crece al acercar y se reduce al alejar el mapa.' },
+        zoom:       { label: 'Por zoom', hint: 'Solo visible dentro del rango Zoom mín. – Zoom máx. (en Más personalización).' },
+        hover:      { label: 'Al pasar mouse', hint: 'Solo aparece la etiqueta cuando pasas el cursor sobre la entidad.' },
+        selected:   { label: 'Al seleccionar', hint: 'Solo muestra la etiqueta de la entidad seleccionada al hacer clic.' },
+        centroid:   { label: 'Centroide', hint: 'Centra limpiamente la etiqueta sobre el punto medio o centroide de la geometría.' }
     };
 
     function _formatCompactNum(n) {
@@ -33398,10 +33404,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ? `white-space: normal; max-width: ${parseInt(ls.maxWidth || 160, 10) || 160}px; text-align: ${ls.align || 'center'};`
             : 'white-space: nowrap;';
 
+        let effSize = Number(layer.labelSize) || 11;
+        if (ls.displayMode === 'zoom_scale' && state && state.map && typeof state.map.getZoom === 'function') {
+            const curZ = state.map.getZoom();
+            const refZ = Number.isFinite(Number(ls.zoomRef)) ? Number(ls.zoomRef) : 14;
+            const factor = Math.max(0.45, Math.min(3.5, Math.pow(2, (curZ - refZ) * 0.35)));
+            effSize = Math.max(6, Math.round(effSize * factor * 10) / 10);
+        }
+
         return `
             display: inline-block;
             font-family: '${layer.labelFont || 'Inter'}', sans-serif;
-            font-size: ${layer.labelSize || 11}px;
+            font-size: ${effSize}px;
             color: ${layer.labelColor || '#000000'};
             font-weight: ${fw};
             font-style: ${layer.labelItalic ? 'italic' : 'normal'};
@@ -33424,7 +33438,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _decollideTimer = setTimeout(() => {
             if (!state || !Array.isArray(state.layers)) return;
             state.layers.forEach(l => {
-                if (l && l.type === 'vector' && l.showLabels && l.mapLayer && l.labelStyle?.displayMode === 'zoom') {
+                const dm = l?.labelStyle?.displayMode;
+                if (l && l.type === 'vector' && l.showLabels && l.mapLayer && (dm === 'zoom' || dm === 'zoom_scale' || dm === 'fit_only' || dm === 'outside')) {
                     l.mapLayer.eachLayer(mk => applyLabelToFeature(l, mk.feature, mk));
                 }
             });
@@ -33446,10 +33461,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const pb = Number(b.querySelector('[data-priority]')?.getAttribute('data-priority') || 0);
             return pb - pa;
         });
+        const mapEl = state && state.map && typeof state.map.getContainer === 'function' ? state.map.getContainer() : null;
+        const mapRect = mapEl ? mapEl.getBoundingClientRect() : null;
         const placed = [];
         const pad = 4;
         els.forEach(el => {
-            const inner = el.querySelector('[data-decollide="1"]');
+            const inner = el.querySelector('[data-decollide="1"], [data-fit-only="1"], [data-outside-clamp="1"]');
             if (!inner) {
                 el.style.visibility = '';
                 return;
@@ -33457,13 +33474,41 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const prio = Number(inner.getAttribute('data-priority') || 0);
             if (prio) el.style.zIndex = String(650 + prio);
             el.style.visibility = 'visible';
+            el.style.marginLeft = '';
+            el.style.marginTop = '';
             const r = el.getBoundingClientRect();
             if (!r || r.width === 0 || r.height === 0) return;
-            const collides = placed.some(p => !(r.right + pad < p.left || r.left - pad > p.right || r.bottom + pad < p.top || r.top - pad > p.bottom));
-            if (collides) {
-                el.style.visibility = 'hidden';
-            } else {
-                placed.push(r);
+
+            // Mode: fit_only (ocultar si la etiqueta no cabe dentro del polígono/línea en pantalla)
+            if (inner.getAttribute('data-fit-only') === '1') {
+                const fw = Number(inner.getAttribute('data-feat-w') || 0);
+                const fh = Number(inner.getAttribute('data-feat-h') || 0);
+                if (fw > 0 && fh > 0 && (r.width + 6 > fw || r.height + 4 > fh)) {
+                    el.style.visibility = 'hidden';
+                    return;
+                }
+            }
+
+            // Mode: outside (mantener siempre dentro del viewport del mapa para que no se salga)
+            if (inner.getAttribute('data-outside-clamp') === '1' && mapRect) {
+                let dx = 0, dy = 0;
+                const margin = 8;
+                if (r.left < mapRect.left + margin) dx = (mapRect.left + margin) - r.left;
+                else if (r.right > mapRect.right - margin) dx = (mapRect.right - margin) - r.right;
+                if (r.top < mapRect.top + margin) dy = (mapRect.top + margin) - r.top;
+                else if (r.bottom > mapRect.bottom - margin) dy = (mapRect.bottom - margin) - r.bottom;
+                if (dx) el.style.marginLeft = Math.round(dx) + 'px';
+                if (dy) el.style.marginTop = Math.round(dy) + 'px';
+            }
+
+            // Mode: decollide
+            if (inner.getAttribute('data-decollide') === '1') {
+                const collides = placed.some(p => !(r.right + pad < p.left || r.left - pad > p.right || r.bottom + pad < p.top || r.top - pad > p.bottom));
+                if (collides) {
+                    el.style.visibility = 'hidden';
+                } else {
+                    placed.push(r);
+                }
             }
         });
     }
@@ -33542,17 +33587,32 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const style = _buildLabelStyleCss(layer);
             const ox = mode === 'centroid' ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
-            const oy = mode === 'centroid' ? 0 : (parseInt(ls.offsetY || 0, 10) || 0);
+            const baseOy = mode === 'outside' ? -12 : 0;
+            const oy = mode === 'centroid' ? 0 : ((parseInt(ls.offsetY || 0, 10) || 0) + baseOy);
             const rawOp = Number(ls.opacity);
             const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
             const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
             const decolAttr = mode === 'decollide' ? ' data-decollide="1"' : '';
+            const outsideAttr = mode === 'outside' ? ' data-outside-clamp="1"' : '';
+            let fitAttrs = '';
+            if (mode === 'fit_only' && state && state.map && typeof leafletLayer.getBounds === 'function') {
+                try {
+                    const b = leafletLayer.getBounds();
+                    if (b && b.isValid && b.isValid()) {
+                        const nw = state.map.latLngToContainerPoint(b.getNorthWest());
+                        const se = state.map.latLngToContainerPoint(b.getSouthEast());
+                        const fw = Math.round(Math.abs(se.x - nw.x));
+                        const fh = Math.round(Math.abs(se.y - nw.y));
+                        fitAttrs = ` data-fit-only="1" data-feat-w="${fw}" data-feat-h="${fh}"`;
+                    }
+                } catch (_) {}
+            }
             const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
             const permanent = mode !== 'hover';
-            const direction = mode === 'centroid' ? 'center' : (layer.labelPos || 'center');
+            const direction = mode === 'centroid' ? 'center' : (mode === 'outside' ? 'top' : (layer.labelPos || 'center'));
 
             if (layer.labelFont) _ensureGoogleFontLoaded(layer.labelFont);
-            leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${prioAttr} style="${style}">${labelText}</div>`, {
+            leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
                 permanent,
                 direction,
                 className: 'gis-dynamic-label',
