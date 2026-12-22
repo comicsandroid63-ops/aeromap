@@ -12502,6 +12502,29 @@
             <button type="button" data-mode="centroid" onclick="setSymLabelDisplayMode('centroid')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Centroide</button>
           </div>
           <p id="symLabelModeHint" class="text-[7.5px] text-zinc-400 leading-snug">Muestra todas las etiquetas visibles permanentemente.</p>
+          <div id="symLabelLeaderWrap" style="display: none;" class="pt-1.5 mt-1 border-t border-zinc-100 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label class="flex items-center gap-1.5 text-[7.5px] font-black text-zinc-700 cursor-pointer select-none">
+                <input type="checkbox" id="propLabelLeader" onchange="updatePropLabels()" class="accent-indigo-600 rounded" />
+                Línea guía (callout)
+              </label>
+              <select id="propLabelLeaderStyle" onchange="updatePropLabels()" class="bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[7.5px] font-bold outline-none">
+                <option value="solid">Sólida</option>
+                <option value="dashed">Trazos</option>
+                <option value="dotted">Punteada</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 items-center">
+              <div class="flex items-center gap-1">
+                <input type="color" id="propLabelLeaderColor" value="#0f172a" oninput="updatePropLabels()" class="w-6 h-5 rounded border border-zinc-200 p-0.5 cursor-pointer" />
+                <span class="text-[7px] font-bold text-zinc-500">Color línea</span>
+              </div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[7px] font-bold text-zinc-500">Grosor</span>
+                <input type="number" id="propLabelLeaderWidth" min="0.5" step="0.5" value="1.5" oninput="updatePropLabels()" class="w-11 text-right bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[8px] font-bold outline-none" />
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Botón para abrir personalización avanzada flotante -->
@@ -33473,6 +33496,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
     }
 
+    function _ensureLeaderSvg() {
+        const mapEl = state && state.map && typeof state.map.getContainer === 'function' ? state.map.getContainer() : null;
+        if (!mapEl) return null;
+        let svg = document.getElementById('gisLabelLeaderSvg');
+        if (!svg) {
+            svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.id = 'gisLabelLeaderSvg';
+            svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:640;overflow:visible;';
+            mapEl.appendChild(svg);
+        }
+        return svg;
+    }
+
+    function _rectsOverlap(a, b, pad) {
+        const p = pad || 0;
+        return !(a.right + p < b.left || a.left - p > b.right || a.bottom + p < b.top || a.top - p > b.bottom);
+    }
+
     function _runLabelDecollision() {
         const els = Array.from(document.querySelectorAll('.leaflet-tooltip.gis-dynamic-label'));
         els.sort((a, b) => {
@@ -33482,10 +33523,55 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
         const mapEl = state && state.map && typeof state.map.getContainer === 'function' ? state.map.getContainer() : null;
         const mapRect = mapEl ? mapEl.getBoundingClientRect() : null;
+
+        // Collect screen bounding boxes of ALL visible geometries in layers that use outside mode
+        // so outside labels NEVER land inside another polygon!
+        const obstacleBoxes = [];
+        let clusterCx = 0, clusterCy = 0, clusterN = 0;
+        if (state && state.map && Array.isArray(state.layers)) {
+            state.layers.forEach(l => {
+                if (!l || !l.visible || !l.mapLayer || l.type !== 'vector') return;
+                if (!_hasLabelMode(l.labelStyle, 'outside')) return;
+                l.mapLayer.eachLayer(mk => {
+                    if (mk.feature?.properties?._netOverlay) return;
+                    if (typeof mk.getBounds === 'function') {
+                        try {
+                            const b = mk.getBounds();
+                            if (b && b.isValid && b.isValid()) {
+                                const nw = state.map.latLngToContainerPoint(b.getNorthWest());
+                                const se = state.map.latLngToContainerPoint(b.getSouthEast());
+                                const box = {
+                                    lid: l.id,
+                                    left: mapRect.left + Math.min(nw.x, se.x),
+                                    right: mapRect.left + Math.max(nw.x, se.x),
+                                    top: mapRect.top + Math.min(nw.y, se.y),
+                                    bottom: mapRect.top + Math.max(nw.y, se.y)
+                                };
+                                obstacleBoxes.push(box);
+                                clusterCx += (box.left + box.right) / 2;
+                                clusterCy += (box.top + box.bottom) / 2;
+                                clusterN++;
+                            }
+                        } catch (_) {}
+                    } else if (typeof mk.getLatLng === 'function' && mapRect) {
+                        try {
+                            const pt = state.map.latLngToContainerPoint(mk.getLatLng());
+                            const px = mapRect.left + pt.x, py = mapRect.top + pt.y;
+                            obstacleBoxes.push({ lid: l.id, left: px - 8, right: px + 8, top: py - 8, bottom: py + 8 });
+                            clusterCx += px; clusterCy += py; clusterN++;
+                        } catch (_) {}
+                    }
+                });
+            });
+        }
+        if (clusterN > 0) { clusterCx /= clusterN; clusterCy /= clusterN; }
+
         const placed = [];
         const pad = 4;
+        const leaderData = [];
+
         els.forEach(el => {
-            const inner = el.querySelector('[data-decollide="1"], [data-fit-only="1"], [data-outside-clamp="1"]');
+            const inner = el.querySelector('[data-decollide="1"], [data-fit-only="1"], [data-outside-clamp="1"], [data-leader="1"]');
             if (!inner) {
                 el.style.visibility = '';
                 return;
@@ -33508,28 +33594,130 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
 
-            // Mode: outside (mantener siempre dentro del viewport del mapa para que no se salga)
+            // Mode: outside (reubicar inteligentemente alrededor de su caja SIN quedar dentro de otro polígono ni salirse de pantalla)
+            let finalRect = r;
             if (inner.getAttribute('data-outside-clamp') === '1' && mapRect) {
-                let dx = 0, dy = 0;
-                const margin = 8;
-                if (r.left < mapRect.left + margin) dx = (mapRect.left + margin) - r.left;
-                else if (r.right > mapRect.right - margin) dx = (mapRect.right - margin) - r.right;
-                if (r.top < mapRect.top + margin) dy = (mapRect.top + margin) - r.top;
-                else if (r.bottom > mapRect.bottom - margin) dy = (mapRect.bottom - margin) - r.bottom;
-                if (dx) el.style.marginLeft = Math.round(dx) + 'px';
-                if (dy) el.style.marginTop = Math.round(dy) + 'px';
+                const aLat = parseFloat(inner.getAttribute('data-anchor-lat'));
+                const aLng = parseFloat(inner.getAttribute('data-anchor-lng'));
+                const fL = parseFloat(inner.getAttribute('data-feat-l'));
+                const fR = parseFloat(inner.getAttribute('data-feat-r'));
+                const fT = parseFloat(inner.getAttribute('data-feat-t'));
+                const fB = parseFloat(inner.getAttribute('data-feat-b'));
+                const hasFeatBox = Number.isFinite(fL) && Number.isFinite(fR) && Number.isFinite(fT) && Number.isFinite(fB);
+
+                if (hasFeatBox) {
+                    const boxL = mapRect.left + fL;
+                    const boxR = mapRect.left + fR;
+                    const boxT = mapRect.top + fT;
+                    const boxB = mapRect.top + fB;
+                    const boxCx = (boxL + boxR) / 2;
+                    const boxCy = (boxT + boxB) / 2;
+                    const w = r.width, h = r.height;
+                    const margin = 8;
+
+                    // Compute outward direction away from cluster center
+                    const vx = clusterN > 1 ? (boxCx - clusterCx) : 0;
+                    const vy = clusterN > 1 ? (boxCy - clusterCy) : -1;
+                    const vlen = Math.hypot(vx, vy) || 1;
+                    const ux = vx / vlen, uy = vy / vlen;
+
+                    const inViewport = (c) => c.left >= mapRect.left + margin && c.right <= mapRect.right - margin && c.top >= mapRect.top + margin && c.bottom <= mapRect.bottom - margin;
+                    const hitsObstacle = (c) => obstacleBoxes.some(ob => _rectsOverlap(c, ob, 4));
+                    const hitsLabel = (c) => placed.some(p => _rectsOverlap(c, p, 4));
+
+                    let chosen = null;
+                    const gaps = [16, 36, 62, 92, 128];
+                    for (const g of gaps) {
+                        const cands = [
+                            // Outward radial first
+                            { left: boxCx + ux * ((boxR - boxL) / 2 + g + w / 2) - w / 2, top: boxCy + uy * ((boxB - boxT) / 2 + g + h / 2) - h / 2 },
+                            // Cardinal & diagonal around feature box
+                            { left: boxCx - w / 2, top: boxT - g - h },
+                            { left: boxR + g, top: boxCy - h / 2 },
+                            { left: boxL - g - w, top: boxCy - h / 2 },
+                            { left: boxCx - w / 2, top: boxB + g },
+                            { left: boxR + g, top: boxT - g - h },
+                            { left: boxL - g - w, top: boxT - g - h },
+                            { left: boxR + g, top: boxB + g },
+                            { left: boxL - g - w, top: boxB + g }
+                        ].map(c => ({ left: c.left, top: c.top, right: c.left + w, bottom: c.top + h }));
+
+                        for (const c of cands) {
+                            if (inViewport(c) && !hitsObstacle(c) && !hitsLabel(c)) {
+                                chosen = c;
+                                break;
+                            }
+                        }
+                        if (chosen) break;
+                    }
+                    // Fallback: clamp best outward candidate inside viewport
+                    if (!chosen) {
+                        const g = 24;
+                        let cl = boxCx + ux * ((boxR - boxL) / 2 + g + w / 2) - w / 2;
+                        let ct = boxCy + uy * ((boxB - boxT) / 2 + g + h / 2) - h / 2;
+                        cl = Math.max(mapRect.left + margin, Math.min(mapRect.right - margin - w, cl));
+                        ct = Math.max(mapRect.top + margin, Math.min(mapRect.bottom - margin - h, ct));
+                        chosen = { left: cl, top: ct, right: cl + w, bottom: ct + h };
+                    }
+                    const dx = chosen.left - r.left;
+                    const dy = chosen.top - r.top;
+                    if (Math.abs(dx) > 0.5) el.style.marginLeft = Math.round(dx) + 'px';
+                    if (Math.abs(dy) > 0.5) el.style.marginTop = Math.round(dy) + 'px';
+                    finalRect = chosen;
+                } else {
+                    let dx = 0, dy = 0;
+                    const margin = 8;
+                    if (r.left < mapRect.left + margin) dx = (mapRect.left + margin) - r.left;
+                    else if (r.right > mapRect.right - margin) dx = (mapRect.right - margin) - r.right;
+                    if (r.top < mapRect.top + margin) dy = (mapRect.top + margin) - r.top;
+                    else if (r.bottom > mapRect.bottom - margin) dy = (mapRect.bottom - margin) - r.bottom;
+                    if (dx) el.style.marginLeft = Math.round(dx) + 'px';
+                    if (dy) el.style.marginTop = Math.round(dy) + 'px';
+                    finalRect = { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy, width: r.width, height: r.height };
+                }
+
+                // Collect leader line endpoint if enabled
+                if (inner.getAttribute('data-leader') === '1' && Number.isFinite(aLat) && Number.isFinite(aLng) && state && state.map) {
+                    const aPt = state.map.latLngToContainerPoint([aLat, aLng]);
+                    const lx0 = finalRect.left - mapRect.left;
+                    const ly0 = finalRect.top - mapRect.top;
+                    const lx1 = finalRect.right - mapRect.left;
+                    const ly1 = finalRect.bottom - mapRect.top;
+                    const tx = Math.max(lx0, Math.min(lx1, aPt.x));
+                    const ty = Math.max(ly0, Math.min(ly1, aPt.y));
+                    leaderData.push({
+                        ax: aPt.x, ay: aPt.y, tx, ty,
+                        color: inner.getAttribute('data-leader-color') || '#0f172a',
+                        width: parseFloat(inner.getAttribute('data-leader-width') || '1.5') || 1.5,
+                        style: inner.getAttribute('data-leader-style') || 'solid'
+                    });
+                }
             }
 
             // Mode: decollide
             if (inner.getAttribute('data-decollide') === '1') {
-                const collides = placed.some(p => !(r.right + pad < p.left || r.left - pad > p.right || r.bottom + pad < p.top || r.top - pad > p.bottom));
+                const collides = placed.some(p => _rectsOverlap(finalRect, p, pad));
                 if (collides) {
                     el.style.visibility = 'hidden';
-                } else {
-                    placed.push(r);
+                    return;
                 }
             }
+            placed.push(finalRect);
         });
+
+        // Draw SVG callout leader lines
+        const svg = _ensureLeaderSvg();
+        if (svg) {
+            if (!leaderData.length) {
+                svg.innerHTML = '';
+            } else {
+                svg.innerHTML = leaderData.map(d => {
+                    const dash = d.style === 'dashed' ? 'stroke-dasharray="6,4"' : (d.style === 'dotted' ? 'stroke-dasharray="2,3"' : '');
+                    return `<line x1="${d.ax.toFixed(1)}" y1="${d.ay.toFixed(1)}" x2="${d.tx.toFixed(1)}" y2="${d.ty.toFixed(1)}" stroke="${d.color}" stroke-width="${d.width}" stroke-linecap="round" ${dash} />` +
+                           `<circle cx="${d.ax.toFixed(1)}" cy="${d.ay.toFixed(1)}" r="${Math.max(2, d.width * 1.4).toFixed(1)}" fill="${d.color}" />`;
+                }).join('');
+            }
+        }
     }
 
     const _LABEL_INTERNAL_KEYS = new Set([
@@ -33630,6 +33818,35 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
             const decolAttr = hasMode('decollide') ? ' data-decollide="1"' : '';
             const outsideAttr = isOutside ? ' data-outside-clamp="1"' : '';
+            let leaderAttrs = '';
+            let featBoxAttrs = '';
+            if (isOutside && state && state.map) {
+                try {
+                    let anchorLL = null;
+                    if (typeof leafletLayer.getBounds === 'function') {
+                        const b = leafletLayer.getBounds();
+                        if (b && b.isValid && b.isValid()) {
+                            anchorLL = b.getCenter();
+                            const nw = state.map.latLngToContainerPoint(b.getNorthWest());
+                            const se = state.map.latLngToContainerPoint(b.getSouthEast());
+                            featBoxAttrs = ` data-feat-l="${Math.round(Math.min(nw.x, se.x))}" data-feat-r="${Math.round(Math.max(nw.x, se.x))}" data-feat-t="${Math.round(Math.min(nw.y, se.y))}" data-feat-b="${Math.round(Math.max(nw.y, se.y))}"`;
+                        }
+                    } else if (typeof leafletLayer.getLatLng === 'function') {
+                        anchorLL = leafletLayer.getLatLng();
+                        const pt = state.map.latLngToContainerPoint(anchorLL);
+                        featBoxAttrs = ` data-feat-l="${Math.round(pt.x - 8)}" data-feat-r="${Math.round(pt.x + 8)}" data-feat-t="${Math.round(pt.y - 8)}" data-feat-b="${Math.round(pt.y + 8)}"`;
+                    }
+                    if (anchorLL) {
+                        featBoxAttrs += ` data-anchor-lat="${anchorLL.lat.toFixed(6)}" data-anchor-lng="${anchorLL.lng.toFixed(6)}"`;
+                    }
+                } catch (_) {}
+                if (ls.leader) {
+                    const lc = _escHtmlLbl(ls.leaderColor || '#0f172a');
+                    const lw = Number.isFinite(Number(ls.leaderWidth)) ? Math.max(0.5, Number(ls.leaderWidth)) : 1.5;
+                    const lst = _escHtmlLbl(ls.leaderStyle || 'solid');
+                    leaderAttrs = ` data-leader="1" data-leader-color="${lc}" data-leader-width="${lw}" data-leader-style="${lst}"`;
+                }
+            }
             let fitAttrs = '';
             if (hasMode('fit_only') && state && state.map && typeof leafletLayer.getBounds === 'function') {
                 try {
@@ -33648,7 +33865,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const direction = isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center'));
 
             if (layer.labelFont) _ensureGoogleFontLoaded(layer.labelFont);
-            leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
+            leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${featBoxAttrs}${leaderAttrs}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
                 permanent,
                 direction,
                 className: 'gis-dynamic-label',
@@ -46771,6 +46988,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           ? 'py-1 px-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[7.5px] font-bold transition-colors'
           : 'py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors';
       });
+      const leaderWrap = document.getElementById('symLabelLeaderWrap');
+      if (leaderWrap) leaderWrap.style.display = list.includes('outside') ? 'block' : 'none';
     }
 
     function _populateSymLabelControls(layer, layerFields, samples) {
@@ -46796,6 +47015,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
       setC('propShowLabels', layer.showLabels);
       _syncLabelModeButtons(_getLabelDisplayModes(ls));
+      setC('propLabelLeader', Boolean(ls.leader));
+      setV('propLabelLeaderColor', ls.leaderColor || '#0f172a');
+      setV('propLabelLeaderWidth', ls.leaderWidth !== undefined ? ls.leaderWidth : 1.5);
+      setV('propLabelLeaderStyle', ls.leaderStyle || 'solid');
       setV('propLabelTemplate', ls.template || '');
       setV('propLabelPrefix', ls.prefix || '');
       setV('propLabelSuffix', ls.suffix || '');
@@ -47079,6 +47302,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const ls = {
         displayMode: safeModes[0],
         displayModes: safeModes,
+        leader: gC('propLabelLeader', false),
+        leaderColor: gV('propLabelLeaderColor', '#0f172a'),
+        leaderWidth: Math.max(0.5, parseFloat(gV('propLabelLeaderWidth', '1.5')) || 1.5),
+        leaderStyle: gV('propLabelLeaderStyle', 'solid'),
         template: tplVal,
         prefix: gV('propLabelPrefix', ''),
         suffix: gV('propLabelSuffix', ''),
