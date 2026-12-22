@@ -33261,6 +33261,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha)).toFixed(2)})`;
     }
 
+    function _getLabelDisplayModes(ls) {
+        if (!ls) return ['always'];
+        if (Array.isArray(ls.displayModes) && ls.displayModes.length > 0) {
+            return Array.from(new Set(ls.displayModes.filter(Boolean)));
+        }
+        const single = String(ls.displayMode || 'always').trim();
+        if (!single) return ['always'];
+        if (single.includes(',')) {
+            const parts = single.split(',').map(s => s.trim()).filter(Boolean);
+            return parts.length ? Array.from(new Set(parts)) : ['always'];
+        }
+        return [single];
+    }
+
+    function _hasLabelMode(ls, mode) {
+        return _getLabelDisplayModes(ls).includes(mode);
+    }
+
     const _SYM_LABEL_MODE_HINTS = {
         always:     { label: 'Siempre', hint: 'Muestra todas las etiquetas visibles permanentemente.' },
         decollide:  { label: 'Sin solapar', hint: 'Oculta automáticamente las etiquetas que se superpongan al mover o hacer zoom.' },
@@ -33405,7 +33423,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             : 'white-space: nowrap;';
 
         let effSize = Number(layer.labelSize) || 11;
-        if (ls.displayMode === 'zoom_scale' && state && state.map && typeof state.map.getZoom === 'function') {
+        if (_hasLabelMode(ls, 'zoom_scale') && state && state.map && typeof state.map.getZoom === 'function') {
             const curZ = state.map.getZoom();
             const refZ = Number.isFinite(Number(ls.zoomRef)) ? Number(ls.zoomRef) : 14;
             const factor = Math.max(0.45, Math.min(3.5, Math.pow(2, (curZ - refZ) * 0.35)));
@@ -33438,8 +33456,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         _decollideTimer = setTimeout(() => {
             if (!state || !Array.isArray(state.layers)) return;
             state.layers.forEach(l => {
-                const dm = l?.labelStyle?.displayMode;
-                if (l && l.type === 'vector' && l.showLabels && l.mapLayer && (dm === 'zoom' || dm === 'zoom_scale' || dm === 'fit_only' || dm === 'outside')) {
+                if (!l || l.type !== 'vector' || !l.showLabels || !l.mapLayer) return;
+                const modes = _getLabelDisplayModes(l.labelStyle);
+                if (modes.some(m => m === 'zoom' || m === 'zoom_scale' || m === 'fit_only' || m === 'outside')) {
                     l.mapLayer.eachLayer(mk => applyLabelToFeature(l, mk.feature, mk));
                 }
             });
@@ -33573,29 +33592,46 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (!hasTemplate && Array.isArray(ls.hiddenValues) && ls.hiddenValues.includes(rawStr)) return;
             if (ls.hideZero && rawStr.trim() !== '' && Number.isFinite(Number(rawStr)) && Number(rawStr) === 0) return;
 
-            const mode = ls.displayMode || 'always';
-            if (mode === 'zoom') {
+            const modes = _getLabelDisplayModes(ls);
+            const hasMode = (m) => modes.includes(m);
+            if (hasMode('zoom')) {
                 const z = (state && state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
                 const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
                 const maxZ = Number.isFinite(Number(ls.maxZoom)) ? Number(ls.maxZoom) : 24;
                 if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
             }
-            if (mode === 'selected' && !feature.properties?._selected) return;
+            if (hasMode('selected') && !feature.properties?._selected) return;
 
             const formatted = _formatLabelText(layer, rawVal, feature.properties);
             if (!formatted) return;
             const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const style = _buildLabelStyleCss(layer);
-            const ox = mode === 'centroid' ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
-            const baseOy = mode === 'outside' ? -12 : 0;
-            const oy = mode === 'centroid' ? 0 : ((parseInt(ls.offsetY || 0, 10) || 0) + baseOy);
+            const isOutside = hasMode('outside');
+            const isCentroid = hasMode('centroid') && !isOutside;
+            const ox = isCentroid ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
+            let outerOy = 0;
+            if (isOutside) {
+                outerOy = -18;
+                if (state && state.map && typeof leafletLayer.getBounds === 'function') {
+                    try {
+                        const b = leafletLayer.getBounds();
+                        if (b && b.isValid && b.isValid()) {
+                            const northPt = state.map.latLngToContainerPoint(b.getNorthWest());
+                            const centerPt = state.map.latLngToContainerPoint(b.getCenter());
+                            const delta = Math.round(northPt.y - centerPt.y);
+                            outerOy = delta - 10;
+                        }
+                    } catch (_) {}
+                }
+            }
+            const oy = isCentroid ? 0 : ((parseInt(ls.offsetY || 0, 10) || 0) + outerOy);
             const rawOp = Number(ls.opacity);
             const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
             const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
-            const decolAttr = mode === 'decollide' ? ' data-decollide="1"' : '';
-            const outsideAttr = mode === 'outside' ? ' data-outside-clamp="1"' : '';
+            const decolAttr = hasMode('decollide') ? ' data-decollide="1"' : '';
+            const outsideAttr = isOutside ? ' data-outside-clamp="1"' : '';
             let fitAttrs = '';
-            if (mode === 'fit_only' && state && state.map && typeof leafletLayer.getBounds === 'function') {
+            if (hasMode('fit_only') && state && state.map && typeof leafletLayer.getBounds === 'function') {
                 try {
                     const b = leafletLayer.getBounds();
                     if (b && b.isValid && b.isValid()) {
@@ -33608,8 +33644,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 } catch (_) {}
             }
             const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
-            const permanent = mode !== 'hover';
-            const direction = mode === 'centroid' ? 'center' : (mode === 'outside' ? 'top' : (layer.labelPos || 'center'));
+            const permanent = !hasMode('hover');
+            const direction = isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center'));
 
             if (layer.labelFont) _ensureGoogleFontLoaded(layer.labelFont);
             leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
@@ -46689,33 +46725,48 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function setSymLabelDisplayMode(mode) {
+      const clicked = String(mode || 'always').trim();
       const hidden = document.getElementById('propLabelDisplayMode');
-      if (hidden) hidden.value = mode || 'always';
-      const info = _SYM_LABEL_MODE_HINTS[mode] || _SYM_LABEL_MODE_HINTS.always;
-      const badge = document.getElementById('symLabelModeBadge');
-      if (badge) badge.textContent = info.label;
-      const hint = document.getElementById('symLabelModeHint');
-      if (hint) hint.textContent = info.hint;
-      document.querySelectorAll('#symLabelDisplayModes button').forEach(btn => {
-        const active = btn.dataset.mode === (mode || 'always');
-        btn.className = active
-          ? 'py-1 px-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[7.5px] font-bold transition-colors'
-          : 'py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors';
-      });
+      const curRaw = hidden ? String(hidden.value || 'always') : 'always';
+      let active = curRaw.split(',').map(s => s.trim()).filter(Boolean);
+      if (clicked === 'always') {
+        active = ['always'];
+      } else {
+        active = active.filter(m => m !== 'always');
+        const idx = active.indexOf(clicked);
+        if (idx >= 0) {
+          active.splice(idx, 1);
+        } else {
+          active.push(clicked);
+        }
+        if (active.length === 0) active = ['always'];
+      }
+      _syncLabelModeButtons(active);
       updatePropLabels();
     }
 
-    function _syncLabelModeButtons(mode) {
-      const m = mode || 'always';
-      const info = _SYM_LABEL_MODE_HINTS[m] || _SYM_LABEL_MODE_HINTS.always;
+    function _syncLabelModeButtons(modeOrList) {
+      const list = Array.isArray(modeOrList)
+        ? (modeOrList.length ? Array.from(new Set(modeOrList.filter(Boolean))) : ['always'])
+        : _getLabelDisplayModes({ displayMode: modeOrList });
       const hidden = document.getElementById('propLabelDisplayMode');
-      if (hidden) hidden.value = m;
+      if (hidden) hidden.value = list.join(',');
       const badge = document.getElementById('symLabelModeBadge');
-      if (badge) badge.textContent = info.label;
+      if (badge) {
+        if (list.length === 1) {
+          badge.textContent = (_SYM_LABEL_MODE_HINTS[list[0]] || _SYM_LABEL_MODE_HINTS.always).label;
+        } else {
+          badge.textContent = `${list.length} modos`;
+        }
+      }
       const hint = document.getElementById('symLabelModeHint');
-      if (hint) hint.textContent = info.hint;
+      if (hint) {
+        hint.textContent = list.length === 1
+          ? (_SYM_LABEL_MODE_HINTS[list[0]] || _SYM_LABEL_MODE_HINTS.always).hint
+          : 'Activos: ' + list.map(m => (_SYM_LABEL_MODE_HINTS[m]?.label || m)).join(' + ');
+      }
       document.querySelectorAll('#symLabelDisplayModes button').forEach(btn => {
-        const active = btn.dataset.mode === m;
+        const active = list.includes(btn.dataset.mode);
         btn.className = active
           ? 'py-1 px-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[7.5px] font-bold transition-colors'
           : 'py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors';
@@ -46744,7 +46795,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const setT = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
       setC('propShowLabels', layer.showLabels);
-      _syncLabelModeButtons(ls.displayMode || 'always');
+      _syncLabelModeButtons(_getLabelDisplayModes(ls));
       setV('propLabelTemplate', ls.template || '');
       setV('propLabelPrefix', ls.prefix || '');
       setV('propLabelSuffix', ls.suffix || '');
@@ -47022,8 +47073,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.labelWeight = Number(wNum) >= 600 ? 'bold' : 'normal';
 
       const prevLs = layer.labelStyle || {};
+      const modeRaw = gV('propLabelDisplayMode', prevLs.displayMode || 'always');
+      const modeList = String(modeRaw || 'always').split(',').map(s => s.trim()).filter(Boolean);
+      const safeModes = modeList.length ? Array.from(new Set(modeList)) : ['always'];
       const ls = {
-        displayMode: gV('propLabelDisplayMode', prevLs.displayMode || 'always'),
+        displayMode: safeModes[0],
+        displayModes: safeModes,
         template: tplVal,
         prefix: gV('propLabelPrefix', ''),
         suffix: gV('propLabelSuffix', ''),
