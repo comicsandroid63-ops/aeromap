@@ -33676,15 +33676,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     finalRect = { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy, width: r.width, height: r.height };
                 }
 
-                // Collect leader line endpoint if enabled
+                // Collect leader line endpoint from ACTUAL rendered inner text box (post-move)
                 if (inner.getAttribute('data-leader') === '1' && Number.isFinite(aLat) && Number.isFinite(aLng) && state && state.map) {
                     const aPt = state.map.latLngToContainerPoint([aLat, aLng]);
-                    const lx0 = finalRect.left - mapRect.left;
-                    const ly0 = finalRect.top - mapRect.top;
-                    const lx1 = finalRect.right - mapRect.left;
-                    const ly1 = finalRect.bottom - mapRect.top;
-                    const tx = Math.max(lx0, Math.min(lx1, aPt.x));
-                    const ty = Math.max(ly0, Math.min(ly1, aPt.y));
+                    const realR = inner.getBoundingClientRect();
+                    const useR = (realR && realR.width > 0 && realR.height > 0) ? realR : finalRect;
+                    const lx0 = useR.left - mapRect.left;
+                    const ly0 = useR.top - mapRect.top;
+                    const lx1 = useR.right - mapRect.left;
+                    const ly1 = useR.bottom - mapRect.top;
+                    const cx = (lx0 + lx1) / 2;
+                    const cy = (ly0 + ly1) / 2;
+                    const dxC = cx - aPt.x;
+                    const dyC = cy - aPt.y;
+                    const gap = 6;
+                    let tx, ty;
+                    if (Math.abs(dyC) >= Math.abs(dxC)) {
+                        // Label is primarily above or below anchor -> aim straight at horizontal center of text
+                        tx = cx;
+                        ty = dyC < 0 ? (ly1 + gap) : (ly0 - gap);
+                    } else {
+                        // Label is primarily left or right of anchor -> aim straight at vertical center of text
+                        ty = cy;
+                        tx = dxC < 0 ? (lx1 + gap) : (lx0 - gap);
+                    }
                     leaderData.push({
                         ax: aPt.x, ay: aPt.y, tx, ty,
                         color: inner.getAttribute('data-leader-color') || '#0f172a',
