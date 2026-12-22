@@ -4564,6 +4564,16 @@
                 <input type="number" id="netOrderCapacity" min="0" step="1" value="0" title="Máximo de pedidos/paradas por repartidor (0 = sin límite)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none" />
               </div>
             </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div>
+                <label class="text-[7px] font-black text-indigo-800 uppercase block mb-0.5">Hora de inicio</label>
+                <input type="time" id="netStartTime" value="08:00" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none" />
+              </div>
+              <div>
+                <label class="text-[7px] font-black text-indigo-800 uppercase block mb-0.5">Min. / entrega</label>
+                <input type="number" id="netServiceMin" min="0" step="1" value="0" title="Tiempo estimado de atención en cada parada (minutos)" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none" />
+              </div>
+            </div>
             <div class="flex items-center justify-between gap-1.5 pt-0.5">
               <label class="flex items-center gap-1.5 text-[8px] font-bold text-indigo-900 cursor-pointer select-none whitespace-nowrap">
                 <input type="checkbox" id="netDepotFixed" onchange="onNetDepotFixedToggle()" class="accent-indigo-600 rounded" />
@@ -81050,6 +81060,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const maxSupportKm = Math.max(0, parseFloat(document.getElementById('netMaxSupportKm')?.value || '0') || 0);
         const use2Opt = document.getElementById('netUse2Opt') ? Boolean(document.getElementById('netUse2Opt').checked) : true;
         const showStopLabels = Boolean(document.getElementById('netShowStopLabels')?.checked);
+        const startTimeStr = (document.getElementById('netStartTime')?.value || '08:00').trim();
+        const serviceMinPerStop = Math.max(0, parseInt(document.getElementById('netServiceMin')?.value || '0', 10) || 0);
+        const _timeMatch = startTimeStr.match(/^(\d{1,2}):(\d{2})$/);
+        const startTotalMin = _timeMatch ? ((parseInt(_timeMatch[1], 10) * 60) + parseInt(_timeMatch[2], 10)) : (8 * 60);
+        const _fmtClock = (offsetMin) => {
+            const abs = startTotalMin + Math.max(0, Math.round(offsetMin));
+            const day = Math.floor(abs / 1440);
+            const hh = String(Math.floor((abs % 1440) / 60)).padStart(2, '0');
+            const mm = String(abs % 60).padStart(2, '0');
+            return day > 0 ? `${hh}:${mm} (+${day}d)` : `${hh}:${mm}`;
+        };
+        const _fmtDur = (mins) => {
+            const m = Math.max(0, Math.round(mins));
+            const h = Math.floor(m / 60);
+            const r = m % 60;
+            if (h > 0 && r > 0) return `${h} h ${r} min`;
+            if (h > 0) return `${h} h`;
+            return `${r} min`;
+        };
+        const startClockStr = _fmtClock(0);
 
         const plan = _assignFleetWithLocations(_net.waypoints, _net.bases || [], _net.couriers || [], numCouriers, orderCap, singleDepot, {
             strategy, allowSupport, maxSupportKm
@@ -81065,6 +81095,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const geoFeatures = [];
         let fleetTotalKm = 0;
         let fleetTotalMin = 0;
+        let fleetMaxMin = 0;
 
         showProgress(`Optimizando ${activeRoutes.length} ruta(s) de reparto...`, 35);
 
@@ -81083,13 +81114,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     ? [startAnchor].concat(optimized)
                     : [startAnchor].concat(optimized, [startAnchor]);
             }
-
-            optimized.forEach(function(p, i) {
-                var mk = L.circleMarker([p.lat, p.lng], {
-                    radius: 7.5, color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 2
-                }).addTo(m).bindTooltip(`R${rt.idx} · ${i + 1}. ${p.label || ('Parada ' + (i + 1))}${p.municipio ? ' (' + p.municipio + ')' : ''}`, { permanent: showStopLabels, direction: 'top' });
-                _net.waypointMarkers.push(mk);
-            });
 
             var fullCoords = [];
             var distMeters = 0;
@@ -81111,9 +81135,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
             const km = parseFloat((distMeters / 1000).toFixed(2));
-            const min = Math.max(1, Math.round(durSec / 60));
+            const drivingMin = Math.max(1, Math.round(durSec / 60));
+            const serviceMin = optimized.length * serviceMinPerStop;
+            const totalMin = drivingMin + serviceMin;
+            const endClockStr = _fmtClock(totalMin);
             fleetTotalKm += km;
-            fleetTotalMin += min;
+            fleetTotalMin += totalMin;
+            if (totalMin > fleetMaxMin) fleetMaxMin = totalMin;
+
+            optimized.forEach(function(p, i) {
+                const frac = optimized.length > 0 ? ((i + 1) / (optimized.length + (tripType === 'oneway' ? 0 : 1))) : 1;
+                const stopEta = _fmtClock(Math.round(drivingMin * frac) + i * serviceMinPerStop);
+                var mk = L.circleMarker([p.lat, p.lng], {
+                    radius: 7.5, color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 2
+                }).addTo(m).bindTooltip(`R${rt.idx} · ${i + 1}. ${p.label || ('Parada ' + (i + 1))}${p.municipio ? ' (' + p.municipio + ')' : ''} · ETA ${stopEta}`, { permanent: showStopLabels, direction: 'top' });
+                _net.waypointMarkers.push(mk);
+            });
 
             if (fullCoords.length > 1) {
                 const pl = L.polyline(fullCoords, { color, weight: 4.5, opacity: 1, smoothFactor: 0 }).addTo(fleetGroup);
@@ -81129,8 +81166,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         pedidos: optimized.length,
                         capacidad: (rt.maxCap || orderCap) || 'Ilimitada',
                         base_fija: rt.origin ? 'Sí' : 'No',
+                        hora_inicio: startClockStr,
+                        hora_fin: endClockStr,
+                        tiempo_viaje_min: drivingMin,
+                        tiempo_entregas_min: serviceMin,
+                        tiempo_total_min: totalMin,
                         distancia_km: km,
-                        duracion_minutos: min,
+                        duracion_minutos: totalMin,
                         stroke: color
                     },
                     geometry: { type: 'LineString', coordinates: fullCoords.map(c => [c[1], c[0]]) }
@@ -81146,7 +81188,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 count: optimized.length,
                 maxCap: rt.maxCap || orderCap,
                 km: km.toFixed(2),
-                min
+                min: totalMin,
+                durStr: _fmtDur(totalMin),
+                endClock: endClockStr
             });
         }
 
@@ -81166,6 +81210,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         const totalKmStr = fleetTotalKm.toFixed(2);
+        const fleetEndClockStr = _fmtClock(fleetMaxMin);
+        const fleetWallDurStr = _fmtDur(fleetMaxMin);
+        const fleetSumDurStr = _fmtDur(fleetTotalMin);
         const capInfo = orderCap > 0 ? ` · Cap: ${orderCap}/rep.` : '';
         const modeInfo = plan.mode === 'fixed_couriers'
             ? ` · ${activeRoutes.length}/${_net.couriers.length} rep. fijos`
@@ -81175,9 +81222,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const cardsHtml = courierSummaries.map(s => {
             const sub = s.municipio ? ` <span class="text-[7px] text-zinc-400">(${s.municipio})</span>` : '';
             const apoio = s.crossZone ? ` <span class="text-[6.5px] bg-amber-100 text-amber-800 px-1 rounded font-bold">Apoyo</span>` : '';
-            return `<div onclick="focusNetCourierRoute(${s.idx})" title="Clic para enfocar esta ruta en el mapa" class="flex items-center justify-between py-0.5 px-1 rounded hover:bg-indigo-50 cursor-pointer border-b border-zinc-100 last:border-0 gap-1">
+            return `<div onclick="focusNetCourierRoute(${s.idx})" title="Clic para enfocar esta ruta · Sale ${startClockStr} → Termina ${s.endClock} (${s.durStr})" class="flex items-center justify-between py-0.5 px-1 rounded hover:bg-indigo-50 cursor-pointer border-b border-zinc-100 last:border-0 gap-1">
                <span class="flex items-center gap-1 font-bold min-w-0 truncate"><span class="w-2.5 h-2.5 rounded-full inline-block shrink-0" style="background:${s.color}"></span><span class="truncate">R${s.idx} (${s.count}${s.maxCap > 0 ? '/' + s.maxCap : ''})${sub}</span>${apoio}</span>
-               <span class="font-mono text-[8px] shrink-0">${s.km}km · ${s.min}m</span>
+               <span class="font-mono text-[7.5px] shrink-0 text-right leading-tight">${s.km}km · ${s.durStr}<br/><span class="text-indigo-600 font-bold">→ ${s.endClock}</span></span>
              </div>`;
         }).join('');
         const uncoveredHtml = (Array.isArray(plan.uncoveredZones) && plan.uncoveredZones.length > 0)
@@ -81190,6 +81237,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ? `<div class="mt-1 p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[8px] font-bold">⚠ ${unassigned.length} pedido(s) sin asignar (${allowSupport ? 'capacidad/distancia límite' : 'apoyo desactivado'}).${orderCap > 0 ? ' Sugeridos: ' + Math.ceil(_net.waypoints.length / orderCap) + ' repartidores.' : ''}</div>`
             : '';
 
+        const timeSummaryHtml = `<div class="mt-1 p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 text-[8px] leading-snug">
+            <div class="flex items-center justify-between font-black">
+              <span>🕒 Inicio: ${startClockStr}</span>
+              <span>Fin aprox.: ${fleetEndClockStr}</span>
+            </div>
+            <div class="font-bold text-emerald-800 mt-0.5">Tiempo total estimado: <strong>${fleetWallDurStr}</strong>${serviceMinPerStop > 0 ? ` (incl. ${serviceMinPerStop} min/entrega)` : ''}</div>
+          </div>`;
+
         var resEl = document.getElementById('networkResults');
         resEl.innerHTML = `<div class="flex items-center justify-between mb-1">
             <div class="font-bold text-indigo-600">${activeRoutes.length > 1 ? `Flota (${activeRoutes.length} Repartidores)` : 'Ruta de Reparto Óptima'}</div>
@@ -81199,13 +81254,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             </div>
           </div>
           <div class="space-y-0.5 mb-1 max-h-40 overflow-y-auto">${cardsHtml}</div>
+          ${timeSummaryHtml}
           ${uncoveredHtml}
           ${idleHtml}
-          <div class="text-[8.5px] pt-1 border-t border-zinc-200">Total flota: <strong>${totalKmStr} km</strong> · <strong>${fleetTotalMin} min</strong>${capInfo}${modeInfo}</div>
+          <div class="text-[8px] pt-1 mt-1 border-t border-zinc-200">Total flota: <strong>${totalKmStr} km</strong> · ${fleetSumDurStr} acumulado${capInfo}${modeInfo}</div>
           ${warnHtml}`;
         resEl.classList.remove('hidden');
 
-        toast(`Rutas listas (${activeRoutes.length} rep.): ${totalKmStr} km`, 'success');
+        toast(`Rutas listas: ${fleetWallDurStr} (fin ${fleetEndClockStr})`, 'success');
 
         var routeGeo = { type: 'FeatureCollection', features: geoFeatures };
         var pts = [];
