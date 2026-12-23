@@ -31100,15 +31100,51 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const cloud = Number.isFinite(p['eo:cloud_cover']) ? Number(p['eo:cloud_cover']).toFixed(1) : '';
       const comboLabel = combo === 'nir' ? 'NIR' : (combo === 'swir' ? 'SWIR1' : (combo === 'ndvi' ? 'NDVI' : 'RGB'));
       const tileUrl = _stacTileUrl(sceneId, combo);
+      const previewUrl = _stacPreviewUrl(sceneId, combo).replace('max_size=360', 'max_size=1024');
       const bbox = f?.bbox;
       const bounds = bbox ? [[bbox[1], bbox[0]], [bbox[3], bbox[2]]] : null;
 
-      const mapLayer = L.tileLayer(tileUrl, {
+      const tileLayer = L.tileLayer(tileUrl, {
         maxZoom: 18,
+        minZoom: 6,
         opacity: 1,
+        bounds: bounds || undefined,
         crossOrigin: true,
+        updateWhenIdle: true,
+        updateWhenZooming: false,
+        keepBuffer: 4,
+        errorTileUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
         attribution: 'Planetary Computer · Landsat'
-      }).addTo(state.map);
+      });
+
+      // Automatic staggered retry for Planetary Computer rate-limited / transient failed tiles
+      tileLayer.on('tileerror', (evt) => {
+        const tile = evt && evt.tile;
+        if (!tile) return;
+        const retries = parseInt(tile.dataset.stacRetries || '0', 10) || 0;
+        if (retries >= 4) return;
+        tile.dataset.stacRetries = String(retries + 1);
+        const origSrc = tile.dataset.stacOrigSrc || tile.src.split('&_rt=')[0];
+        tile.dataset.stacOrigSrc = origSrc;
+        const delay = 650 * (retries + 1) + Math.floor(Math.random() * 450);
+        setTimeout(() => {
+          if (!tileLayer._map) return;
+          tile.src = `${origSrc}&_rt=${retries + 1}_${Date.now()}`;
+        }, delay);
+      });
+
+      // Wrap a 1024px georeferenced overview behind the XYZ tile layer so zero holes ever appear while tiles stream in
+      let mapLayer = tileLayer;
+      if (bounds) {
+        const overviewOverlay = L.imageOverlay(previewUrl, bounds, {
+          opacity: 1,
+          crossOrigin: true,
+          interactive: false
+        });
+        mapLayer = L.layerGroup([overviewOverlay, tileLayer]).addTo(state.map);
+      } else {
+        tileLayer.addTo(state.map);
+      }
 
       const layer = {
         id: ++idCounter,
