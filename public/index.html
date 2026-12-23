@@ -31211,14 +31211,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }, delay);
       });
 
-      // Wrap a 1024px georeferenced overview behind the XYZ tile layer so zero holes ever appear while tiles stream in
+      // Wrap a 1024px georeferenced overview strictly BEHIND tilePane (z-index 190 < 200)
+      // so crisp high-res XYZ tiles ALWAYS render ON TOP with zero holes while streaming in
       let mapLayer = tileLayer;
       if (bounds) {
+        if (!state.map.getPane('stacOverviewPane')) {
+          const ovPane = state.map.createPane('stacOverviewPane');
+          ovPane.style.zIndex = '190';
+          ovPane.style.pointerEvents = 'none';
+        }
         const overviewOverlay = L.imageOverlay(previewUrl, bounds, {
+          pane: 'stacOverviewPane',
           opacity: 1,
           crossOrigin: true,
           interactive: false
         });
+        tileLayer.setZIndex(10);
         mapLayer = L.layerGroup([overviewOverlay, tileLayer]).addTo(state.map);
       } else {
         tileLayer.addTo(state.map);
