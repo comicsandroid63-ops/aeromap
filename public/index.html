@@ -4391,7 +4391,7 @@
       </div>
 
       <!-- STAC Import -->
-      <div class="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-center hover:bg-emerald-100 transition-all cursor-pointer flex flex-col items-center justify-center" onclick="document.getElementById('stacModal').style.display='flex'">
+      <div class="bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-center hover:bg-emerald-100 transition-all cursor-pointer flex flex-col items-center justify-center" onclick="openStacModal()">
         <span class="material-symbols-outlined text-xl text-emerald-500 mb-1">cloud_download</span>
         <p class="text-[10px] font-bold text-emerald-900 uppercase tracking-tight">Landsat (Nube)</p>
       </div>
@@ -7448,33 +7448,151 @@
     </div>
   </div>
 
-  <!-- STAC Import Modal -->
-  <div id="stacModal" class="fixed inset-0 bg-black/50 z-[200] hidden items-center justify-center backdrop-blur-sm" style="display: none;">
-    <div class="bg-white rounded-3xl overflow-hidden shadow-2xl w-full max-w-md animate-in fade-in zoom-in-95 duration-200">
-      <div class="p-6">
-        <div class="flex justify-between items-start mb-6">
-          <div class="flex flex-col">
-            <span class="text-[9px] font-black uppercase tracking-widest text-emerald-500">Planetary Computer API</span>
-            <h3 class="font-bold text-xl text-zinc-900">Importar Landsat (Nube)</h3>
+  <!-- STAC Import Modal (Interactive Landsat Grid Explorer) -->
+  <div id="stacModal" class="fixed inset-0 bg-black/60 z-[200] hidden items-center justify-center backdrop-blur-sm p-3 sm:p-5" style="display: none;">
+    <div style="width:100%;max-width:1080px;max-height:92vh;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 28px 70px rgba(0,0,0,0.42);display:flex;flex-direction:column;">
+      <!-- Header -->
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid #e4e4e7;background:#f8fafc;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:36px;height:36px;border-radius:12px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;">
+            <span class="material-symbols-outlined" style="font-size:20px;">satellite_alt</span>
           </div>
-          <button onclick="document.getElementById('stacModal').style.display='none'" class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-zinc-200 transition-colors">
-            <span class="material-symbols-outlined text-zinc-400">close</span>
-          </button>
+          <div>
+            <div style="font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:0.12em;color:#059669;">Planetary Computer STAC API · Landsat Collection 2 L2</div>
+            <h3 style="margin:0;font-size:17px;font-weight:800;color:#18181b;">Explorar e Importar Landsat (Nube)</h3>
+          </div>
         </div>
-        
-        <div class="space-y-4">
-          <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">ID de Escena (Scene ID)</label>
-            <input type="text" id="stacSceneId" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition-colors" placeholder="Ej: LC09_L2SP_008053_20260227_02_T1">
-            <p class="text-[9px] text-zinc-400 mt-1">Soporta Landsat 7, 8 y 9.</p>
+        <button type="button" onclick="closeStacModal()" style="width:34px;height:34px;border-radius:999px;border:1px solid #e4e4e7;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#52525b;">
+          <span class="material-symbols-outlined" style="font-size:18px;">close</span>
+        </button>
+      </div>
+
+      <!-- Body 2-column -->
+      <div style="display:grid;grid-template-columns:295px minmax(0,1fr);flex:1;min-height:0;overflow:hidden;">
+        <!-- Left Filters -->
+        <div style="padding:14px 16px;border-right:1px solid #e4e4e7;overflow-y:auto;display:flex;flex-direction:column;gap:12px;background:#fafafa;">
+          <!-- Zona -->
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <label style="font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:0.08em;color:#3f3f46;">Zona de búsqueda</label>
+            <select id="stacZoneMode" onchange="onStacZoneModeChange()" style="width:100%;padding:7px 9px;border:1px solid #d4d4d8;border-radius:10px;font-size:11px;font-weight:700;background:#fff;outline:none;">
+              <option value="map_view">Vista actual del mapa</option>
+              <option value="layer">Usar capa activa</option>
+              <option value="bbox">Coordenadas manuales (BBox)</option>
+            </select>
+            <select id="stacZoneLayer" onchange="onStacZoneLayerChange()" style="display:none;width:100%;padding:6px 8px;border:1px solid #d4d4d8;border-radius:10px;font-size:10px;font-weight:700;background:#fff;outline:none;"></select>
+            <button type="button" onclick="startStacDrawBbox()" style="width:100%;padding:6px 10px;border:1px solid #6ee7b7;background:#ecfdf5;color:#047857;border-radius:10px;font-size:9.5px;font-weight:800;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;">
+              <span class="material-symbols-outlined" style="font-size:14px;">crop_free</span> Dibujar zona en mapa
+            </button>
+            <div id="stacBboxInputs" style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:2px;">
+              <label style="font-size:8px;font-weight:700;color:#71717a;">Oeste (Min Lon)<input type="number" step="0.01" id="stacBboxWest" style="width:100%;padding:4px 6px;border:1px solid #e4e4e7;border-radius:7px;font-size:10px;font-weight:700;background:#fff;" /></label>
+              <label style="font-size:8px;font-weight:700;color:#71717a;">Este (Max Lon)<input type="number" step="0.01" id="stacBboxEast" style="width:100%;padding:4px 6px;border:1px solid #e4e4e7;border-radius:7px;font-size:10px;font-weight:700;background:#fff;" /></label>
+              <label style="font-size:8px;font-weight:700;color:#71717a;">Sur (Min Lat)<input type="number" step="0.01" id="stacBboxSouth" style="width:100%;padding:4px 6px;border:1px solid #e4e4e7;border-radius:7px;font-size:10px;font-weight:700;background:#fff;" /></label>
+              <label style="font-size:8px;font-weight:700;color:#71717a;">Norte (Max Lat)<input type="number" step="0.01" id="stacBboxNorth" style="width:100%;padding:4px 6px;border:1px solid #e4e4e7;border-radius:7px;font-size:10px;font-weight:700;background:#fff;" /></label>
+            </div>
+          </div>
+
+          <!-- Fechas -->
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <label style="font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:0.08em;color:#3f3f46;">Rango de fechas</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <label style="font-size:8px;font-weight:700;color:#71717a;">Desde<input type="date" id="stacDateStart" style="width:100%;padding:5px 6px;border:1px solid #d4d4d8;border-radius:8px;font-size:10px;font-weight:700;background:#fff;" /></label>
+              <label style="font-size:8px;font-weight:700;color:#71717a;">Hasta<input type="date" id="stacDateEnd" style="width:100%;padding:5px 6px;border:1px solid #d4d4d8;border-radius:8px;font-size:10px;font-weight:700;background:#fff;" /></label>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" onclick="setStacDatePreset('30d')" style="padding:3px 7px;border:1px solid #e4e4e7;background:#fff;border-radius:999px;font-size:8.5px;font-weight:800;color:#3f3f46;cursor:pointer;">30 días</button>
+              <button type="button" onclick="setStacDatePreset('90d')" style="padding:3px 7px;border:1px solid #e4e4e7;background:#fff;border-radius:999px;font-size:8.5px;font-weight:800;color:#3f3f46;cursor:pointer;">3 meses</button>
+              <button type="button" onclick="setStacDatePreset('1y')" style="padding:3px 7px;border:1px solid #e4e4e7;background:#fff;border-radius:999px;font-size:8.5px;font-weight:800;color:#3f3f46;cursor:pointer;">1 año</button>
+              <button type="button" onclick="setStacDatePreset('2025')" style="padding:3px 7px;border:1px solid #e4e4e7;background:#fff;border-radius:999px;font-size:8.5px;font-weight:800;color:#3f3f46;cursor:pointer;">2025</button>
+              <button type="button" onclick="setStacDatePreset('2024')" style="padding:3px 7px;border:1px solid #e4e4e7;background:#fff;border-radius:999px;font-size:8.5px;font-weight:800;color:#3f3f46;cursor:pointer;">2024</button>
+            </div>
+          </div>
+
+          <!-- Nubosidad -->
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <label style="font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:0.08em;color:#3f3f46;">Nubosidad máxima</label>
+              <span id="stacCloudBadge" style="font-size:9px;font-weight:900;padding:2px 7px;border-radius:999px;background:#fef3c7;color:#92400e;">≤ 25%</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="range" id="stacCloudMax" min="0" max="100" step="1" value="25" oninput="updateStacCloudBadge(this.value)" style="flex:1;accent-color:#059669;cursor:pointer;" />
+              <input type="number" id="stacCloudMaxNum" min="0" max="100" step="1" value="25" oninput="updateStacCloudBadge(this.value)" style="width:46px;padding:3px 5px;border:1px solid #d4d4d8;border-radius:7px;font-size:10px;font-weight:800;text-align:center;background:#fff;" />
+            </div>
+          </div>
+
+          <!-- Satélite & Bandas -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <label style="font-size:8.5px;font-weight:800;color:#52525b;">Satélite
+              <select id="stacPlatformFilter" style="width:100%;margin-top:2px;padding:6px;border:1px solid #d4d4d8;border-radius:8px;font-size:10px;font-weight:700;background:#fff;">
+                <option value="all">Todos (L7/8/9)</option>
+                <option value="landsat-9">Landsat 9</option>
+                <option value="landsat-8">Landsat 8</option>
+                <option value="landsat-7">Landsat 7</option>
+              </select>
+            </label>
+            <label style="font-size:8.5px;font-weight:800;color:#52525b;">Combinación
+              <select id="stacBandCombo" style="width:100%;margin-top:2px;padding:6px;border:1px solid #d4d4d8;border-radius:8px;font-size:10px;font-weight:700;background:#fff;">
+                <option value="rgb">Color Natural (RGB)</option>
+                <option value="nir">Falso Color (NIR)</option>
+                <option value="swir">Agricultura (SWIR1)</option>
+                <option value="ndvi">Índice NDVI</option>
+              </select>
+            </label>
+          </div>
+
+          <button type="button" id="btnStacSearch" onclick="searchStacLandsat()" style="width:100%;padding:10px 12px;background:#059669;color:#fff;border:none;border-radius:12px;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 8px 18px rgba(5,150,105,0.28);">
+            <span class="material-symbols-outlined" style="font-size:16px;">search</span> Buscar cuadrículas
+          </button>
+
+          <!-- Pegar Scene ID manual -->
+          <details style="border-top:1px solid #e4e4e7;padding-top:8px;">
+            <summary style="font-size:9px;font-weight:800;color:#71717a;text-transform:uppercase;cursor:pointer;user-select:none;">O pegar Scene ID manual</summary>
+            <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">
+              <input type="text" id="stacSceneId" placeholder="Ej: LC09_L2SP_008053_20261126_02_T1" style="width:100%;padding:7px 9px;border:1px solid #d4d4d8;border-radius:9px;font-size:10px;font-weight:600;background:#fff;outline:none;" />
+              <span style="font-size:8.5px;color:#71717a;">Soporta Landsat 7, 8 y 9 Collection 2 L2.</span>
+            </div>
+          </details>
+        </div>
+
+        <!-- Right Grid Results -->
+        <div style="display:flex;flex-direction:column;min-height:0;overflow:hidden;background:#fff;">
+          <div style="padding:10px 16px;border-bottom:1px solid #f4f4f5;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+            <div id="stacResultsMeta" style="font-size:10.5px;font-weight:800;color:#27272a;">Configura fecha, zona y nubosidad para buscar escenas.</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <label style="display:flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;color:#047857;cursor:pointer;user-select:none;">
+                <input type="checkbox" id="stacShowGridOnMap" onchange="toggleStacGridOnMap(this.checked)" style="accent-color:#059669;" />
+                Ver cuadrículas en mapa
+              </label>
+              <select id="stacSortBy" onchange="renderStacResults()" style="padding:4px 7px;border:1px solid #e4e4e7;border-radius:8px;font-size:9.5px;font-weight:700;background:#fafafa;">
+                <option value="date_desc">Más reciente</option>
+                <option value="cloud_asc">Menor nubosidad</option>
+                <option value="grid_asc">Cuadrícula (Path/Row)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="stacResultsGrid" style="flex:1;overflow-y:auto;padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;align-content:start;">
+            <div style="grid-column:1/-1;text-align:center;padding:48px 16px;color:#71717a;">
+              <span class="material-symbols-outlined" style="font-size:44px;color:#d4d4d8;display:block;margin-bottom:8px;">grid_view</span>
+              <div style="font-size:12px;font-weight:700;">Pulsa “Buscar cuadrículas”</div>
+              <div style="font-size:10px;margin-top:4px;">Verás las escenas Landsat disponibles como cuadrículas con miniatura, fecha, Path/Row y % de nubes.</div>
+            </div>
           </div>
         </div>
       </div>
-      <div class="p-6 bg-zinc-50 border-t border-zinc-100 flex gap-3">
-        <button onclick="document.getElementById('stacModal').style.display='none'" class="flex-1 py-3 text-[11px] font-bold uppercase text-zinc-500 hover:bg-zinc-200 rounded-xl transition-colors">Cancelar</button>
-        <button onclick="importFromStac()" class="flex-[2] py-3 bg-emerald-600 text-white text-[11px] font-bold uppercase rounded-xl hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined text-sm">cloud_download</span> Importar Directo
-        </button>
+
+      <!-- Footer -->
+      <div style="padding:12px 20px;border-top:1px solid #e4e4e7;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex-shrink:0;">
+        <div id="stacSelectedInfo" style="font-size:10.5px;font-weight:700;color:#52525b;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">Ninguna escena seleccionada.</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <button type="button" onclick="closeStacModal()" style="padding:8px 14px;border:1px solid #e4e4e7;background:#fff;color:#52525b;border-radius:10px;font-size:10px;font-weight:800;text-transform:uppercase;cursor:pointer;">Cancelar</button>
+          <button type="button" id="btnStacShowFootprint" onclick="previewStacFootprintOnMap()" style="padding:8px 12px;border:1px solid #6ee7b7;background:#ecfdf5;color:#047857;border-radius:10px;font-size:10px;font-weight:800;text-transform:uppercase;cursor:pointer;">Ver huella</button>
+          <button type="button" id="btnStacLoadTile" onclick="loadSelectedStacToMap()" style="padding:8px 16px;border:none;background:#059669;color:#fff;border-radius:10px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;gap:5px;box-shadow:0 6px 16px rgba(5,150,105,0.28);">
+            <span class="material-symbols-outlined" style="font-size:15px;">layers</span> Cargar en mapa
+          </button>
+          <button type="button" onclick="importFromStac()" title="Intentar descarga al servidor vía /api/import-stac" style="padding:8px 12px;border:1px solid #d4d4d8;background:#fff;color:#27272a;border-radius:10px;font-size:10px;font-weight:800;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;gap:4px;">
+            <span class="material-symbols-outlined" style="font-size:14px;">cloud_download</span> Descargar
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -30604,9 +30722,427 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       });
     }
 
+    const _stacState = {
+      scenes: [],
+      selectedId: null,
+      gridLayerGroup: null,
+      highlightLayer: null,
+      drawing: false
+    };
+
+    function _stacFmtDate(d) {
+      return d.toISOString().slice(0, 10);
+    }
+
+    function _stacSetBboxInputs(w, s, e, n) {
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = Number(v).toFixed(3); };
+      setV('stacBboxWest', w);
+      setV('stacBboxSouth', s);
+      setV('stacBboxEast', e);
+      setV('stacBboxNorth', n);
+    }
+
+    function _stacGetCurrentBbox() {
+      const w = parseFloat(document.getElementById('stacBboxWest')?.value);
+      const s = parseFloat(document.getElementById('stacBboxSouth')?.value);
+      const e = parseFloat(document.getElementById('stacBboxEast')?.value);
+      const n = parseFloat(document.getElementById('stacBboxNorth')?.value);
+      if ([w, s, e, n].every(Number.isFinite) && e > w && n > s) {
+        return [w, s, e, n];
+      }
+      if (state.map) {
+        const b = state.map.getBounds();
+        return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+      }
+      return [-73.8, 10.0, -72.9, 10.9];
+    }
+
+    function _stacPreviewUrl(sceneId, combo) {
+      const base = `https://planetarycomputer.microsoft.com/api/data/v1/item/preview.png?collection=landsat-c2-l2&item=${encodeURIComponent(sceneId)}&max_size=360`;
+      if (combo === 'nir') return `${base}&assets=nir08&assets=red&assets=green&color_formula=gamma+RGB+2.7,+saturation+1.5,+sigmoidal+RGB+15+0.55`;
+      if (combo === 'swir') return `${base}&assets=swir16&assets=nir08&assets=blue&color_formula=gamma+RGB+2.7,+saturation+1.5,+sigmoidal+RGB+15+0.55`;
+      if (combo === 'ndvi') return `${base}&expression=(nir08-red)/(nir08%2Bred)&colormap_name=rdylgn&rescale=-0.2,0.8`;
+      return `${base}&assets=red&assets=green&assets=blue&color_formula=gamma+RGB+2.7,+saturation+1.5,+sigmoidal+RGB+15+0.55`;
+    }
+
+    function _stacTileUrl(sceneId, combo) {
+      const base = `https://planetarycomputer.microsoft.com/api/data/v1/item/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?collection=landsat-c2-l2&item=${encodeURIComponent(sceneId)}`;
+      if (combo === 'nir') return `${base}&assets=nir08&assets=red&assets=green&color_formula=gamma+RGB+2.7,+saturation+1.5,+sigmoidal+RGB+15+0.55`;
+      if (combo === 'swir') return `${base}&assets=swir16&assets=nir08&assets=blue&color_formula=gamma+RGB+2.7,+saturation+1.5,+sigmoidal+RGB+15+0.55`;
+      if (combo === 'ndvi') return `${base}&expression=(nir08-red)/(nir08%2Bred)&colormap_name=rdylgn&rescale=-0.2,0.8`;
+      return `${base}&assets=red&assets=green&assets=blue&color_formula=gamma+RGB+2.7,+saturation+1.5,+sigmoidal+RGB+15+0.55`;
+    }
+
+    function openStacModal() {
+      const modal = document.getElementById('stacModal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      // Default dates if empty (last 90 days)
+      const ds = document.getElementById('stacDateStart');
+      const de = document.getElementById('stacDateEnd');
+      if (de && !de.value) de.value = _stacFmtDate(new Date());
+      if (ds && !ds.value) {
+        const d90 = new Date();
+        d90.setDate(d90.getDate() - 90);
+        ds.value = _stacFmtDate(d90);
+      }
+      // Populate layers dropdown
+      const lSel = document.getElementById('stacZoneLayer');
+      if (lSel) {
+        const valid = (state.layers || []).filter(l => l.bounds);
+        lSel.innerHTML = '<option value="">Elegir capa...</option>' +
+          valid.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+      }
+      // Populate bbox from current map view if empty or mode is map_view
+      const mode = document.getElementById('stacZoneMode')?.value || 'map_view';
+      if (mode === 'map_view' && state.map) {
+        const b = state.map.getBounds();
+        _stacSetBboxInputs(b.getWest(), b.getSouth(), b.getEast(), b.getNorth());
+      }
+      updateStacCloudBadge(document.getElementById('stacCloudMax')?.value || 25);
+    }
+
+    function closeStacModal() {
+      const modal = document.getElementById('stacModal');
+      if (modal) modal.style.display = 'none';
+    }
+
+    function onStacZoneModeChange() {
+      const mode = document.getElementById('stacZoneMode')?.value || 'map_view';
+      const lSel = document.getElementById('stacZoneLayer');
+      if (lSel) lSel.style.display = mode === 'layer' ? 'block' : 'none';
+      if (mode === 'map_view' && state.map) {
+        const b = state.map.getBounds();
+        _stacSetBboxInputs(b.getWest(), b.getSouth(), b.getEast(), b.getNorth());
+      } else if (mode === 'layer') {
+        onStacZoneLayerChange();
+      }
+    }
+
+    function onStacZoneLayerChange() {
+      const lid = document.getElementById('stacZoneLayer')?.value;
+      if (!lid) return;
+      const lyr = (state.layers || []).find(l => String(l.id) === String(lid));
+      if (!lyr || !lyr.bounds) return;
+      const b = lyr.bounds;
+      if (typeof b.getWest === 'function') {
+        _stacSetBboxInputs(b.getWest(), b.getSouth(), b.getEast(), b.getNorth());
+      } else if (Array.isArray(b) && b.length === 2) {
+        _stacSetBboxInputs(b[0][1], b[0][0], b[1][1], b[1][0]);
+      }
+    }
+
+    function startStacDrawBbox() {
+      if (!state.map) return;
+      closeStacModal();
+      _stacState.drawing = true;
+      const mapEl = document.getElementById('map');
+      if (mapEl) mapEl.style.cursor = 'crosshair';
+      let p1 = null;
+      let tempRect = null;
+      toast('Haz clic en el primer punto de la zona en el mapa.', 'info');
+      const onMove = (e) => {
+        if (!p1) return;
+        const bounds = L.latLngBounds(p1, e.latlng);
+        if (tempRect) tempRect.setBounds(bounds);
+        else tempRect = L.rectangle(bounds, { color: '#059669', weight: 2, dashArray: '5 4', fillOpacity: 0.12 }).addTo(state.map);
+      };
+      const onClick = (e) => {
+        if (!_stacState.drawing) {
+          state.map.off('click', onClick);
+          state.map.off('mousemove', onMove);
+          return;
+        }
+        if (!p1) {
+          p1 = e.latlng;
+          toast('Ahora haz clic en la esquina opuesta.', 'info');
+          return;
+        }
+        const bounds = L.latLngBounds(p1, e.latlng);
+        if (tempRect) { try { state.map.removeLayer(tempRect); } catch (_) {} }
+        _stacState.drawing = false;
+        if (mapEl) mapEl.style.cursor = '';
+        state.map.off('click', onClick);
+        state.map.off('mousemove', onMove);
+        const modeEl = document.getElementById('stacZoneMode');
+        if (modeEl) modeEl.value = 'bbox';
+        _stacSetBboxInputs(bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth());
+        openStacModal();
+        searchStacLandsat();
+      };
+      state.map.on('mousemove', onMove);
+      state.map.on('click', onClick);
+    }
+
+    function setStacDatePreset(preset) {
+      const ds = document.getElementById('stacDateStart');
+      const de = document.getElementById('stacDateEnd');
+      if (!ds || !de) return;
+      const now = new Date();
+      if (preset === '30d') {
+        const d = new Date(); d.setDate(now.getDate() - 30);
+        ds.value = _stacFmtDate(d); de.value = _stacFmtDate(now);
+      } else if (preset === '90d') {
+        const d = new Date(); d.setDate(now.getDate() - 90);
+        ds.value = _stacFmtDate(d); de.value = _stacFmtDate(now);
+      } else if (preset === '1y') {
+        const d = new Date(); d.setFullYear(now.getFullYear() - 1);
+        ds.value = _stacFmtDate(d); de.value = _stacFmtDate(now);
+      } else if (preset === '2025') {
+        ds.value = '2025-01-01'; de.value = '2025-12-31';
+      } else if (preset === '2024') {
+        ds.value = '2024-01-01'; de.value = '2024-12-31';
+      }
+    }
+
+    function updateStacCloudBadge(val) {
+      const v = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      const sl = document.getElementById('stacCloudMax');
+      const num = document.getElementById('stacCloudMaxNum');
+      const badge = document.getElementById('stacCloudBadge');
+      if (sl && document.activeElement !== sl) sl.value = v;
+      if (num && document.activeElement !== num) num.value = v;
+      if (badge) {
+        badge.textContent = `≤ ${v}%`;
+        if (v <= 15) { badge.style.background = '#d1fae5'; badge.style.color = '#065f46'; }
+        else if (v <= 40) { badge.style.background = '#fef3c7'; badge.style.color = '#92400e'; }
+        else { badge.style.background = '#ffedd5'; badge.style.color = '#9a3412'; }
+      }
+    }
+
+    async function searchStacLandsat() {
+      const bbox = _stacGetCurrentBbox();
+      const dStart = document.getElementById('stacDateStart')?.value || '2025-01-01';
+      const dEnd = document.getElementById('stacDateEnd')?.value || _stacFmtDate(new Date());
+      const maxCloud = Math.max(0, Math.min(100, parseInt(document.getElementById('stacCloudMax')?.value || '25', 10) || 0));
+      const platform = document.getElementById('stacPlatformFilter')?.value || 'all';
+      const gridEl = document.getElementById('stacResultsGrid');
+      const metaEl = document.getElementById('stacResultsMeta');
+      const btn = document.getElementById('btnStacSearch');
+
+      if (metaEl) metaEl.textContent = 'Buscando escenas en Planetary Computer...';
+      if (btn) btn.disabled = true;
+      if (gridEl) {
+        gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:48px 16px;color:#059669;font-size:12px;font-weight:800;">Consultando catálogo satelital Landsat...</div>`;
+      }
+
+      try {
+        const query = { 'eo:cloud_cover': { lte: maxCloud } };
+        if (platform && platform !== 'all') query.platform = { eq: platform };
+        const payload = {
+          collections: ['landsat-c2-l2'],
+          bbox,
+          datetime: `${dStart}T00:00:00Z/${dEnd}T23:59:59Z`,
+          query,
+          sortby: [{ field: 'properties.datetime', direction: 'desc' }],
+          limit: 48
+        };
+        const res = await fetch('https://planetarycomputer.microsoft.com/api/stac/v1/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        _stacState.scenes = Array.isArray(data.features) ? data.features : [];
+        _stacState.selectedId = _stacState.scenes[0]?.id || null;
+        if (_stacState.selectedId) {
+          const inp = document.getElementById('stacSceneId');
+          if (inp) inp.value = _stacState.selectedId;
+        }
+        renderStacResults();
+        if (document.getElementById('stacShowGridOnMap')?.checked) {
+          toggleStacGridOnMap(true);
+        }
+      } catch (e) {
+        console.error('STAC search error:', e);
+        if (metaEl) metaEl.textContent = 'Error al consultar STAC.';
+        if (gridEl) {
+          gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:32px;color:#dc2626;font-size:11px;font-weight:700;">No se pudo conectar con Planetary Computer (${e.message}).</div>`;
+        }
+        toast('Error buscando escenas Landsat: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function renderStacResults() {
+      const gridEl = document.getElementById('stacResultsGrid');
+      const metaEl = document.getElementById('stacResultsMeta');
+      const sortBy = document.getElementById('stacSortBy')?.value || 'date_desc';
+      const combo = document.getElementById('stacBandCombo')?.value || 'rgb';
+      if (!gridEl) return;
+
+      const list = (_stacState.scenes || []).slice();
+      if (sortBy === 'cloud_asc') {
+        list.sort((a, b) => (a.properties?.['eo:cloud_cover'] ?? 100) - (b.properties?.['eo:cloud_cover'] ?? 100));
+      } else if (sortBy === 'grid_asc') {
+        list.sort((a, b) => {
+          const ga = `${a.properties?.['landsat:wrs_path'] || ''}${a.properties?.['landsat:wrs_row'] || ''}`;
+          const gb = `${b.properties?.['landsat:wrs_path'] || ''}${b.properties?.['landsat:wrs_row'] || ''}`;
+          return ga.localeCompare(gb);
+        });
+      } else {
+        list.sort((a, b) => String(b.properties?.datetime || '').localeCompare(String(a.properties?.datetime || '')));
+      }
+
+      if (metaEl) {
+        metaEl.textContent = list.length
+          ? `${list.length} escena(s) encontrada(s)`
+          : 'Sin escenas con esos filtros. Aumenta nubosidad o amplía fechas.';
+      }
+      if (!list.length) {
+        gridEl.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:48px 16px;color:#71717a;font-size:11px;font-weight:700;">No se encontraron escenas Landsat con esos criterios.</div>`;
+        _updateStacSelectedInfo();
+        return;
+      }
+
+      gridEl.innerHTML = list.map(f => {
+        const id = f.id;
+        const p = f.properties || {};
+        const dt = String(p.datetime || '').slice(0, 10);
+        const cloud = Number.isFinite(p['eo:cloud_cover']) ? Number(p['eo:cloud_cover']).toFixed(1) : '?';
+        const cloudNum = Number(cloud);
+        const cloudBg = cloudNum <= 10 ? '#d1fae5' : (cloudNum <= 30 ? '#fef3c7' : '#ffedd5');
+        const cloudFg = cloudNum <= 10 ? '#065f46' : (cloudNum <= 30 ? '#92400e' : '#9a3412');
+        const path = p['landsat:wrs_path'] || '---';
+        const row = p['landsat:wrs_row'] || '---';
+        const plat = String(p.platform || '').replace('landsat-', 'L').toUpperCase() || 'L?';
+        const sel = _stacState.selectedId === id;
+        const thumb = _stacPreviewUrl(id, combo);
+        return `<div onclick="selectStacScene('${id}')" title="${id}" style="border-radius:14px;overflow:hidden;border:2px solid ${sel ? '#059669' : '#e4e4e7'};box-shadow:${sel ? '0 0 0 3px rgba(16,185,129,0.22)' : '0 2px 6px rgba(0,0,0,0.04)'};cursor:pointer;background:#fff;display:flex;flex-direction:column;transition:all 0.15s;">
+          <div style="position:relative;aspect-ratio:1/1;background:#18181b;overflow:hidden;">
+            <img src="${thumb}" alt="${id}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.opacity='0.2'" />
+            <span style="position:absolute;top:6px;left:6px;background:rgba(15,23,42,0.82);color:#fff;font-size:8.5px;font-weight:900;padding:2px 6px;border-radius:6px;">${plat}</span>
+            <span style="position:absolute;top:6px;right:6px;background:${cloudBg};color:${cloudFg};font-size:8.5px;font-weight:900;padding:2px 6px;border-radius:6px;">☁ ${cloud}%</span>
+            <span style="position:absolute;bottom:6px;left:6px;background:rgba(255,255,255,0.92);color:#18181b;font-size:8.5px;font-weight:900;padding:2px 6px;border-radius:6px;">▦ ${path}/${row}</span>
+          </div>
+          <div style="padding:7px 9px;display:flex;flex-direction:column;gap:2px;">
+            <div style="font-size:10.5px;font-weight:900;color:#18181b;">${dt}</div>
+            <div style="font-size:8px;font-weight:700;color:#71717a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${id}</div>
+          </div>
+        </div>`;
+      }).join('');
+      _updateStacSelectedInfo();
+    }
+
+    function _updateStacSelectedInfo() {
+      const infoEl = document.getElementById('stacSelectedInfo');
+      if (!infoEl) return;
+      const f = (_stacState.scenes || []).find(s => s.id === _stacState.selectedId);
+      if (!f) {
+        infoEl.textContent = 'Ninguna escena seleccionada.';
+        return;
+      }
+      const p = f.properties || {};
+      const dt = String(p.datetime || '').slice(0, 10);
+      const cl = Number.isFinite(p['eo:cloud_cover']) ? Number(p['eo:cloud_cover']).toFixed(1) + '%' : '?';
+      infoEl.textContent = `${f.id} · ${dt} · ☁ ${cl} · Cuadrícula ${p['landsat:wrs_path'] || ''}/${p['landsat:wrs_row'] || ''}`;
+    }
+
+    function selectStacScene(sceneId) {
+      _stacState.selectedId = sceneId;
+      const inp = document.getElementById('stacSceneId');
+      if (inp) inp.value = sceneId;
+      renderStacResults();
+      const f = (_stacState.scenes || []).find(s => s.id === sceneId);
+      if (f && state.map && f.geometry) {
+        if (_stacState.highlightLayer) { try { state.map.removeLayer(_stacState.highlightLayer); } catch (_) {} }
+        _stacState.highlightLayer = L.geoJSON(f.geometry, {
+          style: { color: '#10b981', weight: 3, fillColor: '#10b981', fillOpacity: 0.14 }
+        }).addTo(state.map);
+      }
+    }
+
+    function toggleStacGridOnMap(show) {
+      if (!state.map) return;
+      if (_stacState.gridLayerGroup) {
+        try { state.map.removeLayer(_stacState.gridLayerGroup); } catch (_) {}
+        _stacState.gridLayerGroup = null;
+      }
+      if (!show || !_stacState.scenes.length) return;
+      const grp = L.featureGroup();
+      _stacState.scenes.forEach(f => {
+        if (!f.geometry) return;
+        const p = f.properties || {};
+        const dt = String(p.datetime || '').slice(0, 10);
+        const cl = Number.isFinite(p['eo:cloud_cover']) ? Number(p['eo:cloud_cover']).toFixed(1) + '%' : '?';
+        const gl = L.geoJSON(f.geometry, {
+          style: { color: '#0ea5e9', weight: 1.5, dashArray: '4 3', fillColor: '#38bdf8', fillOpacity: 0.06 }
+        }).bindTooltip(`▦ ${p['landsat:wrs_path'] || ''}/${p['landsat:wrs_row'] || ''} · ${dt} · ☁ ${cl}`, { sticky: true });
+        gl.on('click', () => selectStacScene(f.id));
+        grp.addLayer(gl);
+      });
+      grp.addTo(state.map);
+      _stacState.gridLayerGroup = grp;
+    }
+
+    function previewStacFootprintOnMap() {
+      const f = (_stacState.scenes || []).find(s => s.id === _stacState.selectedId);
+      if (!f || !state.map || !f.bbox) return toast('Selecciona primero una escena.', 'warning');
+      closeStacModal();
+      if (_stacState.highlightLayer) { try { state.map.removeLayer(_stacState.highlightLayer); } catch (_) {} }
+      _stacState.highlightLayer = L.geoJSON(f.geometry, {
+        style: { color: '#10b981', weight: 3, fillColor: '#10b981', fillOpacity: 0.14 }
+      }).addTo(state.map);
+      const b = f.bbox;
+      state.map.fitBounds([[b[1], b[0]], [b[3], b[2]]], { padding: [40, 40] });
+      toast(`Huella ${f.properties?.['landsat:wrs_path'] || ''}/${f.properties?.['landsat:wrs_row'] || ''} en el mapa`, 'info');
+    }
+
+    async function loadSelectedStacToMap() {
+      const sceneId = (_stacState.selectedId || document.getElementById('stacSceneId')?.value || '').trim();
+      if (!sceneId) return toast('Selecciona una escena Landsat primero.', 'warning');
+      const combo = document.getElementById('stacBandCombo')?.value || 'rgb';
+      const f = (_stacState.scenes || []).find(s => s.id === sceneId);
+      const p = f?.properties || {};
+      const dt = String(p.datetime || '').slice(0, 10);
+      const cloud = Number.isFinite(p['eo:cloud_cover']) ? Number(p['eo:cloud_cover']).toFixed(1) : '';
+      const comboLabel = combo === 'nir' ? 'NIR' : (combo === 'swir' ? 'SWIR1' : (combo === 'ndvi' ? 'NDVI' : 'RGB'));
+      const tileUrl = _stacTileUrl(sceneId, combo);
+      const bbox = f?.bbox;
+      const bounds = bbox ? [[bbox[1], bbox[0]], [bbox[3], bbox[2]]] : null;
+
+      const mapLayer = L.tileLayer(tileUrl, {
+        maxZoom: 18,
+        opacity: 1,
+        crossOrigin: true,
+        attribution: 'Planetary Computer · Landsat'
+      }).addTo(state.map);
+
+      const layer = {
+        id: ++idCounter,
+        name: `${sceneId} (${comboLabel}${dt ? ' · ' + dt : ''})`,
+        type: 'xyz',
+        tileUrl,
+        mapLayer,
+        bounds,
+        visible: true,
+        opacity: 1,
+        coordInfo: 'EPSG:3857 / WGS84 (Planetary Computer STAC)',
+        meta: {
+          sceneId,
+          date: dt,
+          cloudCover: cloud,
+          path: p['landsat:wrs_path'] || '',
+          row: p['landsat:wrs_row'] || '',
+          platform: p.platform || '',
+          combo: comboLabel
+        },
+        createdAt: new Date().toISOString()
+      };
+      state.layers.unshift(layer);
+      if (typeof updateLayersSidebar === 'function') updateLayersSidebar();
+      if (typeof syncLayerOrder === 'function') syncLayerOrder();
+      closeStacModal();
+      if (_stacState.highlightLayer) { try { state.map.removeLayer(_stacState.highlightLayer); } catch (_) {} _stacState.highlightLayer = null; }
+      if (bounds) state.map.fitBounds(bounds, { padding: [30, 30] });
+      toast(`Landsat ${comboLabel} cargado en el mapa (${dt || sceneId})`, 'success');
+    }
+
     async function importFromStac() {
-      const sceneId = document.getElementById('stacSceneId').value.trim();
-      if (!sceneId) return toast('Ingresa un ID de escena', 'warning');
+      const sceneId = (document.getElementById('stacSceneId')?.value || _stacState.selectedId || '').trim();
+      if (!sceneId) return toast('Ingresa o selecciona un ID de escena', 'warning');
       
       document.getElementById('stacModal').style.display = 'none';
       showProgress('Importando Landsat directamente desde Planetary Computer...', 0);
