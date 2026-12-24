@@ -34706,16 +34706,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     let chosenMaxW = hMaxW;
                     let chosenSz = szHoriz;
 
-                    // Test rotated orientation when polygon is tall/slender/diagonal
+                    // ONLY test rotation when the polygon is genuinely elongated (aspect ratio >= 1.45)
+                    // Never tilt square/round departments like ANTIOQUIA, META, NARIÑO, CÓRDOBA, BOYACÁ!
+                    const aspectRatio = Math.max(fw, fh) / Math.max(1, Math.min(fw, fh));
                     const absA = Math.abs(pcaAng);
-                    if (absA >= 18 || fh > fw * 1.2) {
-                        const candAng = absA >= 18 ? pcaAng : -85;
-                        const rad = Math.abs(candAng) * Math.PI / 180;
-                        const rMaxW = Math.max(18, (fw * Math.cos(rad) + fh * Math.sin(rad)) * 0.66);
-                        const rMaxH = Math.max(9, Math.min(fw, fh) * 0.56);
+                    if (aspectRatio >= 1.45 || (fh > fw * 1.35)) {
+                        const candAng = absA >= 25 ? pcaAng : -85;
+                        const rMaxW = Math.max(18, Math.max(fw, fh) * 0.68);
+                        const rMaxH = Math.max(9, Math.min(fw, fh) * 0.48);
                         const szRot = _fitAtBox(rMaxW, rMaxH);
-                        // Prefer horizontal unless rotation fits meaningfully better or polygon is clearly taller than wide
-                        if (szRot > szHoriz * 1.12 || (fh > fw * 1.35 && szRot >= szHoriz * 0.95)) {
+                        // Require rotation to be clearly better (+25% larger readable text)
+                        if (szRot > szHoriz * 1.25) {
                             chosenAngle = candAng;
                             chosenMaxW = rMaxW;
                             chosenSz = szRot;
