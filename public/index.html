@@ -34663,23 +34663,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             el.style.visibility = 'visible';
             el.style.marginLeft = '';
             el.style.marginTop = '';
-            // Mode: fit_inside (ajustar, reducir y ROTAR automáticamente para que quepa dentro del polígono SIN ocultar ninguna etiqueta)
+            // Mode: fit_inside (ajustar y reducir fuente para que quepa EXACTAMENTE dentro de la cuerda interior del polígono SIN ocultar ninguna etiqueta)
             if (inner.getAttribute('data-fit-inside') === '1') {
                 const fw = Number(inner.getAttribute('data-feat-w') || 0);
                 const fh = Number(inner.getAttribute('data-feat-h') || 0);
                 const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
-                const pcaAngRaw = parseFloat(inner.getAttribute('data-pca-angle'));
-                const pcaAng = Number.isFinite(pcaAngRaw) ? pcaAngRaw : ((fh > fw * 1.25) ? -80 : 0);
 
                 const _fitAtBox = (maxW, maxH) => {
-                    inner.style.maxWidth = `${Math.round(Math.max(14, maxW))}px`;
-                    let lo = 4.0, hi = baseSz, best = 4.0;
+                    inner.style.maxWidth = `${Math.round(Math.max(12, maxW))}px`;
+                    let lo = 3.5, hi = baseSz, best = 3.5;
                     for (let it = 0; it < 10; it++) {
                         const mid = (lo + hi) / 2;
                         inner.style.fontSize = `${mid.toFixed(2)}px`;
                         const mr = inner.getBoundingClientRect();
                         const sw = Math.max(mr.width, inner.scrollWidth || 0);
-                        if (sw <= maxW + 1 && mr.height <= maxH + 1) {
+                        if (sw <= maxW + 0.5 && mr.height <= maxH + 0.5) {
                             best = mid;
                             lo = mid;
                         } else {
@@ -34698,34 +34696,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     inner.style.transformOrigin = 'center center';
                     inner.style.transform = '';
 
-                    const hMaxW = Math.max(16, fw * 0.78);
-                    const hMaxH = Math.max(10, fh * 0.68);
-                    const szHoriz = _fitAtBox(hMaxW, hMaxH);
-
-                    let chosenAngle = 0;
-                    let chosenMaxW = hMaxW;
-                    let chosenSz = szHoriz;
-
-                    // ONLY test rotation when the polygon is genuinely elongated (aspect ratio >= 1.45)
-                    // Never tilt square/round departments like ANTIOQUIA, META, NARIÑO, CÓRDOBA, BOYACÁ!
-                    const aspectRatio = Math.max(fw, fh) / Math.max(1, Math.min(fw, fh));
-                    const absA = Math.abs(pcaAng);
-                    if (aspectRatio >= 1.45 || (fh > fw * 1.35)) {
-                        const candAng = absA >= 25 ? pcaAng : -85;
-                        const rMaxW = Math.max(18, Math.max(fw, fh) * 0.68);
-                        const rMaxH = Math.max(9, Math.min(fw, fh) * 0.48);
-                        const szRot = _fitAtBox(rMaxW, rMaxH);
-                        // Require rotation to be clearly better (+25% larger readable text)
-                        if (szRot > szHoriz * 1.25) {
-                            chosenAngle = candAng;
-                            chosenMaxW = rMaxW;
-                            chosenSz = szRot;
-                        }
-                    }
-
-                    inner.style.maxWidth = `${Math.round(chosenMaxW)}px`;
-                    inner.style.fontSize = `${Math.max(4.0, Math.round(chosenSz * 10) / 10)}px`;
-                    inner.style.transform = chosenAngle !== 0 ? `rotate(${chosenAngle.toFixed(1)}deg)` : '';
+                    const maxW = Math.max(14, fw * 0.84);
+                    const maxH = Math.max(9, fh * 0.78);
+                    const bestSz = _fitAtBox(maxW, maxH);
+                    inner.style.maxWidth = `${Math.round(maxW)}px`;
+                    inner.style.fontSize = `${Math.max(3.5, Math.round(bestSz * 10) / 10)}px`;
                 }
                 el.style.visibility = 'visible';
             }
@@ -35023,39 +34998,57 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (b && b.isValid && b.isValid()) {
                         const nw = state.map.latLngToContainerPoint(b.getNorthWest());
                         const se = state.map.latLngToContainerPoint(b.getSouthEast());
-                        const fw = Math.round(Math.abs(se.x - nw.x));
-                        const fh = Math.round(Math.abs(se.y - nw.y));
+                        let fw = Math.round(Math.abs(se.x - nw.x));
+                        let fh = Math.round(Math.abs(se.y - nw.y));
                         const baseSz = Number(layer.labelSize) || 11;
                         if (hasMode('fit_inside')) {
-                            let pcaAngle = 0;
-                            try {
-                                const geom = feature?.geometry;
-                                let ring = null;
-                                if (geom?.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) ring = geom.coordinates[0];
-                                else if (geom?.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
-                                    let bestLen = 0;
-                                    geom.coordinates.forEach(poly => {
-                                        if (Array.isArray(poly?.[0]) && poly[0].length > bestLen) { bestLen = poly[0].length; ring = poly[0]; }
-                                    });
+                            // True interior horizontal/vertical chord measurement at polygon's center (ray-cast against actual border!)
+                            const geom = feature?.geometry;
+                            let ring = null;
+                            if (geom?.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) ring = geom.coordinates[0];
+                            else if (geom?.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+                                let bestLen = 0;
+                                geom.coordinates.forEach(poly => {
+                                    if (Array.isArray(poly?.[0]) && poly[0].length > bestLen) { bestLen = poly[0].length; ring = poly[0]; }
+                                });
+                            }
+                            if (ring && ring.length >= 3) {
+                                const pts = ring.map(c => state.map.latLngToContainerPoint([c[1], c[0]]));
+                                const cPt = state.map.latLngToContainerPoint(b.getCenter());
+                                const xs = [], ys = [];
+                                for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+                                    const p1 = pts[i], p2 = pts[j];
+                                    // Horizontal ray at cPt.y
+                                    if ((p1.y > cPt.y) !== (p2.y > cPt.y)) {
+                                        const ix = p1.x + (cPt.y - p1.y) * (p2.x - p1.x) / (p2.y - p1.y);
+                                        xs.push(ix);
+                                    }
+                                    // Vertical ray at cPt.x
+                                    if ((p1.x > cPt.x) !== (p2.x > cPt.x)) {
+                                        const iy = p1.y + (cPt.x - p1.x) * (p2.y - p1.y) / (p2.x - p1.x);
+                                        ys.push(iy);
+                                    }
                                 }
-                                if (ring && ring.length >= 3) {
-                                    const pts = ring.map(c => state.map.latLngToContainerPoint([c[1], c[0]]));
-                                    let mx = 0, my = 0;
-                                    pts.forEach(p => { mx += p.x; my += p.y; });
-                                    mx /= pts.length; my /= pts.length;
-                                    let cxx = 0, cyy = 0, cxy = 0;
-                                    pts.forEach(p => {
-                                        const dx = p.x - mx, dy = p.y - my;
-                                        cxx += dx * dx; cyy += dy * dy; cxy += dx * dy;
-                                    });
-                                    let ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy) * 180 / Math.PI;
-                                    // Keep text upright (between -85° and +85°)
-                                    if (ang > 85) ang -= 180;
-                                    if (ang < -85) ang += 180;
-                                    pcaAngle = Math.round(ang * 10) / 10;
+                                if (xs.length >= 2) {
+                                    xs.sort((a, b2) => a - b2);
+                                    let bestSpan = 0;
+                                    for (let k = 0; k + 1 < xs.length; k += 2) {
+                                        const span = xs[k + 1] - xs[k];
+                                        if (span > bestSpan) bestSpan = span;
+                                    }
+                                    if (bestSpan > 4) fw = Math.round(bestSpan);
                                 }
-                            } catch (_) {}
-                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-pca-angle="${pcaAngle}"`;
+                                if (ys.length >= 2) {
+                                    ys.sort((a, b2) => a - b2);
+                                    let bestSpanY = 0;
+                                    for (let k = 0; k + 1 < ys.length; k += 2) {
+                                        const spanY = ys[k + 1] - ys[k];
+                                        if (spanY > bestSpanY) bestSpanY = spanY;
+                                    }
+                                    if (bestSpanY > 4) fh = Math.round(bestSpanY);
+                                }
+                            }
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
                         }
                         if (hasMode('fit_only')) {
                             fitAttrs += ` data-fit-only="1"`;
