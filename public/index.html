@@ -34874,6 +34874,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
                     }
 
+                    // Helper: re-center inner's EXACT rendered center onto the Pole of Inaccessibility (dx=0, dy=0!)
+                    const _centerOnVC = () => {
+                        if (!cachedFit || !mapRect) return;
+                        const vr = inner.getBoundingClientRect();
+                        const curCx = (vr.left + vr.right) / 2 - mapRect.left;
+                        const curCy = (vr.top + vr.bottom) / 2 - mapRect.top;
+                        const prevMl = parseFloat(el.style.marginLeft) || 0;
+                        const prevMt = parseFloat(el.style.marginTop) || 0;
+                        el.style.marginLeft = `${(prevMl + (cachedFit.cx - curCx)).toFixed(1)}px`;
+                        el.style.marginTop = `${(prevMt + (cachedFit.cy - curCy)).toFixed(1)}px`;
+                    };
+                    _centerOnVC();
+
                     // 4-corner true polygon border verification (catches diagonal/curved edges!)
                     if (cachedFit && cachedFit.ringsPx && mapRect && sc > 0.03) {
                         const rings = cachedFit.ringsPx;
@@ -34887,8 +34900,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             ];
                             const allIn = cPts.every(([px, py]) => _lblPipPoly(px, py, rings));
                             if (allIn) break;
-                            sc *= 0.85;
+                            sc *= 0.88;
                             inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
+                            _centerOnVC();
                         }
                     }
                 }
