@@ -34663,44 +34663,67 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             el.style.visibility = 'visible';
             el.style.marginLeft = '';
             el.style.marginTop = '';
-            // Mode: fit_inside (ajustar y reducir fuente para que quepa EXACTAMENTE dentro de la cuerda interior del polígono SIN ocultar ninguna etiqueta)
+            // Mode: fit_inside (garantiza que la etiqueta quepa SIEMPRE dentro de su polígono en CUALQUIER zoom usando escala vectorial exacta sin ocultar ninguna)
             if (inner.getAttribute('data-fit-inside') === '1') {
                 const fw = Number(inner.getAttribute('data-feat-w') || 0);
                 const fh = Number(inner.getAttribute('data-feat-h') || 0);
                 const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
 
-                const _fitAtBox = (maxW, maxH) => {
-                    inner.style.maxWidth = `${Math.round(Math.max(12, maxW))}px`;
-                    let lo = 3.5, hi = baseSz, best = 3.5;
-                    for (let it = 0; it < 10; it++) {
-                        const mid = (lo + hi) / 2;
-                        inner.style.fontSize = `${mid.toFixed(2)}px`;
-                        const mr = inner.getBoundingClientRect();
-                        const sw = Math.max(mr.width, inner.scrollWidth || 0);
-                        if (sw <= maxW + 0.5 && mr.height <= maxH + 0.5) {
-                            best = mid;
-                            lo = mid;
-                        } else {
-                            hi = mid;
+                inner.style.whiteSpace = 'normal';
+                inner.style.textAlign = 'center';
+                inner.style.lineHeight = '1.05';
+                inner.style.wordBreak = 'normal';
+                inner.style.overflowWrap = 'normal';
+                inner.style.transformOrigin = 'center center';
+                inner.style.transform = '';
+                inner.style.fontSize = `${baseSz}px`;
+
+                // Give a sensible wrap width proportional to polygon aspect ratio
+                const targetW = fw > 0 ? Math.max(24, fw * 0.86) : 120;
+                const aspect = (fw > 0 && fh > 0) ? (fw / fh) : 1.5;
+                // Let multi-word labels wrap cleanly when polygon is narrower than wide
+                inner.style.maxWidth = aspect < 1.8 && fw > 20 ? `${Math.round(Math.max(42, targetW))}px` : '260px';
+
+                if (fw <= 0 || fh <= 0) {
+                    inner.style.transform = 'scale(0.05)';
+                } else {
+                    // First try natural font-size reduction down to 6px (browser renders >=6px sharply without distortion)
+                    const maxW = Math.max(1, fw * 0.84);
+                    const maxH = Math.max(1, fh * 0.78);
+                    let bestSz = baseSz;
+                    let lo = 6, hi = baseSz;
+                    if (hi >= lo) {
+                        inner.style.fontSize = `${hi}px`;
+                        const rHi = inner.getBoundingClientRect();
+                        const wHi = Math.max(rHi.width, inner.scrollWidth || 0);
+                        if (!(wHi <= maxW && rHi.height <= maxH)) {
+                            bestSz = 6;
+                            for (let it = 0; it < 8; it++) {
+                                const mid = (lo + hi) / 2;
+                                inner.style.fontSize = `${mid.toFixed(2)}px`;
+                                const mr = inner.getBoundingClientRect();
+                                const sw = Math.max(mr.width, inner.scrollWidth || 0);
+                                if (sw <= maxW && mr.height <= maxH) {
+                                    bestSz = mid;
+                                    lo = mid;
+                                } else {
+                                    hi = mid;
+                                }
+                            }
                         }
                     }
-                    return best;
-                };
-
-                if (fw > 0 && fh > 0) {
-                    inner.style.whiteSpace = 'normal';
-                    inner.style.textAlign = 'center';
-                    inner.style.lineHeight = '1.02';
-                    inner.style.wordBreak = 'normal';
-                    inner.style.overflowWrap = 'normal';
-                    inner.style.transformOrigin = 'center center';
-                    inner.style.transform = '';
-
-                    const maxW = Math.max(14, fw * 0.84);
-                    const maxH = Math.max(9, fh * 0.78);
-                    const bestSz = _fitAtBox(maxW, maxH);
-                    inner.style.maxWidth = `${Math.round(maxW)}px`;
-                    inner.style.fontSize = `${Math.max(3.5, Math.round(bestSz * 10) / 10)}px`;
+                    inner.style.fontSize = `${bestSz.toFixed(1)}px`;
+                    // Measure final rendered box; if STILL larger than polygon (e.g. tiny polygons at low zoom z4/z5),
+                    // apply exact mathematical transform: scale(...) so ZERO overflow happens at ANY zoom level!
+                    const fr = inner.getBoundingClientRect();
+                    const rw = Math.max(fr.width, inner.scrollWidth || 0);
+                    const rh = Math.max(1, fr.height);
+                    const sx = maxW / Math.max(1, rw);
+                    const sy = maxH / rh;
+                    const sc = Math.min(1, sx, sy);
+                    if (sc < 0.995) {
+                        inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
+                    }
                 }
                 el.style.visibility = 'visible';
             }
