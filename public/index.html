@@ -34663,22 +34663,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             el.style.visibility = 'visible';
             el.style.marginLeft = '';
             el.style.marginTop = '';
-            // Mode: fit_inside (ajustar y reducir fuente para que quepa dentro del polígono SIN ocultar ninguna etiqueta)
+            // Mode: fit_inside (ajustar, reducir y ROTAR automáticamente para que quepa dentro del polígono SIN ocultar ninguna etiqueta)
             if (inner.getAttribute('data-fit-inside') === '1') {
                 const fw = Number(inner.getAttribute('data-feat-w') || 0);
                 const fh = Number(inner.getAttribute('data-feat-h') || 0);
                 const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
-                if (fw > 0 && fh > 0) {
-                    const maxW = Math.max(18, fw * 0.80);
-                    const maxH = Math.max(12, fh * 0.72);
-                    inner.style.whiteSpace = 'normal';
-                    inner.style.textAlign = 'center';
-                    inner.style.lineHeight = '1.03';
-                    inner.style.wordBreak = 'normal';
-                    inner.style.overflowWrap = 'normal';
-                    inner.style.maxWidth = `${Math.round(maxW)}px`;
-                    // Binary search largest readable font size that fits inside polygon box WITHOUT breaking mid-word (floor 4.5px — NEVER hidden)
-                    let lo = 4.5, hi = baseSz, best = 4.5;
+                const pcaAngRaw = parseFloat(inner.getAttribute('data-pca-angle'));
+                const pcaAng = Number.isFinite(pcaAngRaw) ? pcaAngRaw : ((fh > fw * 1.25) ? -80 : 0);
+
+                const _fitAtBox = (maxW, maxH) => {
+                    inner.style.maxWidth = `${Math.round(Math.max(14, maxW))}px`;
+                    let lo = 4.0, hi = baseSz, best = 4.0;
                     for (let it = 0; it < 10; it++) {
                         const mid = (lo + hi) / 2;
                         inner.style.fontSize = `${mid.toFixed(2)}px`;
@@ -34691,7 +34686,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             hi = mid;
                         }
                     }
-                    inner.style.fontSize = `${Math.max(4.5, Math.round(best * 10) / 10)}px`;
+                    return best;
+                };
+
+                if (fw > 0 && fh > 0) {
+                    inner.style.whiteSpace = 'normal';
+                    inner.style.textAlign = 'center';
+                    inner.style.lineHeight = '1.02';
+                    inner.style.wordBreak = 'normal';
+                    inner.style.overflowWrap = 'normal';
+                    inner.style.transformOrigin = 'center center';
+                    inner.style.transform = '';
+
+                    const hMaxW = Math.max(16, fw * 0.78);
+                    const hMaxH = Math.max(10, fh * 0.68);
+                    const szHoriz = _fitAtBox(hMaxW, hMaxH);
+
+                    let chosenAngle = 0;
+                    let chosenMaxW = hMaxW;
+                    let chosenSz = szHoriz;
+
+                    // Test rotated orientation when polygon is tall/slender/diagonal
+                    const absA = Math.abs(pcaAng);
+                    if (absA >= 18 || fh > fw * 1.2) {
+                        const candAng = absA >= 18 ? pcaAng : -85;
+                        const rad = Math.abs(candAng) * Math.PI / 180;
+                        const rMaxW = Math.max(18, (fw * Math.cos(rad) + fh * Math.sin(rad)) * 0.66);
+                        const rMaxH = Math.max(9, Math.min(fw, fh) * 0.56);
+                        const szRot = _fitAtBox(rMaxW, rMaxH);
+                        // Prefer horizontal unless rotation fits meaningfully better or polygon is clearly taller than wide
+                        if (szRot > szHoriz * 1.12 || (fh > fw * 1.35 && szRot >= szHoriz * 0.95)) {
+                            chosenAngle = candAng;
+                            chosenMaxW = rMaxW;
+                            chosenSz = szRot;
+                        }
+                    }
+
+                    inner.style.maxWidth = `${Math.round(chosenMaxW)}px`;
+                    inner.style.fontSize = `${Math.max(4.0, Math.round(chosenSz * 10) / 10)}px`;
+                    inner.style.transform = chosenAngle !== 0 ? `rotate(${chosenAngle.toFixed(1)}deg)` : '';
                 }
                 el.style.visibility = 'visible';
             }
@@ -34993,7 +35026,35 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         const fh = Math.round(Math.abs(se.y - nw.y));
                         const baseSz = Number(layer.labelSize) || 11;
                         if (hasMode('fit_inside')) {
-                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
+                            let pcaAngle = 0;
+                            try {
+                                const geom = feature?.geometry;
+                                let ring = null;
+                                if (geom?.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) ring = geom.coordinates[0];
+                                else if (geom?.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+                                    let bestLen = 0;
+                                    geom.coordinates.forEach(poly => {
+                                        if (Array.isArray(poly?.[0]) && poly[0].length > bestLen) { bestLen = poly[0].length; ring = poly[0]; }
+                                    });
+                                }
+                                if (ring && ring.length >= 3) {
+                                    const pts = ring.map(c => state.map.latLngToContainerPoint([c[1], c[0]]));
+                                    let mx = 0, my = 0;
+                                    pts.forEach(p => { mx += p.x; my += p.y; });
+                                    mx /= pts.length; my /= pts.length;
+                                    let cxx = 0, cyy = 0, cxy = 0;
+                                    pts.forEach(p => {
+                                        const dx = p.x - mx, dy = p.y - my;
+                                        cxx += dx * dx; cyy += dy * dy; cxy += dx * dy;
+                                    });
+                                    let ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy) * 180 / Math.PI;
+                                    // Keep text upright (between -85° and +85°)
+                                    if (ang > 85) ang -= 180;
+                                    if (ang < -85) ang += 180;
+                                    pcaAngle = Math.round(ang * 10) / 10;
+                                }
+                            } catch (_) {}
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-pca-angle="${pcaAngle}"`;
                         }
                         if (hasMode('fit_only')) {
                             fitAttrs += ` data-fit-only="1"`;
