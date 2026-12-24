@@ -18027,8 +18027,9 @@ self.onmessage = async function(e) {
         _layerFeatureCount(layer) {
             if (!layer) return 0;
             if (layer.geoJson && Array.isArray(layer.geoJson.features)) return layer.geoJson.features.length;
-            if (layer.mapLayer && typeof layer.mapLayer.toGeoJSON === 'function') {
-                try { return (layer.mapLayer.toGeoJSON().features || []).length; } catch (_) {}
+            if (layer.featureCount) return layer.featureCount;
+            if (layer.mapLayer && typeof layer.mapLayer.getLayers === 'function') {
+                try { return layer.mapLayer.getLayers().length; } catch (_) {}
             }
             return 0;
         },
@@ -18127,6 +18128,8 @@ self.onmessage = async function(e) {
                     z: ++this.topZ,
                     isExpanded: false,
                     isMaximized: false,
+                    page: 1,
+                    pageSize: 200,
                     filter: '',
                     syncMap: false,
                     showSelectedOnly: false,
@@ -18374,17 +18377,22 @@ self.onmessage = async function(e) {
                 const $filter = el.querySelector('.attr-float-filter');
                 if ($filter) {
                     $filter.value = win.filter || '';
+                    let _fTimer = null;
                     $filter.addEventListener('input', () => {
                         win.filter = $filter.value;
-                        this.focus(win.id, false);
-                        this._renderWindowIntoDom(win, {
-                            $head: el.querySelector('.attr-float-thead-row'),
-                            $body: el.querySelector('.attr-float-tbody'),
-                            $count: el.querySelector('.attr-float-count'),
-                            $selBar: el.querySelector('.attr-float-selbar'),
-                            $selCount: el.querySelector('.attr-float-selcount'),
-                            $hiddenBtn: el.querySelector('.attr-float-showhidden')
-                        });
+                        win.page = 1;
+                        clearTimeout(_fTimer);
+                        _fTimer = setTimeout(() => {
+                            this.focus(win.id, false);
+                            this._renderWindowIntoDom(win, {
+                                $head: el.querySelector('.attr-float-thead-row'),
+                                $body: el.querySelector('.attr-float-tbody'),
+                                $count: el.querySelector('.attr-float-count'),
+                                $selBar: el.querySelector('.attr-float-selbar'),
+                                $selCount: el.querySelector('.attr-float-selcount'),
+                                $hiddenBtn: el.querySelector('.attr-float-showhidden')
+                            });
+                        }, 180);
                     });
                 }
 
@@ -18454,6 +18462,81 @@ self.onmessage = async function(e) {
             return el;
         },
 
+        setPage(winId, newPage) {
+            const win = this.getById(winId);
+            if (!win) return;
+            win.page = Math.max(1, parseInt(newPage, 10) || 1);
+            this._renderSingleWindow(win);
+        },
+
+        setPageSize(winId, newSize) {
+            const win = this.getById(winId);
+            if (!win) return;
+            win.pageSize = Math.max(50, Math.min(2000, parseInt(newSize, 10) || 200));
+            win.page = 1;
+            this._renderSingleWindow(win);
+        },
+
+        _renderSingleWindow(win) {
+            if (!win) return;
+            if (!win.isFloating) {
+                this._renderWindowIntoDom(win, {
+                    $head: document.getElementById('attrTablePanelHeader'),
+                    $body: document.getElementById('attrTablePanelBody'),
+                    $count: document.getElementById('attrTableCount'),
+                    $selBar: document.getElementById('attrSelectionBar'),
+                    $selCount: document.getElementById('attrSelectionCount'),
+                    $hiddenBtn: document.getElementById('attrShowHiddenColsBtn')
+                });
+            } else {
+                const el = document.getElementById(`attrFloatWin_${win.id}`);
+                if (el) {
+                    this._renderWindowIntoDom(win, {
+                        $head: el.querySelector('.attr-float-thead-row'),
+                        $body: el.querySelector('.attr-float-tbody'),
+                        $count: el.querySelector('.attr-float-count'),
+                        $selBar: el.querySelector('.attr-float-selbar'),
+                        $selCount: el.querySelector('.attr-float-selcount'),
+                        $hiddenBtn: el.querySelector('.attr-float-showhidden')
+                    });
+                }
+            }
+        },
+
+        _updatePaginationBar(win, $body, totalRows, startIdx, endIdx, totalPages) {
+            const scrollContainer = $body.closest('.overflow-auto') || $body.parentElement?.parentElement;
+            if (!scrollContainer || !scrollContainer.parentElement) return;
+            let bar = scrollContainer.parentElement.querySelector(`.attr-pager-bar[data-win-id="${win.id}"]`);
+            if (totalRows === 0) {
+                if (bar) bar.style.display = 'none';
+                return;
+            }
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.className = 'attr-pager-bar bg-zinc-50 border-t border-zinc-200 px-3 py-1.5 flex items-center justify-between gap-2 text-[10px] font-bold text-zinc-600 shrink-0 select-none';
+                bar.dataset.winId = String(win.id);
+                scrollContainer.insertAdjacentElement('afterend', bar);
+            }
+            bar.style.display = 'flex';
+            const escId = String(win.id).replace(/'/g, "\\'");
+            const cur = win.page;
+            const ps = win.pageSize || 200;
+            bar.innerHTML = `
+                <div class="whitespace-nowrap">Mostrando <strong>${(startIdx + 1).toLocaleString()}–${endIdx.toLocaleString()}</strong> de <strong>${totalRows.toLocaleString()}</strong> registros</div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <label class="hidden sm:flex items-center gap-1 text-[9px] text-zinc-500">Por pág.
+                        <select onchange="_AttrWinMgr.setPageSize('${escId}', this.value)" class="bg-white border border-zinc-200 rounded px-1 py-0.5 text-[9.5px] font-bold outline-none">
+                            ${[100, 200, 500, 1000].map(n => `<option value="${n}" ${n === ps ? 'selected' : ''}>${n}</option>`).join('')}
+                        </select>
+                    </label>
+                    <button type="button" ${cur <= 1 ? 'disabled' : ''} onclick="_AttrWinMgr.setPage('${escId}', 1)" class="px-1.5 py-0.5 rounded border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer" title="Primera página">«</button>
+                    <button type="button" ${cur <= 1 ? 'disabled' : ''} onclick="_AttrWinMgr.setPage('${escId}', ${cur - 1})" class="px-1.5 py-0.5 rounded border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer" title="Anterior">‹</button>
+                    <span class="px-1.5 font-mono text-[9.5px] whitespace-nowrap">Pág. ${cur} / ${totalPages}</span>
+                    <button type="button" ${cur >= totalPages ? 'disabled' : ''} onclick="_AttrWinMgr.setPage('${escId}', ${cur + 1})" class="px-1.5 py-0.5 rounded border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer" title="Siguiente">›</button>
+                    <button type="button" ${cur >= totalPages ? 'disabled' : ''} onclick="_AttrWinMgr.setPage('${escId}', ${totalPages})" class="px-1.5 py-0.5 rounded border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer" title="Última página">»</button>
+                </div>`;
+        },
+
         _renderWindowIntoDom(win, domRefs) {
             const { $head, $body, $count, $selBar, $selCount, $hiddenBtn } = domRefs;
             if (!$head || !$body || !$count) return;
@@ -18467,37 +18550,42 @@ self.onmessage = async function(e) {
                 try { feats = layer.mapLayer.toGeoJSON().features || []; } catch (_) {}
             }
 
-            let data = feats.map((f, i) => ({
-                ...(f.properties || {}),
-                _layerId: layer.id,
-                _layerName: layer.name,
-                _originalIndex: i,
-                _featureRef: f
-            }));
+            // Lightweight references (NO cloning of 100k+ properties objects!)
+            let entries = new Array(feats.length);
+            for (let i = 0; i < feats.length; i++) {
+                entries[i] = { _i: i, _f: feats[i], _p: feats[i]?.properties || {} };
+            }
 
             const filterText = (win.filter || '').trim().toLowerCase();
             if (filterText) {
-                data = data.filter(row => Object.entries(row).some(([k, val]) => {
-                    if (k.startsWith('_')) return false;
-                    return val !== null && typeof val !== 'object' && String(val).toLowerCase().includes(filterText);
-                }));
+                entries = entries.filter(e => {
+                    const p = e._p;
+                    for (const k in p) {
+                        if (k.charCodeAt(0) === 95) continue;
+                        const val = p[k];
+                        if (val !== null && val !== undefined && typeof val !== 'object' && String(val).toLowerCase().includes(filterText)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
             }
             if (win.showSelectedOnly) {
-                data = data.filter(row => !!row._selected);
+                entries = entries.filter(e => Boolean(e._p._selected));
             }
             if (win.filterByExtent && state.map) {
                 const mb = state.map.getBounds();
-                data = data.filter(row => {
+                entries = entries.filter(e => {
                     try {
-                        if (!row._featureRef?.geometry) return false;
-                        const bb = turf.bbox(row._featureRef);
+                        if (!e._f?.geometry) return false;
+                        const bb = turf.bbox(e._f);
                         return !(bb[2] < mb.getWest() || bb[0] > mb.getEast() || bb[3] < mb.getSouth() || bb[1] > mb.getNorth());
                     } catch (_) { return true; }
                 });
             }
 
             if (win.syncMap && layer.mapLayer) {
-                const visibleIndices = new Set(data.map(r => r._originalIndex));
+                const visibleIndices = new Set(entries.map(e => e._i));
                 layer.mapLayer.eachLayer(l => {
                     const fIdx = l.feature?._originalIndex ?? -1;
                     const isVis = visibleIndices.has(fIdx) || fIdx === -1;
@@ -18506,19 +18594,34 @@ self.onmessage = async function(e) {
                 });
             }
 
-            $count.textContent = `${data.length} registros`;
+            const totalRows = entries.length;
+            const pageSize = Math.max(50, Math.min(2000, parseInt(win.pageSize || 200, 10) || 200));
+            const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+            if (!win.page || win.page < 1) win.page = 1;
+            if (win.page > totalPages) win.page = totalPages;
+            const startIdx = (win.page - 1) * pageSize;
+            const endIdx = Math.min(totalRows, startIdx + pageSize);
 
-            if (data.length === 0) {
+            $count.textContent = totalRows > pageSize
+                ? `${totalRows.toLocaleString()} registros (pág. ${win.page}/${totalPages})`
+                : `${totalRows.toLocaleString()} registros`;
+
+            if (totalRows === 0) {
                 $head.innerHTML = '';
                 $body.innerHTML = '<tr><td colspan="100%" class="p-10 text-center text-zinc-400 font-bold uppercase tracking-widest">Sin resultados coincidentes</td></tr>';
                 if ($selBar) $selBar.classList.add('hidden');
+                this._updatePaginationBar(win, $body, 0, 0, 0, 1);
                 return;
             }
 
             const rawKeys = new Set();
-            data.slice(0, 1000).forEach(row => {
-                Object.keys(row).forEach(k => { if (!k.startsWith('_') && k !== 'geometry') rawKeys.add(k); });
-            });
+            const sampleLimit = Math.min(totalRows, 250);
+            for (let i = 0; i < sampleLimit; i++) {
+                const p = entries[i]._p;
+                for (const k in p) {
+                    if (k.charCodeAt(0) !== 95 && k !== 'geometry') rawKeys.add(k);
+                }
+            }
             const hiddenSet = new Set(win.hiddenCols || []);
             const frozenList = (win.frozenCols || []).filter(k => rawKeys.has(k) && !hiddenSet.has(k));
             const frozenSet = new Set(frozenList);
@@ -18546,28 +18649,40 @@ self.onmessage = async function(e) {
                 return 0;
             };
             if (multiSort.length > 0) {
-                data.sort((a, b) => {
+                entries.sort((a, b) => {
                     for (const s of multiSort) {
-                        const c = _cmpAttr(a[s.col], b[s.col], s.dir);
+                        const c = _cmpAttr(a._p[s.col], b._p[s.col], s.dir);
                         if (c !== 0) return c;
                     }
                     return 0;
                 });
             } else if (sortCol) {
-                data.sort((a, b) => _cmpAttr(a[sortCol], b[sortCol], sortDir));
+                entries.sort((a, b) => _cmpAttr(a._p[sortCol], b._p[sortCol], sortDir));
             }
 
             let totalSelected = 0;
-            data.forEach(r => { if (r._selected) totalSelected++; });
-            const allSelected = totalSelected === data.length && data.length > 0;
+            for (let i = 0; i < totalRows; i++) {
+                if (entries[i]._p._selected) totalSelected++;
+            }
+            const allSelected = totalSelected === totalRows && totalRows > 0;
             if ($selBar) {
                 if (totalSelected > 0) {
                     $selBar.classList.remove('hidden');
-                    if ($selCount) $selCount.textContent = `${totalSelected} Registros Seleccionados`;
+                    if ($selCount) $selCount.textContent = `${totalSelected.toLocaleString()} Registros Seleccionados`;
                 } else {
                     $selBar.classList.add('hidden');
                 }
             }
+
+            // Build row objects ONLY for the visible page slice (e.g. 200 rows)!
+            const pageEntries = entries.slice(startIdx, endIdx);
+            const data = pageEntries.map(e => ({
+                ...e._p,
+                _layerId: layer.id,
+                _layerName: layer.name,
+                _originalIndex: e._i,
+                _featureRef: e._f
+            }));
 
             const escWinId = String(win.id).replace(/'/g, "\\'");
             const prevFocusBackup = this.focusedId;
@@ -18625,11 +18740,12 @@ self.onmessage = async function(e) {
                 }).join('')}
             `;
 
-            let bodyHtml = '';
-            data.forEach((row, idx) => {
-                bodyHtml += renderRowHtml(row, idx + 1, sortedKeys, frozenSet);
-            });
-            $body.innerHTML = bodyHtml;
+            const rowsHtml = new Array(data.length);
+            for (let i = 0; i < data.length; i++) {
+                rowsHtml[i] = renderRowHtml(data[i], startIdx + i + 1, sortedKeys, frozenSet);
+            }
+            $body.innerHTML = rowsHtml.join('');
+            this._updatePaginationBar(win, $body, totalRows, startIdx, endIdx, totalPages);
 
             const prevWin = this.getById(prevFocusBackup);
             if (prevWin && prevWin.id !== win.id) {
@@ -18926,14 +19042,21 @@ self.onmessage = async function(e) {
         _AttrWinMgr.renderAll();
     }
 
+    let _attrFilterTimer = null;
     function filterAttributeTable() {
-        const activeDocked = _AttrWinMgr.getById(_AttrWinMgr.activeDockedId);
-        if (activeDocked) {
-            activeDocked.filter = document.getElementById('attrTableFilter')?.value || '';
-            activeDocked.syncMap = Boolean(document.getElementById('syncFilterToMap')?.checked);
-            _AttrWinMgr.focus(activeDocked.id, false);
-        }
-        renderAttributeTable();
+        clearTimeout(_attrFilterTimer);
+        _attrFilterTimer = setTimeout(() => {
+            const activeDocked = _AttrWinMgr.getById(_AttrWinMgr.activeDockedId);
+            if (activeDocked) {
+                activeDocked.filter = document.getElementById('attrTableFilter')?.value || '';
+                activeDocked.page = 1;
+                activeDocked.syncMap = Boolean(document.getElementById('syncFilterToMap')?.checked);
+                _AttrWinMgr.focus(activeDocked.id, false);
+                _AttrWinMgr._renderSingleWindow(activeDocked);
+            } else {
+                renderAttributeTable();
+            }
+        }, 180);
     }
 
     function sortAttributeTable(col) {
