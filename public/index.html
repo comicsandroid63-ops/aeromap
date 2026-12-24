@@ -12917,6 +12917,7 @@
             <button type="button" data-mode="hover" onclick="setSymLabelDisplayMode('hover')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al pasar mouse</button>
             <button type="button" data-mode="selected" onclick="setSymLabelDisplayMode('selected')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al seleccionar</button>
             <button type="button" data-mode="centroid" onclick="setSymLabelDisplayMode('centroid')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Centroide</button>
+            <button type="button" data-mode="fit_inside" onclick="setSymLabelDisplayMode('fit_inside')" style="grid-column:span 3 / span 3;" class="py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-black transition-colors">Ajustar dentro (sin ocultar)</button>
           </div>
           <p id="symLabelModeHint" class="text-[7.5px] text-zinc-400 leading-snug">Muestra todas las etiquetas visibles permanentemente.</p>
           <div id="symLabelLeaderWrap" style="display: none;" class="pt-1.5 mt-1 border-t border-zinc-100 space-y-1.5">
@@ -34387,6 +34388,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         decollide:  { label: 'Sin solapar', hint: 'Oculta automáticamente las etiquetas que se superpongan al mover o hacer zoom.' },
         outside:    { label: 'Por fuera', hint: 'Coloca la etiqueta por fuera de la geometría sin dejar que se salga de la pantalla.' },
         fit_only:   { label: 'Solo si cabe', hint: 'Oculta la etiqueta si no cabe dentro del polígono; aparece al hacer zoom.' },
+        fit_inside: { label: 'Ajustar dentro', hint: 'Reduce y ajusta cada etiqueta dentro de su polígono sin ocultar ninguna; crece al hacer zoom.' },
         zoom_scale: { label: 'Escalar zoom', hint: 'El tamaño del texto crece al acercar y se reduce al alejar el mapa.' },
         zoom:       { label: 'Por zoom', hint: 'Solo visible dentro del rango Zoom mín. – Zoom máx. (en Más personalización).' },
         hover:      { label: 'Al pasar mouse', hint: 'Solo aparece la etiqueta cuando pasas el cursor sobre la entidad.' },
@@ -34561,7 +34563,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             state.layers.forEach(l => {
                 if (!l || l.type !== 'vector' || !l.showLabels || !l.mapLayer) return;
                 const modes = _getLabelDisplayModes(l.labelStyle);
-                if (modes.some(m => m === 'zoom' || m === 'zoom_scale' || m === 'fit_only' || m === 'outside')) {
+                if (modes.some(m => m === 'zoom' || m === 'zoom_scale' || m === 'fit_only' || m === 'fit_inside' || m === 'outside')) {
                     l.mapLayer.eachLayer(mk => applyLabelToFeature(l, mk.feature, mk));
                 }
             });
@@ -34661,6 +34663,38 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             el.style.visibility = 'visible';
             el.style.marginLeft = '';
             el.style.marginTop = '';
+            // Mode: fit_inside (ajustar y reducir fuente para que quepa dentro del polígono SIN ocultar ninguna etiqueta)
+            if (inner.getAttribute('data-fit-inside') === '1') {
+                const fw = Number(inner.getAttribute('data-feat-w') || 0);
+                const fh = Number(inner.getAttribute('data-feat-h') || 0);
+                const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
+                if (fw > 0 && fh > 0) {
+                    const maxW = Math.max(18, fw * 0.80);
+                    const maxH = Math.max(12, fh * 0.72);
+                    inner.style.whiteSpace = 'normal';
+                    inner.style.textAlign = 'center';
+                    inner.style.lineHeight = '1.03';
+                    inner.style.wordBreak = 'normal';
+                    inner.style.overflowWrap = 'break-word';
+                    inner.style.maxWidth = `${Math.round(maxW)}px`;
+                    // Binary search largest readable font size that fits inside polygon box (floor 4.5px — NEVER hidden)
+                    let lo = 4.5, hi = baseSz, best = 4.5;
+                    for (let it = 0; it < 10; it++) {
+                        const mid = (lo + hi) / 2;
+                        inner.style.fontSize = `${mid.toFixed(2)}px`;
+                        const mr = inner.getBoundingClientRect();
+                        if (mr.width <= maxW + 1 && mr.height <= maxH + 1) {
+                            best = mid;
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    inner.style.fontSize = `${Math.max(4.5, Math.round(best * 10) / 10)}px`;
+                }
+                el.style.visibility = 'visible';
+            }
+
             const r = el.getBoundingClientRect();
             if (!r || r.width === 0 || r.height === 0) return;
 
@@ -34947,7 +34981,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
             let fitAttrs = '';
-            if (hasMode('fit_only') && state && state.map && typeof leafletLayer.getBounds === 'function') {
+            const needFitBounds = (hasMode('fit_only') || hasMode('fit_inside')) && state && state.map && typeof leafletLayer.getBounds === 'function';
+            if (needFitBounds) {
                 try {
                     const b = leafletLayer.getBounds();
                     if (b && b.isValid && b.isValid()) {
@@ -34955,7 +34990,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         const se = state.map.latLngToContainerPoint(b.getSouthEast());
                         const fw = Math.round(Math.abs(se.x - nw.x));
                         const fh = Math.round(Math.abs(se.y - nw.y));
-                        fitAttrs = ` data-fit-only="1" data-feat-w="${fw}" data-feat-h="${fh}"`;
+                        const baseSz = Number(layer.labelSize) || 11;
+                        if (hasMode('fit_inside')) {
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
+                        }
+                        if (hasMode('fit_only')) {
+                            fitAttrs += ` data-fit-only="1"`;
+                        }
+                        fitAttrs += ` data-feat-w="${fw}" data-feat-h="${fh}"`;
                     }
                 } catch (_) {}
             }
