@@ -34596,6 +34596,152 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return !(a.right + p < b.left || a.left - p > b.right || a.bottom + p < b.top || a.top - p > b.bottom);
     }
 
+    // Fast geometric helpers for true Pole of Inaccessibility (visual center inside polygon, avoiding holes)
+    function _lblPipRing(x, y, ring) {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const xi = ring[i][0], yi = ring[i][1];
+            const xj = ring[j][0], yj = ring[j][1];
+            const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi);
+            if (intersect) inside = !inside;
+        }
+        return inside;
+    }
+
+    function _lblPipPoly(x, y, rings) {
+        if (!rings || !rings.length || !_lblPipRing(x, y, rings[0])) return false;
+        for (let h = 1; h < rings.length; h++) {
+            if (_lblPipRing(x, y, rings[h])) return false;
+        }
+        return true;
+    }
+
+    function _lblDistSegSq(px, py, ax, ay, bx, by) {
+        const dx = bx - ax, dy = by - ay;
+        if (dx === 0 && dy === 0) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+        let t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
+        t = Math.max(0, Math.min(1, t));
+        const cx = ax + t * dx, cy = ay + t * dy;
+        return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+    }
+
+    function _lblSignedDistRings(px, py, rings) {
+        const inside = _lblPipPoly(px, py, rings);
+        let minSq = Infinity;
+        for (let r = 0; r < rings.length; r++) {
+            const ring = rings[r];
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const dSq = _lblDistSegSq(px, py, ring[i][0], ring[i][1], ring[j][0], ring[j][1]);
+                if (dSq < minSq) minSq = dSq;
+            }
+        }
+        return (inside ? 1 : -1) * Math.sqrt(minSq);
+    }
+
+    function _lblRingAreaAbs(ring) {
+        let a = 0;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            a += (ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]);
+        }
+        return Math.abs(a) * 0.5;
+    }
+
+    function _getLargestPolyRingsLonLat(feature) {
+        const geom = feature && feature.geometry;
+        if (!geom) return null;
+        if (geom.type === 'Polygon' && Array.isArray(geom.coordinates) && geom.coordinates.length) {
+            return geom.coordinates;
+        }
+        if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates) && geom.coordinates.length) {
+            let bestPoly = null, bestArea = -1;
+            for (let i = 0; i < geom.coordinates.length; i++) {
+                const poly = geom.coordinates[i];
+                if (!Array.isArray(poly) || !Array.isArray(poly[0]) || poly[0].length < 3) continue;
+                const ar = _lblRingAreaAbs(poly[0]);
+                if (ar > bestArea) { bestArea = ar; bestPoly = poly; }
+            }
+            return bestPoly;
+        }
+        return null;
+    }
+
+    function _computePolygonFitInfo(feature, map) {
+        const ringsLL = _getLargestPolyRingsLonLat(feature);
+        if (!ringsLL || !ringsLL.length || !map) return null;
+        // Project rings to container pixels
+        const ringsPx = ringsLL.map(ring => ring.map(c => {
+            const pt = map.latLngToContainerPoint([c[1], c[0]]);
+            return [pt.x, pt.y];
+        }));
+        const outer = ringsPx[0];
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < outer.length; i++) {
+            const x = outer[i][0], y = outer[i][1];
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+        const bw = maxX - minX, bh = maxY - minY;
+        if (bw <= 0.5 || bh <= 0.5) {
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            const ll = map.containerPointToLatLng([cx, cy]);
+            return { lat: ll.lat, lng: ll.lng, cx, cy, availW: Math.max(0, bw), availH: Math.max(0, bh), ringsPx };
+        }
+
+        // Fast 11x11 coarse grid + 2 local refinement passes to find Pole of Inaccessibility
+        let bestX = (minX + maxX) / 2, bestY = (minY + maxY) / 2;
+        let bestD = _lblSignedDistRings(bestX, bestY, ringsPx);
+        const N = 11;
+        for (let ix = 0; ix < N; ix++) {
+            const x = minX + (ix + 0.5) * (bw / N);
+            for (let iy = 0; iy < N; iy++) {
+                const y = minY + (iy + 0.5) * (bh / N);
+                const d = _lblSignedDistRings(x, y, ringsPx);
+                if (d > bestD) { bestD = d; bestX = x; bestY = y; }
+            }
+        }
+        let stepX = bw / N, stepY = bh / N;
+        for (let pass = 0; pass < 2; pass++) {
+            const cx0 = bestX, cy0 = bestY;
+            for (let dx = -2; dx <= 2; dx++) {
+                for (let dy = -2; dy <= 2; dy++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const x = cx0 + dx * stepX * 0.45;
+                    const y = cy0 + dy * stepY * 0.45;
+                    const d = _lblSignedDistRings(x, y, ringsPx);
+                    if (d > bestD) { bestD = d; bestX = x; bestY = y; }
+                }
+            }
+            stepX *= 0.45; stepY *= 0.45;
+        }
+
+        // Exact symmetric horizontal & vertical clearance from visual center (respecting holes too!)
+        let leftD = bestX - minX, rightD = maxX - bestX;
+        let topD = bestY - minY, botD = maxY - bestY;
+        for (let r = 0; r < ringsPx.length; r++) {
+            const ring = ringsPx[r];
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const x1 = ring[i][0], y1 = ring[i][1];
+                const x2 = ring[j][0], y2 = ring[j][1];
+                // Horizontal ray at bestY
+                if ((y1 > bestY) !== (y2 > bestY)) {
+                    const ix = x1 + (bestY - y1) * (x2 - x1) / (y2 - y1);
+                    if (ix < bestX) leftD = Math.min(leftD, bestX - ix);
+                    else if (ix > bestX) rightD = Math.min(rightD, ix - bestX);
+                }
+                // Vertical ray at bestX
+                if ((x1 > bestX) !== (x2 > bestX)) {
+                    const iy = y1 + (bestX - x1) * (y2 - y1) / (x2 - x1);
+                    if (iy < bestY) topD = Math.min(topD, bestY - iy);
+                    else if (iy > bestY) botD = Math.min(botD, iy - bestY);
+                }
+            }
+        }
+        const availW = Math.max(0, 2 * Math.min(leftD, rightD));
+        const availH = Math.max(0, 2 * Math.min(topD, botD));
+        const ll = map.containerPointToLatLng([bestX, bestY]);
+        return { lat: ll.lat, lng: ll.lng, cx: bestX, cy: bestY, availW, availH, bestD: Math.max(0, bestD), ringsPx };
+    }
+
     function _runLabelDecollision() {
         const els = Array.from(document.querySelectorAll('.leaflet-tooltip.gis-dynamic-label'));
         els.sort((a, b) => {
@@ -34663,11 +34809,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             el.style.visibility = 'visible';
             el.style.marginLeft = '';
             el.style.marginTop = '';
-            // Mode: fit_inside (garantiza que la etiqueta quepa SIEMPRE dentro de su polígono en CUALQUIER zoom usando escala vectorial exacta sin ocultar ninguna)
+            // Mode: fit_inside (anclado en el Polo de Inaccesibilidad real del polígono + ajuste exacto con verificación de las 4 esquinas)
             if (inner.getAttribute('data-fit-inside') === '1') {
                 const fw = Number(inner.getAttribute('data-feat-w') || 0);
                 const fh = Number(inner.getAttribute('data-feat-h') || 0);
                 const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
+                const fitId = inner.getAttribute('data-fit-id') || '';
+                const cachedFit = fitId && window._lblFitCache ? window._lblFitCache[fitId] : null;
+
+                // Ensure tooltip container itself adds zero line-height/padding drift
+                el.style.lineHeight = '0';
+                el.style.padding = '0';
+                el.style.margin = '0';
+                el.style.textAlign = 'center';
 
                 inner.style.whiteSpace = 'normal';
                 inner.style.textAlign = 'center';
@@ -34678,18 +34832,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 inner.style.transform = '';
                 inner.style.fontSize = `${baseSz}px`;
 
-                // Give a sensible wrap width proportional to polygon aspect ratio
-                const targetW = fw > 0 ? Math.max(24, fw * 0.86) : 120;
+                // Allow multi-word names to wrap naturally when polygon is taller/squarer
                 const aspect = (fw > 0 && fh > 0) ? (fw / fh) : 1.5;
-                // Let multi-word labels wrap cleanly when polygon is narrower than wide
-                inner.style.maxWidth = aspect < 1.8 && fw > 20 ? `${Math.round(Math.max(42, targetW))}px` : '260px';
+                inner.style.maxWidth = (aspect < 1.8 && fw > 16)
+                    ? `${Math.round(Math.max(36, fw * 0.88))}px`
+                    : `${Math.round(Math.max(60, Math.min(240, fw * 0.92 || 200)))}px`;
 
-                if (fw <= 0 || fh <= 0) {
+                if (fw <= 1 || fh <= 1) {
                     inner.style.transform = 'scale(0.05)';
                 } else {
-                    // First try natural font-size reduction down to 6px (browser renders >=6px sharply without distortion)
-                    const maxW = Math.max(1, fw * 0.84);
-                    const maxH = Math.max(1, fh * 0.78);
+                    const maxW = Math.max(1, fw * 0.86);
+                    const maxH = Math.max(1, fh * 0.80);
                     let bestSz = baseSz;
                     let lo = 6, hi = baseSz;
                     if (hi >= lo) {
@@ -34713,16 +34866,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         }
                     }
                     inner.style.fontSize = `${bestSz.toFixed(1)}px`;
-                    // Measure final rendered box; if STILL larger than polygon (e.g. tiny polygons at low zoom z4/z5),
-                    // apply exact mathematical transform: scale(...) so ZERO overflow happens at ANY zoom level!
                     const fr = inner.getBoundingClientRect();
                     const rw = Math.max(fr.width, inner.scrollWidth || 0);
                     const rh = Math.max(1, fr.height);
-                    const sx = maxW / Math.max(1, rw);
-                    const sy = maxH / rh;
-                    const sc = Math.min(1, sx, sy);
+                    let sc = Math.min(1, maxW / Math.max(1, rw), maxH / rh);
                     if (sc < 0.995) {
                         inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
+                    }
+
+                    // 4-corner true polygon border verification (catches diagonal/curved edges!)
+                    if (cachedFit && cachedFit.ringsPx && mapRect && sc > 0.03) {
+                        const rings = cachedFit.ringsPx;
+                        for (let attempt = 0; attempt < 6; attempt++) {
+                            const vr = inner.getBoundingClientRect();
+                            const cPts = [
+                                [vr.left - mapRect.left, vr.top - mapRect.top],
+                                [vr.right - mapRect.left, vr.top - mapRect.top],
+                                [vr.left - mapRect.left, vr.bottom - mapRect.top],
+                                [vr.right - mapRect.left, vr.bottom - mapRect.top]
+                            ];
+                            const allIn = cPts.every(([px, py]) => _lblPipPoly(px, py, rings));
+                            if (allIn) break;
+                            sc *= 0.85;
+                            inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
+                        }
                     }
                 }
                 el.style.visibility = 'visible';
@@ -35014,6 +35181,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
             }
             let fitAttrs = '';
+            let fitAnchorLL = null;
             const needFitBounds = (hasMode('fit_only') || hasMode('fit_inside')) && state && state.map && typeof leafletLayer.getBounds === 'function';
             if (needFitBounds) {
                 try {
@@ -35025,53 +35193,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         let fh = Math.round(Math.abs(se.y - nw.y));
                         const baseSz = Number(layer.labelSize) || 11;
                         if (hasMode('fit_inside')) {
-                            // True interior horizontal/vertical chord measurement at polygon's center (ray-cast against actual border!)
-                            const geom = feature?.geometry;
-                            let ring = null;
-                            if (geom?.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) ring = geom.coordinates[0];
-                            else if (geom?.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
-                                let bestLen = 0;
-                                geom.coordinates.forEach(poly => {
-                                    if (Array.isArray(poly?.[0]) && poly[0].length > bestLen) { bestLen = poly[0].length; ring = poly[0]; }
-                                });
+                            const fitInfo = _computePolygonFitInfo(feature, state.map);
+                            if (fitInfo) {
+                                fw = Math.round(fitInfo.availW);
+                                fh = Math.round(fitInfo.availH);
+                                fitAnchorLL = [fitInfo.lat, fitInfo.lng];
+                                if (!window._lblFitCache) window._lblFitCache = {};
+                                const fitId = `f_${layer.id}_${L.Util.stamp(leafletLayer)}`;
+                                window._lblFitCache[fitId] = fitInfo;
+                                fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-fit-id="${fitId}"`;
+                            } else {
+                                fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
                             }
-                            if (ring && ring.length >= 3) {
-                                const pts = ring.map(c => state.map.latLngToContainerPoint([c[1], c[0]]));
-                                const cPt = state.map.latLngToContainerPoint(b.getCenter());
-                                const xs = [], ys = [];
-                                for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-                                    const p1 = pts[i], p2 = pts[j];
-                                    // Horizontal ray at cPt.y
-                                    if ((p1.y > cPt.y) !== (p2.y > cPt.y)) {
-                                        const ix = p1.x + (cPt.y - p1.y) * (p2.x - p1.x) / (p2.y - p1.y);
-                                        xs.push(ix);
-                                    }
-                                    // Vertical ray at cPt.x
-                                    if ((p1.x > cPt.x) !== (p2.x > cPt.x)) {
-                                        const iy = p1.y + (cPt.x - p1.x) * (p2.y - p1.y) / (p2.x - p1.x);
-                                        ys.push(iy);
-                                    }
-                                }
-                                if (xs.length >= 2) {
-                                    xs.sort((a, b2) => a - b2);
-                                    let bestSpan = 0;
-                                    for (let k = 0; k + 1 < xs.length; k += 2) {
-                                        const span = xs[k + 1] - xs[k];
-                                        if (span > bestSpan) bestSpan = span;
-                                    }
-                                    if (bestSpan > 4) fw = Math.round(bestSpan);
-                                }
-                                if (ys.length >= 2) {
-                                    ys.sort((a, b2) => a - b2);
-                                    let bestSpanY = 0;
-                                    for (let k = 0; k + 1 < ys.length; k += 2) {
-                                        const spanY = ys[k + 1] - ys[k];
-                                        if (spanY > bestSpanY) bestSpanY = spanY;
-                                    }
-                                    if (bestSpanY > 4) fh = Math.round(bestSpanY);
-                                }
-                            }
-                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
                         }
                         if (hasMode('fit_only')) {
                             fitAttrs += ` data-fit-only="1"`;
@@ -35082,7 +35215,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
             const permanent = !hasMode('hover');
-            const direction = isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center'));
+            const direction = fitAnchorLL ? 'center' : (isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center')));
 
             if (layer.labelFont) _ensureGoogleFontLoaded(layer.labelFont);
             leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${featBoxAttrs}${leaderAttrs}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
@@ -35091,7 +35224,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 className: 'gis-dynamic-label',
                 opacity: op,
                 pane: 'markerPane',
-                offset: [ox, oy]
+                offset: fitAnchorLL ? [0, 0] : [ox, oy]
             });
             // Forzar renderizado inmediato en el mapa sin necesidad de hacer zoom o mover
             if (permanent && typeof leafletLayer.openTooltip === 'function') {
@@ -35100,7 +35233,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     (layer.mapLayer && state.map.hasLayer(layer.mapLayer))
                 );
                 if (onMap) {
-                    try { leafletLayer.openTooltip(); } catch (_) {}
+                    try {
+                        if (fitAnchorLL) leafletLayer.openTooltip(fitAnchorLL);
+                        else leafletLayer.openTooltip();
+                    } catch (_) {}
                 }
             }
         }
@@ -48534,6 +48670,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (idx >= 0) {
           active.splice(idx, 1);
         } else {
+          if (clicked === 'fit_inside') {
+            active = active.filter(m => m !== 'outside' && m !== 'fit_only');
+          } else if (clicked === 'outside') {
+            active = active.filter(m => m !== 'fit_inside');
+          } else if (clicked === 'fit_only') {
+            active = active.filter(m => m !== 'fit_inside');
+          }
           active.push(clicked);
         }
         if (active.length === 0) active = ['always'];
