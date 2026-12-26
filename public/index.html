@@ -56137,6 +56137,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (typeof updateLayoutOverviewExtent === 'function') {
                     updateLayoutOverviewExtent();
                 }
+                if (typeof _scheduleRefreshLayoutMapLabels === 'function') {
+                    _scheduleRefreshLayoutMapLabels();
+                }
             });
             window.layoutLeafletMap.on('zoomend', () => {
                 updateLayoutZoomBadges();
@@ -56249,6 +56252,250 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
     }
 
+    // Apply vector layer labels (including fit_inside Polylabel, outside, decollide, zoom_scale) to Print Designer map
+    window._layoutLabelEntries = [];
+    window._layoutLabelFitCache = {};
+    let _layoutLblRefreshTimer = null;
+
+    function _scheduleRefreshLayoutMapLabels() {
+        if (_layoutLblRefreshTimer) clearTimeout(_layoutLblRefreshTimer);
+        _layoutLblRefreshTimer = setTimeout(() => {
+            if (typeof _refreshLayoutMapLabelsNow === 'function') _refreshLayoutMapLabelsNow();
+        }, 120);
+    }
+
+    function _refreshLayoutMapLabelsNow() {
+        const lMap = window.layoutLeafletMap;
+        if (!lMap || !Array.isArray(window._layoutLabelEntries) || !window._layoutLabelEntries.length) return;
+        const mapEl = lMap.getContainer();
+        if (!mapEl) return;
+        const mapRect = mapEl.getBoundingClientRect();
+        if (!mapRect || mapRect.width < 10 || mapRect.height < 10) return;
+
+        // Re-bind labels for modes dependent on map zoom/bounds
+        window._layoutLabelEntries.forEach(({ layer, vLayer }) => {
+            if (!layer || !layer.showLabels || !vLayer) return;
+            vLayer.eachLayer(mk => _bindLayoutLabelToFeature(layer, mk.feature, mk, lMap));
+        });
+
+        // Fit & decollide scoped ONLY to layoutLeafletMap container
+        const els = Array.from(mapEl.querySelectorAll('.gis-dynamic-label'));
+        const placed = [];
+        els.forEach(el => {
+            const inner = el.querySelector('[data-decollide="1"], [data-fit-only="1"], [data-fit-inside="1"], [data-outside-clamp="1"]');
+            if (!inner) {
+                el.style.visibility = '';
+                return;
+            }
+            el.style.visibility = 'visible';
+            el.style.marginLeft = '';
+            el.style.marginTop = '';
+
+            if (inner.getAttribute('data-fit-inside') === '1') {
+                const fw = Number(inner.getAttribute('data-feat-w') || 0);
+                const fh = Number(inner.getAttribute('data-feat-h') || 0);
+                const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
+                const fitId = inner.getAttribute('data-fit-id') || '';
+                const cachedFit = fitId && window._layoutLabelFitCache ? window._layoutLabelFitCache[fitId] : null;
+
+                el.style.lineHeight = '0';
+                el.style.padding = '0';
+                el.style.margin = '0';
+                el.style.textAlign = 'center';
+                inner.style.whiteSpace = 'normal';
+                inner.style.textAlign = 'center';
+                inner.style.lineHeight = '1.05';
+                inner.style.wordBreak = 'normal';
+                inner.style.overflowWrap = 'normal';
+                inner.style.transformOrigin = 'center center';
+                inner.style.transform = '';
+                inner.style.fontSize = `${baseSz}px`;
+
+                const aspect = (fw > 0 && fh > 0) ? (fw / fh) : 1.5;
+                inner.style.maxWidth = (aspect < 1.8 && fw > 16)
+                    ? `${Math.round(Math.max(36, fw * 0.88))}px`
+                    : `${Math.round(Math.max(60, Math.min(240, fw * 0.92 || 200)))}px`;
+
+                if (fw <= 1 || fh <= 1) {
+                    inner.style.transform = 'scale(0.05)';
+                } else {
+                    const maxW = Math.max(1, fw * 0.86);
+                    const maxH = Math.max(1, fh * 0.80);
+                    let bestSz = baseSz;
+                    let lo = 6, hi = baseSz;
+                    if (hi >= lo) {
+                        inner.style.fontSize = `${hi}px`;
+                        const rHi = inner.getBoundingClientRect();
+                        const wHi = Math.max(rHi.width, inner.scrollWidth || 0);
+                        if (!(wHi <= maxW && rHi.height <= maxH)) {
+                            bestSz = 6;
+                            for (let it = 0; it < 8; it++) {
+                                const mid = (lo + hi) / 2;
+                                inner.style.fontSize = `${mid.toFixed(2)}px`;
+                                const mr = inner.getBoundingClientRect();
+                                const sw = Math.max(mr.width, inner.scrollWidth || 0);
+                                if (sw <= maxW && mr.height <= maxH) {
+                                    bestSz = mid;
+                                    lo = mid;
+                                } else {
+                                    hi = mid;
+                                }
+                            }
+                        }
+                    }
+                    inner.style.fontSize = `${bestSz.toFixed(1)}px`;
+                    const fr = inner.getBoundingClientRect();
+                    const rw = Math.max(fr.width, inner.scrollWidth || 0);
+                    const rh = Math.max(1, fr.height);
+                    let sc = Math.min(1, maxW / Math.max(1, rw), maxH / rh);
+                    if (sc < 0.995) {
+                        inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
+                    }
+
+                    const _centerLayoutVC = () => {
+                        if (!cachedFit || !mapRect) return;
+                        const vr = inner.getBoundingClientRect();
+                        const curCx = (vr.left + vr.right) / 2 - mapRect.left;
+                        const curCy = (vr.top + vr.bottom) / 2 - mapRect.top;
+                        const prevMl = parseFloat(el.style.marginLeft) || 0;
+                        const prevMt = parseFloat(el.style.marginTop) || 0;
+                        el.style.marginLeft = `${(prevMl + (cachedFit.cx - curCx)).toFixed(1)}px`;
+                        el.style.marginTop = `${(prevMt + (cachedFit.cy - curCy)).toFixed(1)}px`;
+                    };
+                    _centerLayoutVC();
+
+                    if (cachedFit && cachedFit.ringsPx && sc > 0.03) {
+                        const rings = cachedFit.ringsPx;
+                        for (let attempt = 0; attempt < 6; attempt++) {
+                            const vr = inner.getBoundingClientRect();
+                            const cPts = [
+                                [vr.left - mapRect.left, vr.top - mapRect.top],
+                                [vr.right - mapRect.left, vr.top - mapRect.top],
+                                [vr.left - mapRect.left, vr.bottom - mapRect.top],
+                                [vr.right - mapRect.left, vr.bottom - mapRect.top]
+                            ];
+                            if (cPts.every(([px, py]) => _lblPipPoly(px, py, rings))) break;
+                            sc *= 0.88;
+                            inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
+                            _centerLayoutVC();
+                        }
+                    }
+                }
+                el.style.visibility = 'visible';
+            }
+
+            const r = el.getBoundingClientRect();
+            if (!r || r.width === 0 || r.height === 0) return;
+
+            if (inner.getAttribute('data-fit-only') === '1') {
+                const fw = Number(inner.getAttribute('data-feat-w') || 0);
+                const fh = Number(inner.getAttribute('data-feat-h') || 0);
+                if (fw > 0 && fh > 0 && (r.width + 6 > fw || r.height + 4 > fh)) {
+                    el.style.visibility = 'hidden';
+                    return;
+                }
+            }
+
+            if (inner.getAttribute('data-decollide') === '1') {
+                const collides = placed.some(p => _rectsOverlap(r, p, 4));
+                if (collides) {
+                    el.style.visibility = 'hidden';
+                    return;
+                }
+            }
+            placed.push(r);
+        });
+    }
+
+    function _bindLayoutLabelToFeature(layer, feature, leafletLayer, targetMap) {
+        if (!layer || !layer.showLabels || !leafletLayer || !targetMap) return;
+        const prevTip = leafletLayer.getTooltip && leafletLayer.getTooltip();
+        if (prevTip) {
+            try { if (prevTip._container && prevTip._container.parentNode) prevTip._container.parentNode.removeChild(prevTip._container); } catch (_) {}
+            leafletLayer.unbindTooltip();
+        }
+        if (feature && feature.properties && feature.properties._netOverlay) return;
+
+        const ls = layer.labelStyle || {};
+        const hasTemplate = Boolean(ls.template && String(ls.template).trim() !== '');
+        const hasProp = Boolean(layer.labelField && feature && feature.properties && feature.properties[layer.labelField] !== undefined && feature.properties[layer.labelField] !== null && String(feature.properties[layer.labelField]) !== '');
+        if (!hasTemplate && !hasProp) return;
+
+        const rawVal = hasProp ? feature.properties[layer.labelField] : '';
+        const rawStr = String(rawVal);
+        if (!hasTemplate && Array.isArray(ls.hiddenValues) && ls.hiddenValues.includes(rawStr)) return;
+        if (ls.hideZero && rawStr.trim() !== '' && Number.isFinite(Number(rawStr)) && Number(rawStr) === 0) return;
+
+        const modes = _getLabelDisplayModes(ls);
+        const hasMode = (m) => modes.includes(m);
+        if (hasMode('zoom')) {
+            const z = targetMap.getZoom();
+            const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
+            const maxZ = Number.isFinite(Number(ls.maxZoom)) ? Number(ls.maxZoom) : 24;
+            if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
+        }
+        if (hasMode('selected') && !feature.properties?._selected) return;
+
+        const formatted = _formatLabelText(layer, rawVal, feature.properties);
+        if (!formatted) return;
+        const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const style = _buildLabelStyleCss(layer);
+        const isOutside = hasMode('outside');
+        const isCentroid = hasMode('centroid') && !isOutside;
+        const ox = isCentroid ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
+        const oy = isCentroid ? 0 : (parseInt(ls.offsetY || 0, 10) || 0);
+        const rawOp = Number(ls.opacity);
+        const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
+        const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
+        const decolAttr = hasMode('decollide') ? ' data-decollide="1"' : '';
+        const outsideAttr = isOutside ? ' data-outside-clamp="1"' : '';
+
+        let fitAttrs = '';
+        let fitAnchorLL = null;
+        if ((hasMode('fit_only') || hasMode('fit_inside')) && typeof leafletLayer.getBounds === 'function') {
+            try {
+                const b = leafletLayer.getBounds();
+                if (b && b.isValid && b.isValid()) {
+                    const nw = targetMap.latLngToContainerPoint(b.getNorthWest());
+                    const se = targetMap.latLngToContainerPoint(b.getSouthEast());
+                    let fw = Math.round(Math.abs(se.x - nw.x));
+                    let fh = Math.round(Math.abs(se.y - nw.y));
+                    const baseSz = Number(layer.labelSize) || 11;
+                    if (hasMode('fit_inside')) {
+                        const fitInfo = _computePolygonFitInfo(feature, targetMap);
+                        if (fitInfo) {
+                            fw = Math.round(fitInfo.availW);
+                            fh = Math.round(fitInfo.availH);
+                            fitAnchorLL = [fitInfo.lat, fitInfo.lng];
+                            const fitId = `lf_${layer.id}_${L.Util.stamp(leafletLayer)}`;
+                            window._layoutLabelFitCache[fitId] = fitInfo;
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-fit-id="${fitId}"`;
+                        } else {
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
+                        }
+                    }
+                    if (hasMode('fit_only')) fitAttrs += ` data-fit-only="1"`;
+                    fitAttrs += ` data-feat-w="${fw}" data-feat-h="${fh}"`;
+                }
+            } catch (_) {}
+        }
+
+        const direction = fitAnchorLL ? 'center' : (isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center')));
+        if (layer.labelFont && typeof _ensureGoogleFontLoaded === 'function') _ensureGoogleFontLoaded(layer.labelFont);
+        leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${fitAttrs} style="${style}">${labelText}</div>`, {
+            permanent: true,
+            direction,
+            className: 'gis-dynamic-label',
+            opacity: op,
+            pane: 'markerPane',
+            offset: fitAnchorLL ? [0, 0] : [ox, oy]
+        });
+        try {
+            if (fitAnchorLL) leafletLayer.openTooltip(fitAnchorLL);
+            else leafletLayer.openTooltip();
+        } catch (_) {}
+    }
+
     function syncLayoutMapLayers() {
         if (!window.layoutLeafletMap || !state.map) return;
 
@@ -56274,6 +56521,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (window.layoutLayersGroup) {
             window.layoutLayersGroup.clearLayers();
         }
+        window._layoutLabelEntries = [];
+        window._layoutLabelFitCache = {};
 
         // Clonar capas visibles (o snapshot congelado si la vista está bloqueada)
         const hasLockedSnap = !!(layoutConfig?.viewLocked && Array.isArray(layoutConfig?.lockedLayersSnapshot));
@@ -56323,9 +56572,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         pointToLayer: (feat, latlng) => {
                             const cm = typeof createPointChartMarkerForLayer === 'function' ? createPointChartMarkerForLayer(l, feat, latlng, 1) : null;
                             if (cm) return cm;
+                            if ((l.pointStyle || l.pointIcon) && typeof buildNetPointDivIcon === 'function') {
+                                const lps = l.pointStyle || {};
+                                const ptCfg = {
+                                    color: l.pointColor || l.color || '#6366f1',
+                                    color2: lps.color2 || '#4f46e5',
+                                    fillMode: lps.fillMode || 'solid',
+                                    opacity: lps.opacity !== undefined ? lps.opacity : 1,
+                                    borderColor: lps.borderColor || '#ffffff',
+                                    borderWidth: lps.borderWidth !== undefined ? lps.borderWidth : 2,
+                                    size: parseInt(l.pointSize || 24, 10) || 24,
+                                    shape: lps.shape || 'circle',
+                                    shadow: lps.shadow || 'flat',
+                                    textColor: lps.textColor || '#ffffff',
+                                    labelMode: 'icon_only',
+                                    icon: l.pointIcon || ''
+                                };
+                                return L.marker(latlng, { icon: buildNetPointDivIcon(ptCfg, ''), zIndexOffset: 1000 });
+                            }
                             const st = getVectorFeatureStyle(l, feat);
+                            const _simpleR = (l.pointSize && l.pointSize >= 2 && l.pointSize <= 40 && l.pointSize !== 36) ? l.pointSize : (l.pointRadius || 6);
                             return L.circleMarker(latlng, {
-                                radius: l.pointRadius || 6,
+                                radius: _simpleR,
                                 fillColor: st.fillColor || l.color || '#38bdf8',
                                 color: st.color || l.strokeColor || '#ffffff',
                                 weight: st.weight || l.strokeWidth || 1.5,
@@ -56335,6 +56603,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         }
                     });
                     window.layoutLayersGroup.addLayer(vLayer);
+                    if (l.showLabels && (l.labelField || (l.labelStyle && l.labelStyle.template))) {
+                        window._layoutLabelEntries.push({ layer: l, vLayer });
+                    }
                     if (l.lineArrow && typeof buildArrowGroupForLayer === 'function') {
                         const ag = buildArrowGroupForLayer(l);
                         if (ag) window.layoutLayersGroup.addLayer(ag);
@@ -56412,6 +56683,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
         updateLayoutZoomBadges();
         if (typeof syncLayoutOverviewLayers === 'function') syncLayoutOverviewLayers();
+        _scheduleRefreshLayoutMapLabels();
     }
 
     function _syncLayoutViewLockUI() {
