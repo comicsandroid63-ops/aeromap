@@ -34441,7 +34441,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return `${ls.prefix || ''}${txt}${ls.suffix || ''}`;
     }
 
-    function _buildLabelStyleCss(layer) {
+    function _buildLabelStyleCss(layer, targetMap) {
         const ls = layer.labelStyle || {};
         const bgHex = layer.labelBufferColor || '#ffffff';
         const bgHex2 = ls.bgColor2 || '#e2e8f0';
@@ -34528,8 +34528,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             : 'white-space: nowrap;';
 
         let effSize = Number(layer.labelSize) || 11;
-        if (_hasLabelMode(ls, 'zoom_scale') && state && state.map && typeof state.map.getZoom === 'function') {
-            const curZ = state.map.getZoom();
+        const _zoomMapRef = targetMap || (state && state.map);
+        if (_hasLabelMode(ls, 'zoom_scale') && _zoomMapRef && typeof _zoomMapRef.getZoom === 'function') {
+            const curZ = _zoomMapRef.getZoom();
             const refZ = Number.isFinite(Number(ls.zoomRef)) ? Number(ls.zoomRef) : 14;
             const factor = Math.max(0.45, Math.min(3.5, Math.pow(2, (curZ - refZ) * 0.35)));
             effSize = Math.max(6, Math.round(effSize * factor * 10) / 10);
@@ -34578,17 +34579,30 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
     }
 
-    function _ensureLeaderSvg() {
-        const mapEl = state && state.map && typeof state.map.getContainer === 'function' ? state.map.getContainer() : null;
+    function _ensureLeaderSvgForMap(targetMap, svgId, zIndex, overflowMode) {
+        const mapEl = targetMap && typeof targetMap.getContainer === 'function' ? targetMap.getContainer() : null;
         if (!mapEl) return null;
-        let svg = document.getElementById('gisLabelLeaderSvg');
-        if (!svg) {
+        let svg = document.getElementById(svgId);
+        if (!svg || svg.parentNode !== mapEl) {
+            if (svg && svg.parentNode) svg.parentNode.removeChild(svg);
             svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.id = 'gisLabelLeaderSvg';
-            svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:640;overflow:visible;';
+            svg.id = svgId;
+            svg.style.cssText = `position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:${zIndex || 640};overflow:${overflowMode || 'visible'};`;
             mapEl.appendChild(svg);
         }
+        const rect = mapEl.getBoundingClientRect();
+        if (rect && rect.width > 0 && rect.height > 0) {
+            const w = Math.round(rect.width);
+            const h = Math.round(rect.height);
+            svg.setAttribute('width', String(w));
+            svg.setAttribute('height', String(h));
+            svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        }
         return svg;
+    }
+
+    function _ensureLeaderSvg() {
+        return _ensureLeaderSvgForMap(state && state.map, 'gisLabelLeaderSvg', 640, 'visible');
     }
 
     function _rectsOverlap(a, b, pad) {
@@ -34742,32 +34756,39 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return { lat: ll.lat, lng: ll.lng, cx: bestX, cy: bestY, availW, availH, bestD: Math.max(0, bestD), ringsPx };
     }
 
-    function _runLabelDecollision() {
-        const els = Array.from(document.querySelectorAll('.leaflet-tooltip.gis-dynamic-label'));
+    function _layoutDynamicLabelsForMap(targetMap, opts) {
+        const mapEl = targetMap && typeof targetMap.getContainer === 'function' ? targetMap.getContainer() : null;
+        if (!mapEl) return;
+        const svgId = (opts && opts.svgId) || 'gisLabelLeaderSvg';
+        const svgZIndex = (opts && opts.svgZIndex) || 640;
+        const overflowMode = (opts && opts.overflowMode) || 'visible';
+        const fitCache = (opts && opts.fitCache) || window._lblFitCache || {};
+        const layerItems = (opts && Array.isArray(opts.layerItems)) ? opts.layerItems : [];
+
+        const els = Array.from(mapEl.querySelectorAll('.leaflet-tooltip.gis-dynamic-label'));
         els.sort((a, b) => {
             const pa = Number(a.querySelector('[data-priority]')?.getAttribute('data-priority') || 0);
             const pb = Number(b.querySelector('[data-priority]')?.getAttribute('data-priority') || 0);
             return pb - pa;
         });
-        const mapEl = state && state.map && typeof state.map.getContainer === 'function' ? state.map.getContainer() : null;
-        const mapRect = mapEl ? mapEl.getBoundingClientRect() : null;
+        const mapRect = mapEl.getBoundingClientRect();
 
         // Collect screen bounding boxes of ALL visible geometries in layers that use outside mode
         // so outside labels NEVER land inside another polygon!
         const obstacleBoxes = [];
         let clusterCx = 0, clusterCy = 0, clusterN = 0;
-        if (state && state.map && Array.isArray(state.layers)) {
-            state.layers.forEach(l => {
-                if (!l || !l.visible || !l.mapLayer || l.type !== 'vector') return;
+        if (targetMap && mapRect && layerItems.length) {
+            layerItems.forEach(({ layer: l, mapLayer: ml }) => {
+                if (!l || l.visible === false || !ml || l.type !== 'vector') return;
                 if (!_hasLabelMode(l.labelStyle, 'outside')) return;
-                l.mapLayer.eachLayer(mk => {
+                ml.eachLayer(mk => {
                     if (mk.feature?.properties?._netOverlay) return;
                     if (typeof mk.getBounds === 'function') {
                         try {
                             const b = mk.getBounds();
                             if (b && b.isValid && b.isValid()) {
-                                const nw = state.map.latLngToContainerPoint(b.getNorthWest());
-                                const se = state.map.latLngToContainerPoint(b.getSouthEast());
+                                const nw = targetMap.latLngToContainerPoint(b.getNorthWest());
+                                const se = targetMap.latLngToContainerPoint(b.getSouthEast());
                                 const box = {
                                     lid: l.id,
                                     left: mapRect.left + Math.min(nw.x, se.x),
@@ -34781,9 +34802,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                                 clusterN++;
                             }
                         } catch (_) {}
-                    } else if (typeof mk.getLatLng === 'function' && mapRect) {
+                    } else if (typeof mk.getLatLng === 'function') {
                         try {
-                            const pt = state.map.latLngToContainerPoint(mk.getLatLng());
+                            const pt = targetMap.latLngToContainerPoint(mk.getLatLng());
                             const px = mapRect.left + pt.x, py = mapRect.top + pt.y;
                             obstacleBoxes.push({ lid: l.id, left: px - 8, right: px + 8, top: py - 8, bottom: py + 8 });
                             clusterCx += px; clusterCy += py; clusterN++;
@@ -34815,7 +34836,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const fh = Number(inner.getAttribute('data-feat-h') || 0);
                 const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
                 const fitId = inner.getAttribute('data-fit-id') || '';
-                const cachedFit = fitId && window._lblFitCache ? window._lblFitCache[fitId] : null;
+                const cachedFit = fitId && fitCache ? fitCache[fitId] : null;
 
                 // Ensure tooltip container itself adds zero line-height/padding drift
                 el.style.lineHeight = '0';
@@ -35005,8 +35026,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
 
                 // Collect leader line endpoint from ACTUAL rendered inner text box (post-move)
-                if (inner.getAttribute('data-leader') === '1' && Number.isFinite(aLat) && Number.isFinite(aLng) && state && state.map) {
-                    const aPt = state.map.latLngToContainerPoint([aLat, aLng]);
+                if (inner.getAttribute('data-leader') === '1' && Number.isFinite(aLat) && Number.isFinite(aLng) && targetMap) {
+                    const aPt = targetMap.latLngToContainerPoint([aLat, aLng]);
                     const realR = inner.getBoundingClientRect();
                     const useR = (realR && realR.width > 0 && realR.height > 0) ? realR : finalRect;
                     const lx0 = useR.left - mapRect.left;
@@ -35020,11 +35041,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     const gap = 6;
                     let tx, ty;
                     if (Math.abs(dyC) >= Math.abs(dxC)) {
-                        // Label is primarily above or below anchor -> aim straight at horizontal center of text
                         tx = cx;
                         ty = dyC < 0 ? (ly1 + gap) : (ly0 - gap);
                     } else {
-                        // Label is primarily left or right of anchor -> aim straight at vertical center of text
                         ty = cy;
                         tx = dxC < 0 ? (lx1 + gap) : (lx0 - gap);
                     }
@@ -35049,7 +35068,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
 
         // Draw SVG callout leader lines
-        const svg = _ensureLeaderSvg();
+        const svg = _ensureLeaderSvgForMap(targetMap, svgId, svgZIndex, overflowMode);
         if (svg) {
             if (!leaderData.length) {
                 svg.innerHTML = '';
@@ -35061,6 +35080,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }).join('');
             }
         }
+    }
+
+    function _runLabelDecollision() {
+        const layerItems = (state && Array.isArray(state.layers))
+            ? state.layers.map(l => ({ layer: l, mapLayer: l ? l.mapLayer : null }))
+            : [];
+        _layoutDynamicLabelsForMap(state && state.map, {
+            svgId: 'gisLabelLeaderSvg',
+            fitCache: window._lblFitCache,
+            layerItems,
+            svgZIndex: 640,
+            overflowMode: 'visible'
+        });
     }
 
     const _LABEL_INTERNAL_KEYS = new Set([
@@ -35109,8 +35141,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    function applyLabelToFeature(layer, feature, leafletLayer) {
-        _ensureLabelMapHooks();
+    function _bindLabelTooltipToFeature(layer, feature, leafletLayer, targetMap, opts) {
+        if (!layer || !leafletLayer || !targetMap) return;
         const prevTip = leafletLayer.getTooltip && leafletLayer.getTooltip();
         if (prevTip) {
             try { if (prevTip._container && prevTip._container.parentNode) prevTip._container.parentNode.removeChild(prevTip._container); } catch (_) {}
@@ -35121,139 +35153,151 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const ls = layer.labelStyle || {};
         const hasTemplate = Boolean(ls.template && String(ls.template).trim() !== '');
         const hasProp = Boolean(layer.labelField && feature && feature.properties && feature.properties[layer.labelField] !== undefined && feature.properties[layer.labelField] !== null && String(feature.properties[layer.labelField]) !== '');
-        if (layer.showLabels && (hasTemplate || hasProp)) {
-            const rawVal = hasProp ? feature.properties[layer.labelField] : '';
-            const rawStr = String(rawVal);
-            if (!hasTemplate && Array.isArray(ls.hiddenValues) && ls.hiddenValues.includes(rawStr)) return;
-            if (ls.hideZero && rawStr.trim() !== '' && Number.isFinite(Number(rawStr)) && Number(rawStr) === 0) return;
+        if (!layer.showLabels || (!hasTemplate && !hasProp)) return;
 
-            const modes = _getLabelDisplayModes(ls);
-            const hasMode = (m) => modes.includes(m);
-            if (hasMode('zoom')) {
-                const z = (state && state.map && typeof state.map.getZoom === 'function') ? state.map.getZoom() : 10;
-                const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
-                const maxZ = Number.isFinite(Number(ls.maxZoom)) ? Number(ls.maxZoom) : 24;
-                if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
-            }
-            if (hasMode('selected') && !feature.properties?._selected) return;
+        const rawVal = hasProp ? feature.properties[layer.labelField] : '';
+        const rawStr = String(rawVal);
+        if (!hasTemplate && Array.isArray(ls.hiddenValues) && ls.hiddenValues.includes(rawStr)) return;
+        if (ls.hideZero && rawStr.trim() !== '' && Number.isFinite(Number(rawStr)) && Number(rawStr) === 0) return;
 
-            const formatted = _formatLabelText(layer, rawVal, feature.properties);
-            if (!formatted) return;
-            const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const style = _buildLabelStyleCss(layer);
-            const isOutside = hasMode('outside');
-            const isCentroid = hasMode('centroid') && !isOutside;
-            const ox = isCentroid ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
-            let outerOy = 0;
-            if (isOutside) {
-                outerOy = -18;
-                if (state && state.map && typeof leafletLayer.getBounds === 'function') {
-                    try {
-                        const b = leafletLayer.getBounds();
-                        if (b && b.isValid && b.isValid()) {
-                            const northPt = state.map.latLngToContainerPoint(b.getNorthWest());
-                            const centerPt = state.map.latLngToContainerPoint(b.getCenter());
-                            const delta = Math.round(northPt.y - centerPt.y);
-                            outerOy = delta - 10;
-                        }
-                    } catch (_) {}
-                }
-            }
-            const oy = isCentroid ? 0 : ((parseInt(ls.offsetY || 0, 10) || 0) + outerOy);
-            const rawOp = Number(ls.opacity);
-            const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
-            const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
-            const decolAttr = hasMode('decollide') ? ' data-decollide="1"' : '';
-            const outsideAttr = isOutside ? ' data-outside-clamp="1"' : '';
-            let leaderAttrs = '';
-            let featBoxAttrs = '';
-            if (isOutside && state && state.map) {
-                try {
-                    let anchorLL = null;
-                    if (typeof leafletLayer.getBounds === 'function') {
-                        const b = leafletLayer.getBounds();
-                        if (b && b.isValid && b.isValid()) {
-                            anchorLL = b.getCenter();
-                            const nw = state.map.latLngToContainerPoint(b.getNorthWest());
-                            const se = state.map.latLngToContainerPoint(b.getSouthEast());
-                            featBoxAttrs = ` data-feat-l="${Math.round(Math.min(nw.x, se.x))}" data-feat-r="${Math.round(Math.max(nw.x, se.x))}" data-feat-t="${Math.round(Math.min(nw.y, se.y))}" data-feat-b="${Math.round(Math.max(nw.y, se.y))}"`;
-                        }
-                    } else if (typeof leafletLayer.getLatLng === 'function') {
-                        anchorLL = leafletLayer.getLatLng();
-                        const pt = state.map.latLngToContainerPoint(anchorLL);
-                        featBoxAttrs = ` data-feat-l="${Math.round(pt.x - 8)}" data-feat-r="${Math.round(pt.x + 8)}" data-feat-t="${Math.round(pt.y - 8)}" data-feat-b="${Math.round(pt.y + 8)}"`;
-                    }
-                    if (anchorLL) {
-                        featBoxAttrs += ` data-anchor-lat="${anchorLL.lat.toFixed(6)}" data-anchor-lng="${anchorLL.lng.toFixed(6)}"`;
-                    }
-                } catch (_) {}
-                if (ls.leader) {
-                    const lc = _escHtmlLbl(ls.leaderColor || '#0f172a');
-                    const lw = Number.isFinite(Number(ls.leaderWidth)) ? Math.max(0.5, Number(ls.leaderWidth)) : 1.5;
-                    const lst = _escHtmlLbl(ls.leaderStyle || 'solid');
-                    leaderAttrs = ` data-leader="1" data-leader-color="${lc}" data-leader-width="${lw}" data-leader-style="${lst}"`;
-                }
-            }
-            let fitAttrs = '';
-            let fitAnchorLL = null;
-            const needFitBounds = (hasMode('fit_only') || hasMode('fit_inside')) && state && state.map && typeof leafletLayer.getBounds === 'function';
-            if (needFitBounds) {
+        const modes = _getLabelDisplayModes(ls);
+        const hasMode = (m) => modes.includes(m);
+        if (hasMode('zoom')) {
+            const z = (typeof targetMap.getZoom === 'function') ? targetMap.getZoom() : 10;
+            const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
+            const maxZ = Number.isFinite(Number(ls.maxZoom)) ? Number(ls.maxZoom) : 24;
+            if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
+        }
+        if (hasMode('selected') && !feature.properties?._selected) return;
+
+        const formatted = _formatLabelText(layer, rawVal, feature.properties);
+        if (!formatted) return;
+        const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const style = _buildLabelStyleCss(layer, targetMap);
+        const isOutside = hasMode('outside');
+        const isCentroid = hasMode('centroid') && !isOutside;
+        const ox = isCentroid ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
+        let outerOy = 0;
+        if (isOutside) {
+            outerOy = -18;
+            if (typeof leafletLayer.getBounds === 'function') {
                 try {
                     const b = leafletLayer.getBounds();
                     if (b && b.isValid && b.isValid()) {
-                        const nw = state.map.latLngToContainerPoint(b.getNorthWest());
-                        const se = state.map.latLngToContainerPoint(b.getSouthEast());
-                        let fw = Math.round(Math.abs(se.x - nw.x));
-                        let fh = Math.round(Math.abs(se.y - nw.y));
-                        const baseSz = Number(layer.labelSize) || 11;
-                        if (hasMode('fit_inside')) {
-                            const fitInfo = _computePolygonFitInfo(feature, state.map);
-                            if (fitInfo) {
-                                fw = Math.round(fitInfo.availW);
-                                fh = Math.round(fitInfo.availH);
-                                fitAnchorLL = [fitInfo.lat, fitInfo.lng];
-                                if (!window._lblFitCache) window._lblFitCache = {};
-                                const fitId = `f_${layer.id}_${L.Util.stamp(leafletLayer)}`;
-                                window._lblFitCache[fitId] = fitInfo;
-                                fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-fit-id="${fitId}"`;
-                            } else {
-                                fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
-                            }
-                        }
-                        if (hasMode('fit_only')) {
-                            fitAttrs += ` data-fit-only="1"`;
-                        }
-                        fitAttrs += ` data-feat-w="${fw}" data-feat-h="${fh}"`;
+                        const northPt = targetMap.latLngToContainerPoint(b.getNorthWest());
+                        const centerPt = targetMap.latLngToContainerPoint(b.getCenter());
+                        const delta = Math.round(northPt.y - centerPt.y);
+                        outerOy = delta - 10;
                     }
                 } catch (_) {}
             }
-            const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
-            const permanent = !hasMode('hover');
-            const direction = fitAnchorLL ? 'center' : (isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center')));
-
-            if (layer.labelFont) _ensureGoogleFontLoaded(layer.labelFont);
-            leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${featBoxAttrs}${leaderAttrs}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
-                permanent,
-                direction,
-                className: 'gis-dynamic-label',
-                opacity: op,
-                pane: 'markerPane',
-                offset: fitAnchorLL ? [0, 0] : [ox, oy]
-            });
-            // Forzar renderizado inmediato en el mapa sin necesidad de hacer zoom o mover
-            if (permanent && typeof leafletLayer.openTooltip === 'function') {
-                const onMap = state && state.map && (
-                    state.map.hasLayer(leafletLayer) ||
-                    (layer.mapLayer && state.map.hasLayer(layer.mapLayer))
-                );
-                if (onMap) {
-                    try {
-                        if (fitAnchorLL) leafletLayer.openTooltip(fitAnchorLL);
-                        else leafletLayer.openTooltip();
-                    } catch (_) {}
+        }
+        const oy = isCentroid ? 0 : ((parseInt(ls.offsetY || 0, 10) || 0) + outerOy);
+        const rawOp = Number(ls.opacity);
+        const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
+        const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
+        const decolAttr = hasMode('decollide') ? ' data-decollide="1"' : '';
+        const outsideAttr = isOutside ? ' data-outside-clamp="1"' : '';
+        let leaderAttrs = '';
+        let featBoxAttrs = '';
+        if (isOutside) {
+            try {
+                let anchorLL = null;
+                if (typeof leafletLayer.getBounds === 'function') {
+                    const b = leafletLayer.getBounds();
+                    if (b && b.isValid && b.isValid()) {
+                        anchorLL = b.getCenter();
+                        const nw = targetMap.latLngToContainerPoint(b.getNorthWest());
+                        const se = targetMap.latLngToContainerPoint(b.getSouthEast());
+                        featBoxAttrs = ` data-feat-l="${Math.round(Math.min(nw.x, se.x))}" data-feat-r="${Math.round(Math.max(nw.x, se.x))}" data-feat-t="${Math.round(Math.min(nw.y, se.y))}" data-feat-b="${Math.round(Math.max(nw.y, se.y))}"`;
+                    }
+                } else if (typeof leafletLayer.getLatLng === 'function') {
+                    anchorLL = leafletLayer.getLatLng();
+                    const pt = targetMap.latLngToContainerPoint(anchorLL);
+                    featBoxAttrs = ` data-feat-l="${Math.round(pt.x - 8)}" data-feat-r="${Math.round(pt.x + 8)}" data-feat-t="${Math.round(pt.y - 8)}" data-feat-b="${Math.round(pt.y + 8)}"`;
                 }
+                if (anchorLL) {
+                    featBoxAttrs += ` data-anchor-lat="${anchorLL.lat.toFixed(6)}" data-anchor-lng="${anchorLL.lng.toFixed(6)}"`;
+                }
+            } catch (_) {}
+            if (ls.leader) {
+                const lc = _escHtmlLbl(ls.leaderColor || '#0f172a');
+                const lw = Number.isFinite(Number(ls.leaderWidth)) ? Math.max(0.5, Number(ls.leaderWidth)) : 1.5;
+                const lst = _escHtmlLbl(ls.leaderStyle || 'solid');
+                leaderAttrs = ` data-leader="1" data-leader-color="${lc}" data-leader-width="${lw}" data-leader-style="${lst}"`;
             }
         }
+        let fitAttrs = '';
+        let fitAnchorLL = null;
+        const fitCache = (opts && opts.fitCache) || window._lblFitCache || (window._lblFitCache = {});
+        const fitPrefix = (opts && opts.fitPrefix) || 'f';
+        const needFitBounds = (hasMode('fit_only') || hasMode('fit_inside')) && typeof leafletLayer.getBounds === 'function';
+        if (needFitBounds) {
+            try {
+                const b = leafletLayer.getBounds();
+                if (b && b.isValid && b.isValid()) {
+                    const nw = targetMap.latLngToContainerPoint(b.getNorthWest());
+                    const se = targetMap.latLngToContainerPoint(b.getSouthEast());
+                    let fw = Math.round(Math.abs(se.x - nw.x));
+                    let fh = Math.round(Math.abs(se.y - nw.y));
+                    const baseSz = Number(layer.labelSize) || 11;
+                    if (hasMode('fit_inside')) {
+                        const fitInfo = _computePolygonFitInfo(feature, targetMap);
+                        if (fitInfo) {
+                            fw = Math.round(fitInfo.availW);
+                            fh = Math.round(fitInfo.availH);
+                            fitAnchorLL = [fitInfo.lat, fitInfo.lng];
+                            const fitId = `${fitPrefix}_${layer.id}_${L.Util.stamp(leafletLayer)}`;
+                            fitCache[fitId] = fitInfo;
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-fit-id="${fitId}"`;
+                        } else {
+                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
+                        }
+                    }
+                    if (hasMode('fit_only')) {
+                        fitAttrs += ` data-fit-only="1"`;
+                    }
+                    fitAttrs += ` data-feat-w="${fw}" data-feat-h="${fh}"`;
+                }
+            } catch (_) {}
+        }
+        const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
+        const permanent = (opts && opts.forcePermanent) ? true : !hasMode('hover');
+        const direction = fitAnchorLL ? 'center' : (isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center')));
+
+        if (layer.labelFont && typeof _ensureGoogleFontLoaded === 'function') _ensureGoogleFontLoaded(layer.labelFont);
+        leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${featBoxAttrs}${leaderAttrs}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
+            permanent,
+            direction,
+            className: 'gis-dynamic-label',
+            opacity: op,
+            pane: 'markerPane',
+            offset: fitAnchorLL ? [0, 0] : [ox, oy]
+        });
+        if (permanent && typeof leafletLayer.openTooltip === 'function') {
+            const mustCheckMap = !(opts && opts.requireOnMap === false);
+            const onMap = !mustCheckMap || (
+                targetMap.hasLayer(leafletLayer) ||
+                (layer.mapLayer && targetMap.hasLayer(layer.mapLayer))
+            );
+            if (onMap) {
+                try {
+                    if (fitAnchorLL) leafletLayer.openTooltip(fitAnchorLL);
+                    else leafletLayer.openTooltip();
+                } catch (_) {}
+            }
+        }
+    }
+
+    function applyLabelToFeature(layer, feature, leafletLayer) {
+        _ensureLabelMapHooks();
+        if (!window._lblFitCache) window._lblFitCache = {};
+        _bindLabelTooltipToFeature(layer, feature, leafletLayer, state && state.map, {
+            fitCache: window._lblFitCache,
+            fitPrefix: 'f',
+            forcePermanent: false,
+            requireOnMap: true
+        });
     }
 
     function syncLayerOrder() {
@@ -56266,234 +56310,43 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     function _refreshLayoutMapLabelsNow() {
         const lMap = window.layoutLeafletMap;
-        if (!lMap || !Array.isArray(window._layoutLabelEntries) || !window._layoutLabelEntries.length) return;
+        if (!lMap) return;
         const mapEl = lMap.getContainer();
         if (!mapEl) return;
+        const svgOld = document.getElementById('layoutLabelLeaderSvg');
+        if (!Array.isArray(window._layoutLabelEntries) || !window._layoutLabelEntries.length) {
+            if (svgOld) svgOld.innerHTML = '';
+            return;
+        }
         const mapRect = mapEl.getBoundingClientRect();
         if (!mapRect || mapRect.width < 10 || mapRect.height < 10) return;
 
-        // Re-bind labels for modes dependent on map zoom/bounds
+        window._layoutLabelFitCache = {};
+        // Re-bind labels identically to the main map using Print Designer's target map
         window._layoutLabelEntries.forEach(({ layer, vLayer }) => {
             if (!layer || !layer.showLabels || !vLayer) return;
             vLayer.eachLayer(mk => _bindLayoutLabelToFeature(layer, mk.feature, mk, lMap));
         });
 
-        // Fit & decollide scoped ONLY to layoutLeafletMap container
-        const els = Array.from(mapEl.querySelectorAll('.gis-dynamic-label'));
-        const placed = [];
-        els.forEach(el => {
-            const inner = el.querySelector('[data-decollide="1"], [data-fit-only="1"], [data-fit-inside="1"], [data-outside-clamp="1"]');
-            if (!inner) {
-                el.style.visibility = '';
-                return;
-            }
-            el.style.visibility = 'visible';
-            el.style.marginLeft = '';
-            el.style.marginTop = '';
-
-            if (inner.getAttribute('data-fit-inside') === '1') {
-                const fw = Number(inner.getAttribute('data-feat-w') || 0);
-                const fh = Number(inner.getAttribute('data-feat-h') || 0);
-                const baseSz = Math.max(4.5, Number(inner.getAttribute('data-base-size') || 11) || 11);
-                const fitId = inner.getAttribute('data-fit-id') || '';
-                const cachedFit = fitId && window._layoutLabelFitCache ? window._layoutLabelFitCache[fitId] : null;
-
-                el.style.lineHeight = '0';
-                el.style.padding = '0';
-                el.style.margin = '0';
-                el.style.textAlign = 'center';
-                inner.style.whiteSpace = 'normal';
-                inner.style.textAlign = 'center';
-                inner.style.lineHeight = '1.05';
-                inner.style.wordBreak = 'normal';
-                inner.style.overflowWrap = 'normal';
-                inner.style.transformOrigin = 'center center';
-                inner.style.transform = '';
-                inner.style.fontSize = `${baseSz}px`;
-
-                const aspect = (fw > 0 && fh > 0) ? (fw / fh) : 1.5;
-                inner.style.maxWidth = (aspect < 1.8 && fw > 16)
-                    ? `${Math.round(Math.max(36, fw * 0.88))}px`
-                    : `${Math.round(Math.max(60, Math.min(240, fw * 0.92 || 200)))}px`;
-
-                if (fw <= 1 || fh <= 1) {
-                    inner.style.transform = 'scale(0.05)';
-                } else {
-                    const maxW = Math.max(1, fw * 0.86);
-                    const maxH = Math.max(1, fh * 0.80);
-                    let bestSz = baseSz;
-                    let lo = 6, hi = baseSz;
-                    if (hi >= lo) {
-                        inner.style.fontSize = `${hi}px`;
-                        const rHi = inner.getBoundingClientRect();
-                        const wHi = Math.max(rHi.width, inner.scrollWidth || 0);
-                        if (!(wHi <= maxW && rHi.height <= maxH)) {
-                            bestSz = 6;
-                            for (let it = 0; it < 8; it++) {
-                                const mid = (lo + hi) / 2;
-                                inner.style.fontSize = `${mid.toFixed(2)}px`;
-                                const mr = inner.getBoundingClientRect();
-                                const sw = Math.max(mr.width, inner.scrollWidth || 0);
-                                if (sw <= maxW && mr.height <= maxH) {
-                                    bestSz = mid;
-                                    lo = mid;
-                                } else {
-                                    hi = mid;
-                                }
-                            }
-                        }
-                    }
-                    inner.style.fontSize = `${bestSz.toFixed(1)}px`;
-                    const fr = inner.getBoundingClientRect();
-                    const rw = Math.max(fr.width, inner.scrollWidth || 0);
-                    const rh = Math.max(1, fr.height);
-                    let sc = Math.min(1, maxW / Math.max(1, rw), maxH / rh);
-                    if (sc < 0.995) {
-                        inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
-                    }
-
-                    const _centerLayoutVC = () => {
-                        if (!cachedFit || !mapRect) return;
-                        const vr = inner.getBoundingClientRect();
-                        const curCx = (vr.left + vr.right) / 2 - mapRect.left;
-                        const curCy = (vr.top + vr.bottom) / 2 - mapRect.top;
-                        const prevMl = parseFloat(el.style.marginLeft) || 0;
-                        const prevMt = parseFloat(el.style.marginTop) || 0;
-                        el.style.marginLeft = `${(prevMl + (cachedFit.cx - curCx)).toFixed(1)}px`;
-                        el.style.marginTop = `${(prevMt + (cachedFit.cy - curCy)).toFixed(1)}px`;
-                    };
-                    _centerLayoutVC();
-
-                    if (cachedFit && cachedFit.ringsPx && sc > 0.03) {
-                        const rings = cachedFit.ringsPx;
-                        for (let attempt = 0; attempt < 6; attempt++) {
-                            const vr = inner.getBoundingClientRect();
-                            const cPts = [
-                                [vr.left - mapRect.left, vr.top - mapRect.top],
-                                [vr.right - mapRect.left, vr.top - mapRect.top],
-                                [vr.left - mapRect.left, vr.bottom - mapRect.top],
-                                [vr.right - mapRect.left, vr.bottom - mapRect.top]
-                            ];
-                            if (cPts.every(([px, py]) => _lblPipPoly(px, py, rings))) break;
-                            sc *= 0.88;
-                            inner.style.transform = `scale(${Math.max(0.02, sc).toFixed(3)})`;
-                            _centerLayoutVC();
-                        }
-                    }
-                }
-                el.style.visibility = 'visible';
-            }
-
-            const r = el.getBoundingClientRect();
-            if (!r || r.width === 0 || r.height === 0) return;
-
-            if (inner.getAttribute('data-fit-only') === '1') {
-                const fw = Number(inner.getAttribute('data-feat-w') || 0);
-                const fh = Number(inner.getAttribute('data-feat-h') || 0);
-                if (fw > 0 && fh > 0 && (r.width + 6 > fw || r.height + 4 > fh)) {
-                    el.style.visibility = 'hidden';
-                    return;
-                }
-            }
-
-            if (inner.getAttribute('data-decollide') === '1') {
-                const collides = placed.some(p => _rectsOverlap(r, p, 4));
-                if (collides) {
-                    el.style.visibility = 'hidden';
-                    return;
-                }
-            }
-            placed.push(r);
+        // Shared layout engine: exact parity for priority, fit_inside, fit_only, outside, SVG callout leader lines & decollide
+        const layerItems = window._layoutLabelEntries.map(({ layer, vLayer }) => ({ layer, mapLayer: vLayer }));
+        _layoutDynamicLabelsForMap(lMap, {
+            svgId: 'layoutLabelLeaderSvg',
+            fitCache: window._layoutLabelFitCache,
+            layerItems,
+            svgZIndex: 640,
+            overflowMode: 'hidden'
         });
     }
 
     function _bindLayoutLabelToFeature(layer, feature, leafletLayer, targetMap) {
-        if (!layer || !layer.showLabels || !leafletLayer || !targetMap) return;
-        const prevTip = leafletLayer.getTooltip && leafletLayer.getTooltip();
-        if (prevTip) {
-            try { if (prevTip._container && prevTip._container.parentNode) prevTip._container.parentNode.removeChild(prevTip._container); } catch (_) {}
-            leafletLayer.unbindTooltip();
-        }
-        if (feature && feature.properties && feature.properties._netOverlay) return;
-
-        const ls = layer.labelStyle || {};
-        const hasTemplate = Boolean(ls.template && String(ls.template).trim() !== '');
-        const hasProp = Boolean(layer.labelField && feature && feature.properties && feature.properties[layer.labelField] !== undefined && feature.properties[layer.labelField] !== null && String(feature.properties[layer.labelField]) !== '');
-        if (!hasTemplate && !hasProp) return;
-
-        const rawVal = hasProp ? feature.properties[layer.labelField] : '';
-        const rawStr = String(rawVal);
-        if (!hasTemplate && Array.isArray(ls.hiddenValues) && ls.hiddenValues.includes(rawStr)) return;
-        if (ls.hideZero && rawStr.trim() !== '' && Number.isFinite(Number(rawStr)) && Number(rawStr) === 0) return;
-
-        const modes = _getLabelDisplayModes(ls);
-        const hasMode = (m) => modes.includes(m);
-        if (hasMode('zoom')) {
-            const z = targetMap.getZoom();
-            const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
-            const maxZ = Number.isFinite(Number(ls.maxZoom)) ? Number(ls.maxZoom) : 24;
-            if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
-        }
-        if (hasMode('selected') && !feature.properties?._selected) return;
-
-        const formatted = _formatLabelText(layer, rawVal, feature.properties);
-        if (!formatted) return;
-        const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const style = _buildLabelStyleCss(layer);
-        const isOutside = hasMode('outside');
-        const isCentroid = hasMode('centroid') && !isOutside;
-        const ox = isCentroid ? 0 : (parseInt(ls.offsetX || 0, 10) || 0);
-        const oy = isCentroid ? 0 : (parseInt(ls.offsetY || 0, 10) || 0);
-        const rawOp = Number(ls.opacity);
-        const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(1, rawOp)) : 1;
-        const shapeCls = (layer.labelBuffer && ls.shape === 'callout') ? ' gis-lbl-callout' : '';
-        const decolAttr = hasMode('decollide') ? ' data-decollide="1"' : '';
-        const outsideAttr = isOutside ? ' data-outside-clamp="1"' : '';
-
-        let fitAttrs = '';
-        let fitAnchorLL = null;
-        if ((hasMode('fit_only') || hasMode('fit_inside')) && typeof leafletLayer.getBounds === 'function') {
-            try {
-                const b = leafletLayer.getBounds();
-                if (b && b.isValid && b.isValid()) {
-                    const nw = targetMap.latLngToContainerPoint(b.getNorthWest());
-                    const se = targetMap.latLngToContainerPoint(b.getSouthEast());
-                    let fw = Math.round(Math.abs(se.x - nw.x));
-                    let fh = Math.round(Math.abs(se.y - nw.y));
-                    const baseSz = Number(layer.labelSize) || 11;
-                    if (hasMode('fit_inside')) {
-                        const fitInfo = _computePolygonFitInfo(feature, targetMap);
-                        if (fitInfo) {
-                            fw = Math.round(fitInfo.availW);
-                            fh = Math.round(fitInfo.availH);
-                            fitAnchorLL = [fitInfo.lat, fitInfo.lng];
-                            const fitId = `lf_${layer.id}_${L.Util.stamp(leafletLayer)}`;
-                            window._layoutLabelFitCache[fitId] = fitInfo;
-                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}" data-fit-id="${fitId}"`;
-                        } else {
-                            fitAttrs += ` data-fit-inside="1" data-base-size="${baseSz}"`;
-                        }
-                    }
-                    if (hasMode('fit_only')) fitAttrs += ` data-fit-only="1"`;
-                    fitAttrs += ` data-feat-w="${fw}" data-feat-h="${fh}"`;
-                }
-            } catch (_) {}
-        }
-
-        const direction = fitAnchorLL ? 'center' : (isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center')));
-        if (layer.labelFont && typeof _ensureGoogleFontLoaded === 'function') _ensureGoogleFontLoaded(layer.labelFont);
-        leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${fitAttrs} style="${style}">${labelText}</div>`, {
-            permanent: true,
-            direction,
-            className: 'gis-dynamic-label',
-            opacity: op,
-            pane: 'markerPane',
-            offset: fitAnchorLL ? [0, 0] : [ox, oy]
+        if (!window._layoutLabelFitCache) window._layoutLabelFitCache = {};
+        _bindLabelTooltipToFeature(layer, feature, leafletLayer, targetMap, {
+            fitCache: window._layoutLabelFitCache,
+            fitPrefix: 'lf',
+            forcePermanent: true,
+            requireOnMap: false
         });
-        try {
-            if (fitAnchorLL) leafletLayer.openTooltip(fitAnchorLL);
-            else leafletLayer.openTooltip();
-        } catch (_) {}
     }
 
     function syncLayoutMapLayers() {
@@ -63768,11 +63621,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         // GENERACIÓN DE TESELAS REALES A 300 DPI PARA EL MARCO DE MAPA
         let highResMapImg = null;
+        let exportLabelsOverlay = null;
         const layoutContainer = document.getElementById('layoutMapContainer');
         const layoutMapFrame = document.getElementById('layoutMapFrame');
 
         if (isLayoutActive && layoutContainer && window.layoutLeafletMap && layoutMapFrame) {
             toast(`Descargando y componiendo teselas nativas a ${dpi} DPI...`, 'info');
+            if (typeof _refreshLayoutMapLabelsNow === 'function') {
+                try { _refreshLayoutMapLabelsNow(); } catch (_) {}
+            }
             
             const frameW = layoutMapFrame.offsetWidth || layoutContainer.offsetWidth || 642;
             const frameH = layoutMapFrame.offsetHeight || layoutContainer.offsetHeight || 642;
@@ -63793,6 +63650,41 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     highResMapImg.src = mapCanvas.toDataURL('image/png');
                     highResMapImg.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; z-index:450; object-fit:fill; pointer-events:none;';
                     layoutContainer.appendChild(highResMapImg);
+
+                    // Clonar etiquetas y líneas guía SVG exactamente sobre el mapa de alta resolución
+                    const lcRect = layoutContainer.getBoundingClientRect();
+                    exportLabelsOverlay = document.createElement('div');
+                    exportLabelsOverlay.id = 'layoutExportLabelsOverlay';
+                    exportLabelsOverlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:460;overflow:hidden;';
+                    const srcSvg = document.getElementById('layoutLabelLeaderSvg');
+                    if (srcSvg && srcSvg.innerHTML.trim()) {
+                        const svgClone = srcSvg.cloneNode(true);
+                        svgClone.removeAttribute('id');
+                        svgClone.style.zIndex = '1';
+                        exportLabelsOverlay.appendChild(svgClone);
+                    }
+                    layoutContainer.querySelectorAll('.leaflet-tooltip.gis-dynamic-label').forEach(el => {
+                        if (el.style.visibility === 'hidden' || el.style.display === 'none') return;
+                        const inner = el.firstElementChild;
+                        if (!inner) return;
+                        const ir = inner.getBoundingClientRect();
+                        if (!ir || ir.width <= 0 || ir.height <= 0) return;
+                        const cx = ((ir.left + ir.right) / 2) - lcRect.left;
+                        const cy = ((ir.top + ir.bottom) / 2) - lcRect.top;
+                        const uw = Math.max(1, inner.offsetWidth || ir.width);
+                        const uh = Math.max(1, inner.offsetHeight || ir.height);
+                        const wrap = document.createElement('div');
+                        wrap.style.cssText = `position:absolute;left:${(cx - uw / 2).toFixed(2)}px;top:${(cy - uh / 2).toFixed(2)}px;width:${uw.toFixed(2)}px;height:${uh.toFixed(2)}px;display:flex;align-items:center;justify-content:center;overflow:visible;pointer-events:none;opacity:${el.style.opacity || '1'};z-index:${el.style.zIndex || '2'};`;
+                        const innerClone = inner.cloneNode(true);
+                        innerClone.style.flexShrink = '0';
+                        wrap.appendChild(innerClone);
+                        exportLabelsOverlay.appendChild(wrap);
+                    });
+                    if (exportLabelsOverlay.childNodes.length > 0) {
+                        layoutContainer.appendChild(exportLabelsOverlay);
+                    } else {
+                        exportLabelsOverlay = null;
+                    }
                     
                     // Breve espera para decodificación de imagen en el DOM
                     await new Promise(r => setTimeout(r, 200));
@@ -63923,9 +63815,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (layoutConfig && layoutConfig.grid && layoutConfig.grid.enabled) {
                 layoutDrawGrid(window.devicePixelRatio || 1);
             }
-            // Eliminar imagen de alta resolución temporal
+            // Eliminar imagen de alta resolución y overlay de etiquetas temporales
             if (highResMapImg && highResMapImg.parentNode) {
                 highResMapImg.parentNode.removeChild(highResMapImg);
+            }
+            if (exportLabelsOverlay && exportLabelsOverlay.parentNode) {
+                exportLabelsOverlay.parentNode.removeChild(exportLabelsOverlay);
             }
             // Restaurar controles y manijas
             hiddenElements.forEach(item => {
