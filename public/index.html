@@ -7743,14 +7743,19 @@
                         <option value="create">Nueva columna</option>
                         <option value="update">Actualizar columna</option>
                         <option value="select">Seleccionar</option>
+                        <option value="filter_layer">Filtrar → Nueva capa</option>
+                        <option value="delete_rows">Eliminar filas</option>
+                        <option value="rename_col">Renombrar columna</option>
+                        <option value="duplicate_col">Duplicar columna</option>
+                        <option value="drop_col">Eliminar columna</option>
                     </select>
                 </div>
                 <div class="flex flex-col gap-1 min-w-0" id="calcNameContainer">
-                    <label class="text-[9px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap truncate">Nombre del Atributo</label>
+                    <label id="calcNameLabel" class="text-[9px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap truncate">Nombre del Atributo</label>
                     <input type="text" id="calcFieldName" placeholder="ej: resultado" class="w-full min-w-0 bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-bold text-zinc-800 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all">
                 </div>
                 <div class="flex flex-col gap-1 min-w-0 hidden" id="calcUpdateContainer">
-                    <label class="text-[9px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap truncate">Columna Destino</label>
+                    <label id="calcUpdateLabel" class="text-[9px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap truncate">Columna Destino</label>
                     <select id="calcUpdateField" class="w-full min-w-0 bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-bold text-zinc-800 focus:ring-2 focus:ring-emerald-500/20 outline-none"></select>
                 </div>
                 <div class="flex flex-col gap-1 min-w-0" id="calcTypeContainer">
@@ -7762,6 +7767,82 @@
                         <option value="json">Objeto (JSON)</option>
                     </select>
                 </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 flex-wrap -mt-1.5">
+                <label id="calcVirtualWrap" class="inline-flex items-center gap-1.5 text-[10px] font-bold text-indigo-700 cursor-pointer bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200/70">
+                    <input type="checkbox" id="calcIsVirtualChk" class="accent-indigo-600 rounded">
+                    <span>Campo virtual (auto-recalcular en vivo)</span>
+                </label>
+                <div class="flex items-center gap-1 flex-wrap">
+                    <button type="button" onclick="toggleCalcNlPanel()" class="px-2 py-1 rounded-lg text-[9px] font-black uppercase bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[13px]">auto_awesome</span> Texto→Fórmula
+                    </button>
+                    <button type="button" onclick="toggleCalcBatchPanel()" class="px-2 py-1 rounded-lg text-[9px] font-black uppercase bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[13px]">playlist_play</span> Lote (<span id="calcBatchCount">0</span>)
+                    </button>
+                    <button type="button" onclick="toggleCalcJoinPanel()" class="px-2 py-1 rounded-lg text-[9px] font-black uppercase bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[13px]">join_inner</span> JOIN
+                    </button>
+                    <button type="button" onclick="toggleCalcVirtualList()" class="px-2 py-1 rounded-lg text-[9px] font-black uppercase bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1">
+                        Virtuales (<span id="calcVirtualCount">0</span>)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Natural Language -> Formula Assistant -->
+            <div id="calcNlPanel" style="display:none;" class="p-2.5 bg-purple-50/70 border border-purple-200 rounded-2xl flex items-center gap-2">
+                <span class="material-symbols-outlined text-purple-600 text-lg shrink-0">auto_awesome</span>
+                <input type="text" id="calcNlInput" onkeydown="if(event.key==='Enter') generateCalcFromSpanish()" placeholder="Describe en español: ej. clasifica en pequeño, mediano y grande según el área..." class="flex-1 min-w-0 bg-white border border-purple-200 rounded-xl px-3 py-1.5 text-[11px] outline-none">
+                <button type="button" onclick="generateCalcFromSpanish()" class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[9.5px] font-black uppercase shrink-0">Generar</button>
+            </div>
+
+            <!-- Batch Calculations Panel -->
+            <div id="calcBatchPanel" style="display:none;" class="p-3 bg-sky-50/60 border border-sky-200 rounded-2xl space-y-2">
+                <div class="flex items-center justify-between flex-wrap gap-1.5">
+                    <span class="text-[9px] font-black uppercase tracking-wider text-sky-800 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[14px]">playlist_play</span> Cálculo en Lote (múltiples columnas)
+                    </span>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="addCurrentToCalcBatch()" class="px-2 py-0.5 rounded-md bg-white border border-sky-300 text-sky-700 text-[9px] font-bold hover:bg-sky-100">+ Agregar actual</button>
+                        <button type="button" onclick="exportCalcBatchJson()" class="px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-zinc-700 text-[9px] font-bold">Exp.</button>
+                        <button type="button" onclick="importCalcBatchJson()" class="px-2 py-0.5 rounded-md bg-white border border-zinc-200 text-zinc-700 text-[9px] font-bold">Imp.</button>
+                        <button type="button" onclick="runCalcBatchQueue()" class="px-2.5 py-0.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[9px] font-bold">Ejecutar Lote</button>
+                    </div>
+                </div>
+                <div id="calcBatchList" class="space-y-1 max-h-[105px] overflow-y-auto custom-scrollbar-mini"></div>
+            </div>
+
+            <!-- Tabular & Spatial JOIN Panel -->
+            <div id="calcJoinPanel" style="display:none;" class="p-3 bg-teal-50/60 border border-teal-200 rounded-2xl space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[9px] font-black uppercase tracking-wider text-teal-800 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[14px]">join_inner</span> Unir Capas (JOIN Tabular o Espacial)
+                    </span>
+                    <button type="button" onclick="executeCalcJoin()" class="px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[9px] font-black uppercase">Ejecutar JOIN</button>
+                </div>
+                <div style="display:grid; grid-template-columns: 1.2fr 1fr 0.7fr; gap:6px;">
+                    <select id="calcJoinOtherLayer" onchange="populateCalcJoinFields()" class="bg-white border border-teal-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none"></select>
+                    <select id="calcJoinMode" onchange="toggleCalcJoinKeyRow()" class="bg-white border border-teal-200 rounded-lg px-2 py-1 text-[10px] font-bold outline-none">
+                        <option value="attr">Por atributo común</option>
+                        <option value="intersects">Espacial: intersección</option>
+                        <option value="nearest">Espacial: más cercano</option>
+                    </select>
+                    <input type="text" id="calcJoinPrefix" placeholder="Prefijo (opc.)" value="join_" class="bg-white border border-teal-200 rounded-lg px-2 py-1 text-[10px] font-mono outline-none">
+                </div>
+                <div id="calcJoinKeyRow" style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+                    <select id="calcJoinKeyTarget" class="bg-white border border-teal-200 rounded-lg px-2 py-1 text-[10px] font-mono outline-none"></select>
+                    <select id="calcJoinKeyOther" class="bg-white border border-teal-200 rounded-lg px-2 py-1 text-[10px] font-mono outline-none"></select>
+                </div>
+                <div id="calcJoinCopyCols" class="flex flex-wrap gap-1.5 max-h-[68px] overflow-y-auto custom-scrollbar-mini"></div>
+            </div>
+
+            <!-- Virtual Fields Panel -->
+            <div id="calcVirtualPanel" style="display:none;" class="p-3 bg-indigo-50/50 border border-indigo-200 rounded-2xl space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[9px] font-black uppercase tracking-wider text-indigo-800">Campos Virtuales de la Capa</span>
+                    <button type="button" onclick="recalcLayerVirtualFields(_getCalcTargetLayer(), true)" class="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[9px] font-bold">Recalcular ahora</button>
+                </div>
+                <div id="calcVirtualList" class="space-y-1 max-h-[90px] overflow-y-auto custom-scrollbar-mini"></div>
             </div>
 
             <!-- Language Selector Bar -->
@@ -7829,6 +7910,7 @@
                 </div>
                 <div id="calcFavoritesList" class="space-y-1 max-h-[85px] overflow-y-auto custom-scrollbar-mini"></div>
                 <div id="calcHistoryList" class="space-y-1 max-h-[85px] overflow-y-auto custom-scrollbar-mini border-t border-zinc-200 pt-1.5"></div>
+                <div id="calcLineageList" class="space-y-1 max-h-[85px] overflow-y-auto custom-scrollbar-mini border-t border-zinc-200 pt-1.5"></div>
             </div>
 
             <!-- Workspace: Expression -->
@@ -7928,6 +8010,7 @@
                             <span class="text-[8px] font-bold text-zinc-600 block uppercase">Muestra</span>
                             <div id="calcPreviewName" class="text-[10px] font-black text-zinc-400 italic truncate max-w-[140px]">Cargando...</div>
                         </div>
+                        <button type="button" onclick="runCalcDryRun()" class="px-2.5 py-1.5 rounded-lg bg-emerald-900/60 hover:bg-emerald-700 text-[9px] font-black uppercase text-emerald-200 border border-emerald-700/60">Simular todo</button>
                         <button type="button" onclick="toggleCalcPreviewTable()" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[9px] font-black uppercase text-zinc-200 border border-zinc-700">Tabla (6)</button>
                         <div class="flex gap-1">
                             <button type="button" onclick="changeCalcPreview(-1)" class="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-full hover:bg-emerald-500 hover:text-white transition-all">
@@ -7939,6 +8022,7 @@
                         </div>
                     </div>
                 </div>
+                <div id="calcDryRunReport" style="display:none;" class="border-t border-zinc-800 pt-2 text-[10px] font-mono space-y-1.5"></div>
                 <div id="calcPreviewTableWrap" style="display:none;" class="border-t border-zinc-800 pt-2 overflow-x-auto">
                     <table class="w-full text-[10px] font-mono">
                         <thead><tr class="text-zinc-500 text-left border-b border-zinc-800"><th class="py-1 pr-2">#</th><th class="py-1 pr-2">Registro</th><th class="py-1 pr-2">Resultado</th><th class="py-1">Estado</th></tr></thead>
@@ -34623,6 +34707,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              symbologyType: layer.symbologyType,
              symbologyField: layer.symbologyField,
              symbologyMap: layer.symbologyMap,
+             virtualFields: layer.virtualFields || [],
+             calcLineage: layer.calcLineage || {},
              subLayerPath: layer.subLayerPath,
              isWMS: layer.isWMS,
              wmsUrl: layer.wmsUrl,
@@ -50258,6 +50344,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         if (layer.type === 'vector') {
             if (layer.geoJson) _ensureAutoShapeGeometry(layer.geoJson);
+            if (!window._recalcVirtualBusy && Array.isArray(layer.virtualFields) && layer.virtualFields.length > 0 && typeof recalcLayerVirtualFields === 'function') {
+                recalcLayerVirtualFields(layer, false);
+            }
             // Update styles efficiently across all features
             layer.mapLayer.setStyle(f => getVectorFeatureStyle(layer, f));
             
@@ -75491,6 +75580,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         document.getElementById('calculatedFieldModal').style.display = 'flex';
         if (typeof setCalcLanguage === 'function') setCalcLanguage(window._calcActiveLang || 'js');
         if (typeof _updateCalcUndoBtn === 'function') _updateCalcUndoBtn();
+        if (typeof _updateCalcVirtualBadge === 'function') _updateCalcVirtualBadge(preferred);
+        if (typeof _renderCalcBatchList === 'function') _renderCalcBatchList();
         _populateCalcFieldsUI(preferred);
         if (window._AdvVectorScope) {
             window._AdvVectorScope.mount('calcAdvScopeMount', 'calcAdv', {
@@ -75515,11 +75606,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function toggleCalcNameInput() {
         const mode = document.getElementById('calcUpdateMode').value;
         const nameContainer = document.getElementById('calcNameContainer');
+        const nameLabel = document.getElementById('calcNameLabel');
         const updateContainer = document.getElementById('calcUpdateContainer');
+        const updateLabel = document.getElementById('calcUpdateLabel');
         const typeContainer = document.getElementById('calcTypeContainer');
+        const virtualWrap = document.getElementById('calcVirtualWrap');
         const onlySelChk = document.getElementById('calcOnlySelected');
         if (onlySelChk) {
-            if (mode === 'select') {
+            if (['select', 'filter_layer', 'delete_rows', 'rename_col', 'drop_col'].includes(mode)) {
                 onlySelChk.checked = false;
                 onlySelChk.disabled = true;
             } else {
@@ -75528,19 +75622,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 onlySelChk.disabled = selCount === 0;
             }
         }
-        if (mode === 'create') {
-            nameContainer.classList.remove('hidden');
-            updateContainer.classList.add('hidden');
-            if (typeContainer) typeContainer.classList.remove('hidden');
-        } else if (mode === 'update') {
-            nameContainer.classList.add('hidden');
-            updateContainer.classList.remove('hidden');
-            if (typeContainer) typeContainer.classList.remove('hidden');
-        } else {
-            nameContainer.classList.add('hidden');
-            updateContainer.classList.add('hidden');
-            if (typeContainer) typeContainer.classList.add('hidden');
-        }
+        const showName = ['create', 'filter_layer', 'rename_col', 'duplicate_col'].includes(mode);
+        const showUpdate = ['update', 'rename_col', 'duplicate_col', 'drop_col'].includes(mode);
+        const showType = ['create', 'update'].includes(mode);
+        nameContainer.classList.toggle('hidden', !showName);
+        updateContainer.classList.toggle('hidden', !showUpdate);
+        if (typeContainer) typeContainer.classList.toggle('hidden', !showType);
+        if (virtualWrap) virtualWrap.style.display = (mode === 'create' || mode === 'update') ? 'inline-flex' : 'none';
+        if (nameLabel) nameLabel.textContent = mode === 'filter_layer' ? 'Nombre Nueva Capa' : (mode === 'rename_col' || mode === 'duplicate_col' ? 'Nuevo Nombre' : 'Nombre del Atributo');
+        if (updateLabel) updateLabel.textContent = mode === 'drop_col' ? 'Columna a Eliminar' : (mode === 'rename_col' ? 'Columna Origen' : 'Columna Destino');
     }
 
     const _CALC_LANGS = {
@@ -77220,6 +77310,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             hBox.innerHTML = `<div class="text-[8.5px] font-black uppercase text-zinc-500">Historial reciente (${hist.length})</div>` +
                 (hist.length ? hist.map((it, i) => `<div class="flex items-center justify-between gap-1 bg-white border border-zinc-100 rounded-lg px-2 py-1 text-[9.5px]"><button type="button" onclick="loadCalcSavedExpr('hist',${i})" class="flex-1 text-left truncate font-mono text-zinc-600 hover:text-emerald-600"><span class="uppercase text-[8px] px-1 rounded bg-zinc-100 mr-1">${esc(it.lang)}</span>${esc(it.expr)}</button></div>`).join('') : '<div class="text-[9px] text-zinc-400 italic">Sin ejecuciones recientes.</div>');
         }
+        const lBox = document.getElementById('calcLineageList');
+        if (lBox) {
+            const lin = _getCalcTargetLayer()?.calcLineage || {};
+            const entries = Object.entries(lin);
+            lBox.innerHTML = `<div class="text-[8.5px] font-black uppercase text-indigo-600">Auditoría / Linaje de columnas (${entries.length})</div>` +
+                (entries.length ? entries.map(([col, info]) => `<div class="flex items-center justify-between gap-1 bg-white border border-indigo-100 rounded-lg px-2 py-1 text-[9px]"><span class="font-bold text-indigo-700">${esc(col)}</span><span class="text-[7.5px] uppercase px-1 rounded bg-zinc-100">${esc(info.lang)}</span><span class="font-mono text-zinc-500 truncate flex-1">${esc(info.expr)}</span></div>`).join('') : '<div class="text-[9px] text-zinc-400 italic">Sin auditoría aún en esta capa.</div>');
+        }
     }
     function loadCalcSavedExpr(kind, idx) {
         const list = kind === 'fav' ? _getCalcFavs() : _getCalcHist();
@@ -77289,16 +77386,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const snap = window._calcUndoStack.pop();
         const layer = state.layers.find(l => l.id === snap.layerId);
         if (!layer || !layer.geoJson?.features) { _updateCalcUndoBtn(); return; }
-        layer.geoJson.features.forEach((f, i) => {
-            if (!f.properties) f.properties = {};
-            if (snap.mode === 'select') {
-                f.properties._selected = Boolean(snap.prevValues[i]);
-            } else if (snap.prevExisted[i]) {
-                f.properties[snap.fieldName] = snap.prevValues[i];
-            } else {
-                delete f.properties[snap.fieldName];
+        if (snap.mode === 'full_props' && Array.isArray(snap.prevProps)) {
+            layer.geoJson.features.forEach((f, i) => { f.properties = snap.prevProps[i] || {}; });
+        } else if (snap.mode === 'full_features' && Array.isArray(snap.prevFeatures)) {
+            layer.geoJson.features = snap.prevFeatures;
+            if (layer.mapLayer && state.map) {
+                try { state.map.removeLayer(layer.mapLayer); } catch (_) {}
+                layer.mapLayer = L.geoJSON(layer.geoJson, { style: ft => getVectorFeatureStyle(layer, ft) }).addTo(state.map);
             }
-        });
+        } else {
+            layer.geoJson.features.forEach((f, i) => {
+                if (!f.properties) f.properties = {};
+                if (snap.mode === 'select') {
+                    f.properties._selected = Boolean(snap.prevValues[i]);
+                } else if (snap.prevExisted[i]) {
+                    f.properties[snap.fieldName] = snap.prevValues[i];
+                } else {
+                    delete f.properties[snap.fieldName];
+                }
+            });
+        }
         _fcClearCaches();
         refreshLayerOnMap(layer);
         if (typeof renderAttributeTable === 'function') renderAttributeTable();
@@ -77308,6 +77415,387 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         toast(`Deshecho cálculo sobre "${snap.fieldName || 'selección'}"`, 'info');
     }
     window.undoLastCalculatedField = undoLastCalculatedField;
+
+    // ─── General Calculator Capabilities: Dry-Run, NL Assistant, Batch, JOIN, Virtual Fields, Lineage ───
+    window._calcBatchQueue = window._calcBatchQueue || [];
+
+    function _updateCalcVirtualBadge(layer) {
+        const l = layer || _getCalcTargetLayer();
+        const cnt = Array.isArray(l?.virtualFields) ? l.virtualFields.length : 0;
+        const el = document.getElementById('calcVirtualCount');
+        if (el) el.textContent = cnt;
+    }
+
+    function recalcLayerVirtualFields(layer, notify) {
+        if (!layer || !Array.isArray(layer.virtualFields) || !layer.virtualFields.length || !layer.geoJson?.features) return;
+        window._recalcVirtualBusy = true;
+        try {
+            _fcClearCaches();
+            for (const vf of layer.virtualFields) {
+                layer.geoJson.features.forEach((f, i) => {
+                    if (!f.properties) f.properties = {};
+                    let r = null;
+                    try { r = _evalCalcExpression(vf.expr, f, i, vf.lang || 'js', layer); } catch (_) { r = null; }
+                    if (vf.type === 'number') { const n = parseFloat(r); f.properties[vf.name] = Number.isFinite(n) ? n : 0; }
+                    else if (vf.type === 'boolean') f.properties[vf.name] = Boolean(r);
+                    else if (vf.type === 'json') f.properties[vf.name] = r;
+                    else f.properties[vf.name] = (r === null || r === undefined) ? '' : String(r);
+                });
+            }
+            if (notify && typeof toast === 'function') toast(`Recalculados ${layer.virtualFields.length} campos virtuales`, 'success');
+        } finally {
+            window._recalcVirtualBusy = false;
+        }
+    }
+    window.recalcLayerVirtualFields = recalcLayerVirtualFields;
+
+    function toggleCalcVirtualList() {
+        const p = document.getElementById('calcVirtualPanel');
+        if (!p) return;
+        const open = p.style.display === 'none';
+        p.style.display = open ? 'block' : 'none';
+        if (open) _renderCalcVirtualList();
+    }
+    function _renderCalcVirtualList() {
+        const layer = _getCalcTargetLayer();
+        const box = document.getElementById('calcVirtualList');
+        if (!box) return;
+        _updateCalcVirtualBadge(layer);
+        const list = layer?.virtualFields || [];
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        box.innerHTML = list.length ? list.map((vf, i) => `<div class="flex items-center justify-between gap-1 bg-white border border-indigo-100 rounded-lg px-2 py-1 text-[9.5px]">
+            <span class="font-bold text-indigo-700">${esc(vf.name)}</span>
+            <span class="text-[8.5px] font-mono text-zinc-500 truncate flex-1 px-1">${esc(vf.expr)}</span>
+            <button type="button" onclick="removeCalcVirtualField(${i})" class="text-rose-500 font-bold px-1">×</button>
+        </div>`).join('') : '<div class="text-[9px] text-zinc-400 italic">Marca "Campo virtual" al crear/actualizar una columna.</div>';
+    }
+    function removeCalcVirtualField(idx) {
+        const layer = _getCalcTargetLayer();
+        if (!layer?.virtualFields) return;
+        layer.virtualFields.splice(idx, 1);
+        _renderCalcVirtualList();
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+    }
+    window.toggleCalcVirtualList = toggleCalcVirtualList;
+    window.removeCalcVirtualField = removeCalcVirtualField;
+
+    // ─── Dry-Run Simulation (entire layer, zero mutations) ───────────────
+    async function runCalcDryRun() {
+        const layer = _getCalcTargetLayer();
+        const rep = document.getElementById('calcDryRunReport');
+        const expr = document.getElementById('calcFieldExpression')?.value?.trim();
+        if (!layer || !rep || !expr) return;
+        rep.style.display = 'block';
+        rep.innerHTML = '<div class="text-zinc-400">Simulando toda la capa...</div>';
+        _fcClearCaches();
+        const feats = layer.geoJson?.features || [];
+        const mode = document.getElementById('calcUpdateMode')?.value;
+        const targetCol = mode === 'update' ? document.getElementById('calcUpdateField')?.value : null;
+        let ok = 0, nulls = 0, errs = 0, changed = 0;
+        const nums = [], catCounts = new Map(), errSamples = [];
+        for (let i = 0; i < feats.length; i++) {
+            try {
+                const r = _evalCalcExpression(expr, feats[i], i, undefined, layer);
+                if (r === null || r === undefined || r === '' || (typeof r === 'number' && !Number.isFinite(r))) nulls++;
+                else {
+                    ok++;
+                    if (typeof r === 'number') nums.push(r);
+                    else { const k = String(r); catCounts.set(k, (catCounts.get(k) || 0) + 1); }
+                }
+                if (targetCol && String(feats[i]?.properties?.[targetCol] ?? '') !== String(r ?? '')) changed++;
+            } catch (e) {
+                errs++;
+                if (errSamples.length < 4) errSamples.push(`#${i + 1}: ${e.message}`);
+            }
+            if (i > 0 && i % 300 === 0) await new Promise(r => setTimeout(r, 0));
+        }
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        let distHtml = '';
+        if (nums.length && nums.length >= ok * 0.6) {
+            const mn = Math.min(...nums), mx = Math.max(...nums), avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+            const bins = new Array(8).fill(0);
+            const span = mx - mn || 1;
+            nums.forEach(v => { bins[Math.min(7, Math.floor(((v - mn) / span) * 8))]++; });
+            const peak = Math.max(...bins, 1);
+            distHtml = `<div class="text-zinc-300">Mín: <b>${mn.toFixed(2)}</b> | Máx: <b>${mx.toFixed(2)}</b> | Prom: <b>${avg.toFixed(2)}</b></div>
+                <div class="flex items-end gap-1 h-8 pt-1">${bins.map(b => `<div class="flex-1 bg-emerald-500/80 rounded-t" style="height:${Math.max(8, Math.round((b / peak) * 100))}%" title="${b}"></div>`).join('')}</div>`;
+        } else if (catCounts.size) {
+            const top = Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+            const peak = top[0]?.[1] || 1;
+            distHtml = top.map(([k, v]) => `<div class="flex items-center gap-2"><span class="w-24 truncate text-zinc-300">${esc(k)}</span><div class="flex-1 h-2 bg-zinc-800 rounded overflow-hidden"><div class="h-full bg-sky-400" style="width:${Math.round((v / peak) * 100)}%"></div></div><span class="w-8 text-right text-zinc-400">${v}</span></div>`).join('');
+        }
+        rep.innerHTML = `<div class="flex flex-wrap gap-2 text-[9.5px]"><span class="text-zinc-300">Total: <b>${feats.length}</b></span><span class="text-emerald-400">OK: <b>${ok}</b></span><span class="text-amber-400">Nulos: <b>${nulls}</b></span><span class="text-rose-400">Err: <b>${errs}</b></span>${targetCol ? `<span class="text-sky-400">Cambiarían: <b>${changed}</b></span>` : ''}</div>${distHtml}${errSamples.length ? `<div class="text-rose-300 text-[9px]">${errSamples.map(esc).join('<br>')}</div>` : ''}`;
+    }
+    window.runCalcDryRun = runCalcDryRun;
+
+    // ─── Natural Language (Spanish) -> Formula Assistant ─────────────────
+    function toggleCalcNlPanel() {
+        const p = document.getElementById('calcNlPanel');
+        if (p) p.style.display = p.style.display === 'none' ? 'flex' : 'none';
+    }
+    function generateCalcFromSpanish() {
+        const txt = String(document.getElementById('calcNlInput')?.value || '').trim();
+        if (!txt) return toast('Describe qué cálculo necesitas.', 'warning');
+        const low = _fcStripAccents(txt).toLowerCase();
+        const lang = window._calcActiveLang || 'js';
+        const cfg = _CALC_LANGS[lang] || _CALC_LANGS.js;
+        const layer = _getCalcTargetLayer();
+        const props = layer?.geoJson?.features?.[0]?.properties || {};
+        const cols = Object.keys(props).filter(k => !k.startsWith('_'));
+        const matchedCol = cols.find(c => low.includes(_fcStripAccents(c).toLowerCase()));
+        const numCol = matchedCol && typeof props[matchedCol] === 'number' ? matchedCol : (cols.find(c => typeof props[c] === 'number') || cols[0] || 'VALOR');
+        const strCol = matchedCol && typeof props[matchedCol] === 'string' ? matchedCol : (cols.find(c => typeof props[c] === 'string') || cols[0] || 'NOMBRE');
+        const ref = (c) => cfg.fieldRef(c);
+        const rnd = (e, d = 2) => lang === 'excel' ? `=REDONDEAR(${e}; ${d})` : (lang === 'java' ? `Math.round((${e}) * ${Math.pow(10, d)}.0) / ${Math.pow(10, d)}.0` : `round(${e}, ${d})`);
+        let out = '';
+        if (/clasific|pequen|median|grand/.test(low)) {
+            if (lang === 'sql' || lang === 'qgis') out = "CASE WHEN $area_ha >= 1000 THEN 'Grande' WHEN $area_ha >= 100 THEN 'Mediano' ELSE 'Pequeño' END";
+            else if (lang === 'python') out = '"Grande" if $area_ha >= 1000 else ("Mediano" if $area_ha >= 100 else "Pequeño")';
+            else if (lang === 'java') out = '$area_ha >= 1000 ? "Grande" : ($area_ha >= 100 ? "Mediano" : "Pequeño")';
+            else if (lang === 'excel') out = '=SI($area_ha>=1000; "Grande"; SI($area_ha>=100; "Mediano"; "Pequeño"))';
+            else out = 'if($area_ha >= 1000, "Grande", if($area_ha >= 100, "Mediano", "Pequeño"))';
+        } else if (/porcentaje|%/.test(low)) {
+            out = rnd(`pct_of_total("${numCol}")`, 2);
+        } else if (/z.?score|normaliz|estandariz/.test(low)) {
+            out = rnd(`z_score("${numCol}")`, 2);
+        } else if (/tilde|acento|slug|limpi/.test(low)) {
+            out = /slug/.test(low) ? `slugify(${ref(strCol)})` : `strip_accents(${ref(strCol)})`;
+        } else if (/mayusc/.test(low)) {
+            out = lang === 'python' ? `${ref(strCol)}.upper()` : (lang === 'java' ? `String.valueOf(${ref(strCol)}).toUpperCase()` : (lang === 'excel' ? `=MAYUSC(${ref(strCol)})` : `upper(${ref(strCol)})`));
+        } else if (/minusc/.test(low)) {
+            out = lang === 'python' ? `${ref(strCol)}.lower()` : (lang === 'java' ? `String.valueOf(${ref(strCol)}).toLowerCase()` : (lang === 'excel' ? `=MINUSC(${ref(strCol)})` : `lower(${ref(strCol)})`));
+        } else if (/compac|forma/.test(low)) {
+            out = rnd('$compactness', 3);
+        } else if (/sinuos/.test(low)) {
+            out = rnd('$sinuosity', 3);
+        } else if (/perim/.test(low)) {
+            out = rnd('$perimeter', 1);
+        } else if (/area.*km|kilomet/.test(low)) {
+            out = rnd('$area_km2', 2);
+        } else if (/area|hect/.test(low)) {
+            out = rnd('$area_ha', 2);
+        } else if (/dms|grado.*minuto/.test(low)) {
+            out = `deg_to_dms($y, "lat")`;
+        } else if (/distancia/.test(low)) {
+            const other = (state.layers || []).find(l => l.type === 'vector' && l.id !== layer?.id);
+            out = rnd(`distance_to("${other?.name || 'OTRA_CAPA'}")`, 1);
+        } else if (/solap|overlap/.test(low)) {
+            const other = (state.layers || []).find(l => l.type === 'vector' && l.id !== layer?.id);
+            out = `pct_overlap("${other?.name || 'OTRA_CAPA'}")`;
+        } else if (/ranking|rank|posicion/.test(low)) {
+            out = `rank_col("${numCol}", true)`;
+        } else if (/cuartil|quintil|percentil/.test(low)) {
+            out = `quantile_class("${numCol}", 4)`;
+        } else if (/ano|anio|fecha|hoy/.test(low)) {
+            out = lang === 'excel' ? '=AÑO(HOY())' : 'year(today())';
+        } else if (/coord|centroide|xy/.test(low)) {
+            out = cfg.recipes.coords;
+        } else {
+            out = rnd(ref(numCol), 2);
+        }
+        document.getElementById('calcFieldExpression').value = out;
+        updateCalcPreview();
+        toast('Fórmula generada desde texto', 'success');
+    }
+    window.toggleCalcNlPanel = toggleCalcNlPanel;
+    window.generateCalcFromSpanish = generateCalcFromSpanish;
+
+    // ─── Batch Queue (multiple columns in 1 click + Model Builder API) ───
+    function toggleCalcBatchPanel() {
+        const p = document.getElementById('calcBatchPanel');
+        if (!p) return;
+        const open = p.style.display === 'none';
+        p.style.display = open ? 'block' : 'none';
+        if (open) _renderCalcBatchList();
+    }
+    function _renderCalcBatchList() {
+        const c = document.getElementById('calcBatchCount');
+        if (c) c.textContent = window._calcBatchQueue.length;
+        const box = document.getElementById('calcBatchList');
+        if (!box) return;
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        box.innerHTML = window._calcBatchQueue.length ? window._calcBatchQueue.map((st, i) => `<div class="flex items-center justify-between gap-1.5 bg-white border border-sky-100 rounded-lg px-2 py-1 text-[9.5px]">
+            <span class="font-black text-sky-700">${i + 1}. ${esc(st.name)}</span>
+            <span class="text-[8px] uppercase px-1 rounded bg-zinc-100 text-zinc-500">${esc(st.lang)}</span>
+            <span class="font-mono text-zinc-500 truncate flex-1">${esc(st.expr)}</span>
+            <button type="button" onclick="window._calcBatchQueue.splice(${i},1); _renderCalcBatchList();" class="text-rose-500 font-bold px-1">×</button>
+        </div>`).join('') : '<div class="text-[9px] text-zinc-400 italic">Agrega cálculos para ejecutarlos todos en secuencia.</div>';
+    }
+    function addCurrentToCalcBatch() {
+        const mode = document.getElementById('calcUpdateMode')?.value;
+        const name = mode === 'update' ? document.getElementById('calcUpdateField')?.value : document.getElementById('calcFieldName')?.value?.trim();
+        const expr = document.getElementById('calcFieldExpression')?.value?.trim();
+        const type = document.getElementById('calcFieldType')?.value || 'string';
+        if (!name || !expr) return toast('Indica nombre y expresión antes de agregar al lote.', 'warning');
+        window._calcBatchQueue.push({ name, mode: mode === 'update' ? 'update' : 'create', type, lang: window._calcActiveLang || 'js', expr });
+        _renderCalcBatchList();
+        toast(`"${name}" agregado al lote`, 'success');
+    }
+    async function runCalcBatchRecipe(layer, steps) {
+        if (!layer?.geoJson?.features || !Array.isArray(steps) || !steps.length) return 0;
+        let done = 0;
+        for (const st of steps) {
+            _fcClearCaches();
+            layer.geoJson.features.forEach((f, i) => {
+                if (!f.properties) f.properties = {};
+                let r = null;
+                try { r = _evalCalcExpression(st.expr, f, i, st.lang || 'js', layer); } catch (_) { r = null; }
+                if (st.type === 'number') { const n = parseFloat(r); f.properties[st.name] = Number.isFinite(n) ? n : 0; }
+                else if (st.type === 'boolean') f.properties[st.name] = Boolean(r);
+                else if (st.type === 'json') f.properties[st.name] = r;
+                else f.properties[st.name] = (r === null || r === undefined) ? '' : String(r);
+            });
+            layer.calcLineage = layer.calcLineage || {};
+            layer.calcLineage[st.name] = { lang: st.lang || 'js', expr: st.expr, mode: st.mode || 'create', type: st.type, ts: Date.now(), count: layer.geoJson.features.length };
+            done++;
+            await new Promise(r => setTimeout(r, 0));
+        }
+        layer._geoJsonModified = true;
+        refreshLayerOnMap(layer);
+        if (typeof renderAttributeTable === 'function') renderAttributeTable();
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+        return done;
+    }
+    async function runCalcBatchQueue() {
+        const layer = _getCalcTargetLayer();
+        if (!layer || !window._calcBatchQueue.length) return toast('El lote está vacío.', 'warning');
+        showProgress('Ejecutando lote de cálculos...', 20);
+        const n = await runCalcBatchRecipe(layer, window._calcBatchQueue);
+        hideProgress();
+        _populateCalcFieldsUI(layer);
+        toast(`Lote ejecutado: ${n} columnas calculadas`, 'success');
+    }
+    function exportCalcBatchJson() {
+        const blob = new Blob([JSON.stringify({ version: 1, type: 'zima_calc_batch', steps: window._calcBatchQueue }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'zima_calc_batch.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function importCalcBatchJson() {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+        inp.onchange = async () => {
+            try {
+                const parsed = JSON.parse(await inp.files[0].text());
+                const steps = Array.isArray(parsed) ? parsed : (parsed.steps || []);
+                window._calcBatchQueue = window._calcBatchQueue.concat(steps);
+                _renderCalcBatchList();
+                toast(`Importados ${steps.length} pasos al lote`, 'success');
+            } catch (e) { toast('JSON inválido: ' + e.message, 'error'); }
+        };
+        inp.click();
+    }
+    window.toggleCalcBatchPanel = toggleCalcBatchPanel;
+    window.addCurrentToCalcBatch = addCurrentToCalcBatch;
+    window.runCalcBatchQueue = runCalcBatchQueue;
+    window.runCalcBatchRecipe = runCalcBatchRecipe;
+    window.exportCalcBatchJson = exportCalcBatchJson;
+    window.importCalcBatchJson = importCalcBatchJson;
+
+    // ─── Tabular & Spatial JOIN (multiple columns at once) ───────────────
+    function toggleCalcJoinPanel() {
+        const p = document.getElementById('calcJoinPanel');
+        if (!p) return;
+        const open = p.style.display === 'none';
+        p.style.display = open ? 'block' : 'none';
+        if (open) {
+            const tgt = _getCalcTargetLayer();
+            const sel = document.getElementById('calcJoinOtherLayer');
+            const others = (state.layers || []).filter(l => l.type === 'vector' && l.geoJson && l.id !== tgt?.id);
+            if (sel) sel.innerHTML = others.map(l => `<option value="${l.id}">${l.name}</option>`).join('') || '<option value="">(Sin otras capas)</option>';
+            populateCalcJoinFields();
+            toggleCalcJoinKeyRow();
+        }
+    }
+    function toggleCalcJoinKeyRow() {
+        const mode = document.getElementById('calcJoinMode')?.value;
+        const row = document.getElementById('calcJoinKeyRow');
+        if (row) row.style.display = mode === 'attr' ? 'grid' : 'none';
+    }
+    function populateCalcJoinFields() {
+        const tgt = _getCalcTargetLayer();
+        const otherId = document.getElementById('calcJoinOtherLayer')?.value;
+        const other = (state.layers || []).find(l => String(l.id) === String(otherId));
+        const tgtCols = Object.keys(tgt?.geoJson?.features?.[0]?.properties || {}).filter(k => !k.startsWith('_'));
+        const othCols = Object.keys(other?.geoJson?.features?.[0]?.properties || {}).filter(k => !k.startsWith('_'));
+        const kt = document.getElementById('calcJoinKeyTarget'); if (kt) kt.innerHTML = tgtCols.map(c => `<option value="${c}">${c}</option>`).join('');
+        const ko = document.getElementById('calcJoinKeyOther'); if (ko) ko.innerHTML = othCols.map(c => `<option value="${c}">${c}</option>`).join('');
+        const cc = document.getElementById('calcJoinCopyCols');
+        if (cc) cc.innerHTML = othCols.map(c => `<label class="inline-flex items-center gap-1 bg-white border border-teal-200 rounded px-1.5 py-0.5 text-[9px] font-mono cursor-pointer"><input type="checkbox" class="calc-join-col accent-teal-600" value="${c}" checked>${c}</label>`).join('');
+    }
+    async function executeCalcJoin() {
+        const tgt = _getCalcTargetLayer();
+        const otherId = document.getElementById('calcJoinOtherLayer')?.value;
+        const other = (state.layers || []).find(l => String(l.id) === String(otherId));
+        if (!tgt || !other) return toast('Necesitas otra capa vectorial activa para unir.', 'warning');
+        const mode = document.getElementById('calcJoinMode')?.value || 'attr';
+        const prefix = document.getElementById('calcJoinPrefix')?.value || '';
+        const copyCols = Array.from(document.querySelectorAll('.calc-join-col:checked')).map(c => c.value);
+        if (!copyCols.length) return toast('Selecciona al menos una columna a traer.', 'warning');
+        const feats = tgt.geoJson.features || [];
+        window._calcUndoStack.push({
+            layerId: tgt.id, mode: 'full_props', fieldName: `JOIN(${other.name})`,
+            prevProps: feats.map(f => JSON.parse(JSON.stringify(f.properties || {})))
+        });
+        _updateCalcUndoBtn();
+        let matched = 0;
+        if (mode === 'attr') {
+            const kT = document.getElementById('calcJoinKeyTarget')?.value;
+            const kO = document.getElementById('calcJoinKeyOther')?.value;
+            const idxMap = new Map();
+            (other.geoJson.features || []).forEach(of => {
+                const kv = _fcGetProp(of.properties || {}, kO);
+                if (kv !== null && kv !== undefined) idxMap.set(String(kv).trim().toLowerCase(), of.properties || {});
+            });
+            feats.forEach(f => {
+                const kv = _fcGetProp(f.properties || {}, kT);
+                const src = (kv !== null && kv !== undefined) ? idxMap.get(String(kv).trim().toLowerCase()) : null;
+                if (src) {
+                    matched++;
+                    copyCols.forEach(c => { f.properties[prefix + c] = src[c]; });
+                }
+            });
+        } else if (mode === 'intersects') {
+            feats.forEach(f => {
+                const bbA = _fcGetFeatBbox(f);
+                const hit = (other.geoJson.features || []).find(of => {
+                    if (!of?.geometry || !_fcBboxOverlap(bbA, _fcGetFeatBbox(of))) return false;
+                    try { return turf.booleanIntersects(f, of); } catch (_) { return false; }
+                });
+                if (hit?.properties) {
+                    matched++;
+                    copyCols.forEach(c => { f.properties[prefix + c] = hit.properties[c]; });
+                }
+            });
+        } else {
+            feats.forEach(f => {
+                let cA = null;
+                try { cA = f.geometry.type === 'Point' ? f : turf.centroid(f); } catch (_) { return; }
+                let best = Infinity, bestProps = null;
+                (other.geoJson.features || []).forEach(of => {
+                    if (!of?.geometry) return;
+                    try {
+                        const cB = of.geometry.type === 'Point' ? of : turf.centroid(of);
+                        const d = turf.distance(cA, cB, { units: 'meters' });
+                        if (d < best) { best = d; bestProps = of.properties || {}; }
+                    } catch (_) {}
+                });
+                if (bestProps) {
+                    matched++;
+                    copyCols.forEach(c => { f.properties[prefix + c] = bestProps[c]; });
+                }
+            });
+        }
+        tgt._geoJsonModified = true;
+        _populateCalcFieldsUI(tgt);
+        refreshLayerOnMap(tgt);
+        if (typeof renderAttributeTable === 'function') renderAttributeTable();
+        if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(tgt);
+        toast(`JOIN completado: ${matched}/${feats.length} registros unidos (${copyCols.length} cols)`, 'success');
+    }
+    window.toggleCalcJoinPanel = toggleCalcJoinPanel;
+    window.toggleCalcJoinKeyRow = toggleCalcJoinKeyRow;
+    window.populateCalcJoinFields = populateCalcJoinFields;
+    window.executeCalcJoin = executeCalcJoin;
 
     function updateCalcPreview() {
         const layer = _getCalcTargetLayer();
@@ -77414,17 +77902,99 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const layer = _getCalcTargetLayer();
         if (!layer || !layer.geoJson) return toast('Selecciona una capa vectorial.', 'warning');
         const updateMode = document.getElementById('calcUpdateMode').value;
-        const name = updateMode === 'create' ? document.getElementById('calcFieldName').value.trim() : document.getElementById('calcUpdateField').value;
+        const name = ['create', 'filter_layer', 'rename_col', 'duplicate_col'].includes(updateMode)
+            ? document.getElementById('calcFieldName').value.trim()
+            : document.getElementById('calcUpdateField').value;
+        const srcCol = document.getElementById('calcUpdateField')?.value;
         const expression = document.getElementById('calcFieldExpression').value.trim();
         const type = document.getElementById('calcFieldType').value;
         const onlySelected = Boolean(document.getElementById('calcOnlySelected')?.checked);
+        const isVirtual = Boolean(document.getElementById('calcIsVirtualChk')?.checked);
 
-        if (updateMode !== 'select' && !name) return toast('Ingresa un nombre para la columna.', 'warning');
+        // Column-level & row-level operations that don't always need an expression
+        if (['rename_col', 'duplicate_col', 'drop_col'].includes(updateMode)) {
+            if (!srcCol) return toast('Selecciona una columna.', 'warning');
+            if ((updateMode === 'rename_col' || updateMode === 'duplicate_col') && !name) return toast('Escribe el nuevo nombre.', 'warning');
+            const features = layer.geoJson.features || [];
+            window._calcUndoStack.push({
+                layerId: layer.id, mode: 'full_props', fieldName: updateMode + ':' + srcCol,
+                prevProps: features.map(f => JSON.parse(JSON.stringify(f.properties || {})))
+            });
+            _updateCalcUndoBtn();
+            features.forEach(f => {
+                if (!f.properties) f.properties = {};
+                if (updateMode === 'rename_col') { f.properties[name] = f.properties[srcCol]; delete f.properties[srcCol]; }
+                else if (updateMode === 'duplicate_col') { f.properties[name] = f.properties[srcCol]; }
+                else if (updateMode === 'drop_col') { delete f.properties[srcCol]; }
+            });
+            layer._geoJsonModified = true;
+            _populateCalcFieldsUI(layer);
+            refreshLayerOnMap(layer);
+            if (typeof renderAttributeTable === 'function') renderAttributeTable();
+            if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+            toast(`Operación "${updateMode}" completada sobre ${features.length} filas.`, 'success');
+            return;
+        }
+
+        if (updateMode !== 'select' && updateMode !== 'delete_rows' && !name) return toast('Ingresa un nombre.', 'warning');
         if (!expression) return toast('Ingresa una expresión.', 'warning');
 
         showProgress(updateMode === 'select' ? 'Evaluando selección...' : 'Calculando atributos...', 10);
 
         try {
+            const features = layer.geoJson.features || [];
+            _fcClearCaches();
+
+            if (updateMode === 'filter_layer') {
+                const kept = [];
+                for (let i = 0; i < features.length; i++) {
+                    try {
+                        if (Boolean(_evalCalcExpression(expression, features[i], i, undefined, layer))) {
+                            kept.push(JSON.parse(JSON.stringify(features[i])));
+                        }
+                    } catch (_) {}
+                    if (i > 0 && i % 250 === 0) await new Promise(r => setTimeout(r, 0));
+                }
+                if (!kept.length) return toast('Ningún elemento cumplió la condición.', 'warning');
+                await addVectorLayer({ type: 'FeatureCollection', features: kept }, name || `Filtrado_${layer.name}`, {
+                    isPoints: layer.isPoints, color: layer.color || '#10b981', fillOpacity: layer.fillOpacity ?? 1, strokeWidth: layer.strokeWidth ?? 2
+                });
+                _pushCalcHistory(window._calcActiveLang || 'js', expression, `Filtrar→${name}`);
+                closeCalculatedFieldModal();
+                toast(`Nueva capa creada con ${kept.length} elementos.`, 'success');
+                return;
+            }
+
+            if (updateMode === 'delete_rows') {
+                window._calcUndoStack.push({
+                    layerId: layer.id, mode: 'full_features', fieldName: 'delete_rows',
+                    prevFeatures: JSON.parse(JSON.stringify(features))
+                });
+                _updateCalcUndoBtn();
+                const kept = [];
+                let removed = 0;
+                for (let i = 0; i < features.length; i++) {
+                    let drop = false;
+                    try { drop = Boolean(_evalCalcExpression(expression, features[i], i, undefined, layer)); } catch (_) {}
+                    if (drop) removed++;
+                    else kept.push(features[i]);
+                    if (i > 0 && i % 250 === 0) await new Promise(r => setTimeout(r, 0));
+                }
+                layer.geoJson.features = kept;
+                layer._geoJsonModified = true;
+                if (layer.mapLayer && state.map) {
+                    try { state.map.removeLayer(layer.mapLayer); } catch (_) {}
+                    layer.mapLayer = L.geoJSON(layer.geoJson, { style: ft => getVectorFeatureStyle(layer, ft) }).addTo(state.map);
+                }
+                refreshLayerOnMap(layer);
+                if (typeof renderAttributeTable === 'function') renderAttributeTable();
+                if (typeof saveLayerToDatabase === 'function') saveLayerToDatabase(layer);
+                _pushCalcHistory(window._calcActiveLang || 'js', expression, `Eliminar(${removed})`);
+                closeCalculatedFieldModal();
+                toast(`Eliminadas ${removed} filas (${kept.length} restantes). Usa Deshacer si lo necesitas.`, 'success');
+                return;
+            }
+
             const scopeCtx = window._AdvVectorScope ? await window._AdvVectorScope.prepare('calcAdv', [layer]) : null;
             const scopePoly = scopeCtx?.scopeBbox ? turf.bboxPolygon(scopeCtx.scopeBbox) : null;
             const clipMasks = scopeCtx?.clipMasks || [];
@@ -77437,7 +78007,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (!copy.properties) copy.properties = {};
                     delete copy.properties._selected;
                     let result = null;
-                    try { result = _evalCalcExpression(expression, copy, i); } catch (_) { result = null; }
+                    try { result = _evalCalcExpression(expression, copy, i, undefined, srcLayer); } catch (_) { result = null; }
                     if (type === 'number') {
                         const parsed = parseFloat(result);
                         copy.properties[name] = Number.isFinite(parsed) ? parsed : 0;
@@ -77463,9 +78033,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 return;
             }
 
-            const features = layer.geoJson.features || [];
             let updatedCount = 0;
-            _fcClearCaches();
 
             // Save undo snapshot before mutating any feature
             const prevValues = new Array(features.length);
@@ -77530,7 +78098,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     await new Promise(r => setTimeout(r, 0));
                 }
             }
-            _pushCalcHistory(window._calcActiveLang || 'js', expression, updateMode === 'select' ? 'Selección' : name);
+            const activeLang = window._calcActiveLang || 'js';
+            _pushCalcHistory(activeLang, expression, updateMode === 'select' ? 'Selección' : name);
+            // Audit lineage per column
+            if (updateMode !== 'select') {
+                layer.calcLineage = layer.calcLineage || {};
+                layer.calcLineage[name] = { lang: activeLang, expr: expression, mode: updateMode, type, ts: Date.now(), count: updatedCount };
+                if (isVirtual) {
+                    layer.virtualFields = Array.isArray(layer.virtualFields) ? layer.virtualFields.filter(v => v.name !== name) : [];
+                    layer.virtualFields.push({ name, expr: expression, lang: activeLang, type });
+                    _updateCalcVirtualBadge(layer);
+                }
+            }
 
             if (scopeCtx) {
                 scopeCtx.applyInPlace(layer);
