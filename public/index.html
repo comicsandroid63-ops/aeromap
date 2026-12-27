@@ -20780,6 +20780,21 @@ self.onmessage = async function(e) {
         return null;
       }
 
+      function _hsSampleWithNeighbors(elev, srcZ, srcX, srcY, fx, fy) {
+        if (fx >= 0 && fx <= 255 && fy >= 0 && fy <= 255) {
+          return _hsSampleBilinear(elev, fx, fy);
+        }
+        const nSrc = 1 << srcZ;
+        let tx = srcX, ty = srcY, lx = fx, ly = fy;
+        if (lx < 0) { tx = (tx - 1 + nSrc) % nSrc; lx += 256; }
+        else if (lx > 255) { tx = (tx + 1) % nSrc; lx -= 256; }
+        if (ly < 0 && ty > 0) { ty -= 1; ly += 256; }
+        else if (ly > 255 && ty < nSrc - 1) { ty += 1; ly -= 256; }
+        const nElev = (tx !== srcX || ty !== srcY) ? window._hsElevCache.get(`${srcZ}/${tx}/${ty}`) : null;
+        if (nElev) return _hsSampleBilinear(nElev, lx, ly);
+        return _hsSampleBilinear(elev, fx, fy);
+      }
+
       function _hsRenderCanvas(canvas, elev, srcZ, srcX, srcY, dstZ, dstX, dstY, darkMode) {
         const ctx = canvas.getContext('2d');
         const imgData = ctx.createImageData(256, 256);
@@ -20792,15 +20807,15 @@ self.onmessage = async function(e) {
         const cosLat = Math.max(0.18, Math.cos(tileLatRad));
         const metersPerPx = Math.max(0.25, 156543.03392 * cosLat / nDst);
 
-        // Exageración vertical adaptativa según zoom para nitidez óptima en cada escala
-        const zFactor = dstZ <= 3 ? 4.2
-          : dstZ <= 5 ? 3.2
-          : dstZ <= 7 ? 2.5
-          : dstZ <= 9 ? 2.0
-          : dstZ <= 11 ? 1.65
-          : dstZ <= 13 ? 1.38
-          : dstZ <= 15 ? 1.18
-          : Math.min(1.58, 1.18 + (dstZ - 15) * 0.065);
+        // Exageración vertical adaptativa tipo Swiss Topo (relieve firme sin sombras empastadas)
+        const zFactor = dstZ <= 3 ? 4.0
+          : dstZ <= 5 ? 3.0
+          : dstZ <= 7 ? 2.35
+          : dstZ <= 9 ? 1.85
+          : dstZ <= 11 ? 1.48
+          : dstZ <= 13 ? 1.24
+          : dstZ <= 15 ? 1.05
+          : Math.min(1.22, 1.05 + (dstZ - 15) * 0.03);
         const slopeScale = zFactor / (2 * metersPerPx);
 
         const isNative = (diffZ === 0);
@@ -20810,22 +20825,22 @@ self.onmessage = async function(e) {
         const topTile = (isNative && srcY > 0) ? window._hsElevCache.get(`${srcZ}/${srcX}/${srcY - 1}`) : null;
         const botTile = (isNative && srcY < nSrc - 1) ? window._hsElevCache.get(`${srcZ}/${srcX}/${srcY + 1}`) : null;
 
-        // Construcción rápida del buffer de elevación destino (256x256)
-        let eBuf = elev;
-        let offX = 0, offY = 0, step = 1;
+        // Para overzoom (!isNative) creamos un buffer con borde de 1px (258x258) usando vecinos reales
+        // para eliminar por completo cualquier costura entre teselas al hacer zoom profundo.
+        const step = isNative ? 1 : (1 / scale);
+        const subX = isNative ? 0 : (dstX - srcX * scale);
+        const subY = isNative ? 0 : (dstY - srcY * scale);
+        const offX = isNative ? 0 : (subX * (256 / scale));
+        const offY = isNative ? 0 : (subY * (256 / scale));
+        let pBuf = null;
         if (!isNative) {
-          eBuf = new Float32Array(65536);
-          const subX = dstX - srcX * scale;
-          const subY = dstY - srcY * scale;
-          step = 1 / scale;
-          offX = subX * (256 / scale);
-          offY = subY * (256 / scale);
-          for (let y = 0; y < 256; y++) {
-            const fy = offY + (y + 0.5) * step - 0.5;
-            const row = y * 256;
-            for (let x = 0; x < 256; x++) {
-              const fx = offX + (x + 0.5) * step - 0.5;
-              eBuf[row + x] = _hsSampleBilinear(elev, fx, fy);
+          pBuf = new Float32Array(258 * 258);
+          for (let py = 0; py < 258; py++) {
+            const fy = offY + (py - 0.5) * step - 0.5;
+            const pr = py * 258;
+            for (let px = 0; px < 258; px++) {
+              const fx = offX + (px - 0.5) * step - 0.5;
+              pBuf[pr + px] = _hsSampleWithNeighbors(elev, srcZ, srcX, srcY, fx, fy);
             }
           }
         }
@@ -20835,21 +20850,23 @@ self.onmessage = async function(e) {
           const row = y * 256;
           const rUp = y > 0 ? row - 256 : row;
           const rDn = y < 255 ? row + 256 : row;
+          const pRow = (y + 1) * 258;
           for (let x = 0; x < 256; x++) {
             const idx = row + x;
-            const eC = eBuf[idx];
-
-            let eL, eR, eU, eD;
+            let eC, eL, eR, eU, eD;
             if (isNative) {
-              eL = x > 0 ? eBuf[idx - 1] : (leftTile ? leftTile[row + 255] : eC);
-              eR = x < 255 ? eBuf[idx + 1] : (rightTile ? rightTile[row] : eC);
-              eU = y > 0 ? eBuf[rUp + x] : (topTile ? topTile[65280 + x] : eC);
-              eD = y < 255 ? eBuf[rDn + x] : (botTile ? botTile[x] : eC);
+              eC = elev[idx];
+              eL = x > 0 ? elev[idx - 1] : (leftTile ? leftTile[row + 255] : eC);
+              eR = x < 255 ? elev[idx + 1] : (rightTile ? rightTile[row] : eC);
+              eU = y > 0 ? elev[rUp + x] : (topTile ? topTile[65280 + x] : eC);
+              eD = y < 255 ? elev[rDn + x] : (botTile ? botTile[x] : eC);
             } else {
-              eL = x > 0 ? eBuf[idx - 1] : eC;
-              eR = x < 255 ? eBuf[idx + 1] : eC;
-              eU = y > 0 ? eBuf[rUp + x] : eC;
-              eD = y < 255 ? eBuf[rDn + x] : eC;
+              const pi = pRow + x + 1;
+              eC = pBuf[pi];
+              eL = pBuf[pi - 1];
+              eR = pBuf[pi + 1];
+              eU = pBuf[pi - 258];
+              eD = pBuf[pi + 258];
             }
 
             const gx = (eR - eL) * slopeScale;
@@ -20865,27 +20882,26 @@ self.onmessage = async function(e) {
             let d2 = nx * l2.lx + ny * l2.ly + nz * l2.lz; if (d2 > 0) s += d2 * l2.w;
             let d3 = nx * l3.lx + ny * l3.ly + nz * l3.lz; if (d3 > 0) s += d3 * l3.w;
 
-            // Oclusión ambiental sutil por pendiente para mayor profundidad en cañones y crestas
+            // Oclusión ambiental sutil por pendiente + curva tonal cartográfica limpia
             const slopeMag = Math.sqrt(gx * gx + gy * gy);
-            const ao = 1 - Math.min(0.22, slopeMag * 0.14);
-            // Curva tonal cartográfica (suaviza llanuras y resalta relieve)
+            const ao = 1 - Math.min(0.16, slopeMag * 0.11);
             let sh = s * ao;
-            sh = Math.max(0, Math.min(1, 0.5 + (sh - 0.66) * 1.65));
+            sh = Math.max(0, Math.min(1, 0.5 + (sh - 0.65) * 1.38));
 
             let rL, gL, bL, rO, gO, bO;
             if (darkMode) {
-              rL = 22 + sh * 86; gL = 25 + sh * 88; bL = 31 + sh * 92;
-              rO = 14 + sh * 42; gO = 21 + sh * 49; bO = 32 + sh * 58;
+              rL = 26 + sh * 86; gL = 29 + sh * 88; bL = 35 + sh * 92;
+              rO = 16 + sh * 42; gO = 23 + sh * 49; bO = 34 + sh * 58;
             } else {
-              // Tierra: marfil/piedra neutra tipo Swiss Topo (contraste ideal bajo capas vectoriales)
-              rL = 72 + sh * 181;
-              gL = 79 + sh * 174;
-              bL = 89 + sh * 161;
+              // Tierra: marfil/piedra neutra Swiss Topo (legibilidad óptima para capas y etiquetas)
+              rL = 104 + sh * 149;
+              gL = 110 + sh * 143;
+              bL = 118 + sh * 133;
               // Océano: batimetría azul-pizarra muy sobria
-              const depthTint = Math.min(1, Math.max(0, (-eC) / 6000)) * 22;
-              rO = (118 - depthTint * 0.8) + sh * 98;
-              gO = (140 - depthTint * 0.55) + sh * 88;
-              bO = (164 - depthTint * 0.3) + sh * 76;
+              const depthTint = Math.min(1, Math.max(0, (-eC) / 6000)) * 20;
+              rO = (126 - depthTint * 0.75) + sh * 90;
+              gO = (146 - depthTint * 0.5) + sh * 82;
+              bO = (170 - depthTint * 0.25) + sh * 72;
             }
 
             // Transición suave costera [-3m .. +3m]
@@ -73478,9 +73494,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         $list.innerHTML = basemaps.map(bm => `
             <div onclick="changeBasemap('${bm.id}')" class="relative group cursor-pointer overflow-hidden rounded-2xl border-2 transition-all ${state.currentBaseStyle === bm.id ? 'border-primary outline outline-offset-2 outline-primary/20' : 'border-transparent hover:border-zinc-200'}">
                 <img src="${bm.thumb}" class="w-full h-24 object-cover grayscale-[0.5] group-hover:grayscale-0 transition-all ${state.currentBaseStyle === bm.id ? 'grayscale-0' : ''}" />
-                <div class="absolute inset-x-0 bottom-0 p-2 bg-black/60 backdrop-blur-sm flex items-center justify-between gap-1">
-                    <span class="text-[9px] font-black uppercase text-white tracking-widest truncate">${bm.name}</span>
-                    ${bm.badge ? `<span class="text-[7px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-500 text-white tracking-wider shrink-0">${bm.badge}</span>` : ''}
+                ${bm.badge ? `<div class="absolute top-2 left-2 bg-indigo-600 text-white text-[7px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider shadow">${bm.badge}</div>` : ''}
+                <div class="absolute inset-x-0 bottom-0 p-2 bg-black/60 backdrop-blur-sm">
+                    <span class="text-[9px] font-black uppercase text-white tracking-widest block truncate">${bm.name}</span>
                 </div>
                 ${state.currentBaseStyle === bm.id ? '<div class="absolute top-2 right-2 bg-primary text-white w-5 h-5 rounded-full flex items-center justify-center shadow-lg"><span class="material-symbols-outlined text-[14px]">check</span></div>' : ''}
             </div>
