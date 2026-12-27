@@ -75533,7 +75533,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function _fcFormatDate(d, fmt) {
-        const dt = new Date(d || Date.now());
+        let dt;
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.trim())) {
+            const [yy, mm, dd] = d.trim().split('-').map(Number);
+            dt = new Date(yy, mm - 1, dd);
+        } else {
+            dt = new Date(d || Date.now());
+        }
         if (isNaN(dt.getTime())) return '';
         const pad = n => String(n).padStart(2, '0');
         const map = {
@@ -75778,6 +75784,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         },
         __ifFn: (cond, a, b) => (cond ? a : b),
         __ifErrFn: (fn, fallback) => { try { const r = typeof fn === 'function' ? fn() : fn; return (r === undefined || r === null || Number.isNaN(r) || r === Infinity || r === -Infinity) ? fallback : r; } catch (_) { return fallback; } },
+        __ifErrCall: (fn, fallback) => { try { const r = typeof fn === 'function' ? fn() : fn; return (r === undefined || r === null || Number.isNaN(r) || r === Infinity || r === -Infinity) ? fallback : r; } catch (_) { return fallback; } },
         __like: _fcLikeMatch,
         __getProp: _fcGetProp,
         __title: _fcTitleCase,
@@ -76116,7 +76123,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             c = c.replace(/\b(?:Y|AND)\s*\(([^()]+)\)/gi, (_, args) => '(' + args.split(',').map(a => `(${a.trim()})`).join(' && ') + ')');
             c = c.replace(/\b(?:O|OR)\s*\(([^()]+)\)/gi, (_, args) => '(' + args.split(',').map(a => `(${a.trim()})`).join(' || ') + ')');
             c = c.replace(/\b(?:NO|NOT)\s*\(([^()]+)\)/gi, '!($1)');
-            c = _fcRewriteBalancedCall(c, /\b__ifErrFn\s*\(/gi, (a, b) => `__ifErrFn(() => (${a}), (${b}))`);
+            c = _fcRewriteBalancedCall(c, /\b__ifErrFn\s*\(/gi, (a, b) => `__ifErrCall(() => (${a}), (${b}))`);
             return { code: _fcUnmaskStrings(c, masked.strs, false), isBlock: false };
         }
 
