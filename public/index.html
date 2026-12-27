@@ -12843,12 +12843,15 @@
           </div>
         </div>
 
-        <!-- Presets rápidos de etiqueta (totalmente editables y guardables) -->
+        <!-- Presets rápidos de etiqueta (totalmente editables, guardables e importables/exportables .json) -->
         <div class="space-y-1">
           <div class="flex items-center justify-between gap-1">
             <label class="text-[7.5px] font-black text-zinc-400 uppercase tracking-widest">Estilos Rápidos</label>
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-0.5">
               <button type="button" onclick="toggleSymLabelPresetCreator()" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[7px] font-black transition-colors" title="Guardar el estilo actual como estilo rápido">+ Guardar</button>
+              <button type="button" onclick="exportSymLabelPresetsJson()" class="px-1 py-0.5 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 text-[7px] font-bold" title="Exportar estilos de etiqueta a JSON">Exp.</button>
+              <button type="button" onclick="document.getElementById('symLabelPresetImportInput')?.click()" class="px-1 py-0.5 rounded bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 text-[7px] font-bold" title="Importar estilos de etiqueta desde JSON">Imp.</button>
+              <input type="file" id="symLabelPresetImportInput" accept=".json,application/json" style="display:none;" onchange="importSymLabelPresetsJson(this)" />
               <button type="button" onclick="restoreDefaultSymLabelPresets()" class="px-1 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-zinc-600 text-[7px] font-bold" title="Restaurar estilos rápidos de fábrica">↺</button>
             </div>
           </div>
@@ -12936,8 +12939,17 @@
             <button type="button" data-mode="hover" onclick="setSymLabelDisplayMode('hover')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al pasar mouse</button>
             <button type="button" data-mode="selected" onclick="setSymLabelDisplayMode('selected')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Al seleccionar</button>
             <button type="button" data-mode="centroid" onclick="setSymLabelDisplayMode('centroid')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors">Centroide</button>
-            <button type="button" data-mode="fit_inside" onclick="setSymLabelDisplayMode('fit_inside')" style="grid-column:span 3 / span 3;" class="py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-black transition-colors">Ajustar dentro (sin ocultar)</button>
+            <button type="button" data-mode="fit_inside" onclick="setSymLabelDisplayMode('fit_inside')" style="grid-column:span 2 / span 2;" class="py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-black transition-colors">Ajustar dentro</button>
+            <button type="button" data-mode="curve_line" onclick="setSymLabelDisplayMode('curve_line')" class="py-1.5 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-black transition-colors">Curva línea</button>
           </div>
+          <div id="symLabelCurveWrap" style="display:none;" class="pt-1 mt-1 border-t border-zinc-100 flex items-center justify-between gap-2">
+            <span class="text-[7px] font-bold text-zinc-500">Repetir cada (px, 0 = 1 vez)</span>
+            <input type="number" id="propLabelLineRepeatPxInline" min="0" max="2000" step="20" value="0" oninput="const el=document.getElementById('propLabelLineRepeatPx');if(el)el.value=this.value;updatePropLabels();" class="w-16 text-right bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8px] font-bold outline-none" />
+          </div>
+          <button type="button" id="btnToggleDragLabels" onclick="toggleDragLabelsMode()" class="w-full mt-1 py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-zinc-700 text-[7.5px] font-black flex items-center justify-center gap-1 transition-colors" title="Permite arrastrar manualmente cualquier etiqueta en el mapa y guarda su desplazamiento exacto">
+            <span class="material-symbols-outlined text-[13px]">pan_tool</span>
+            <span id="btnToggleDragLabelsText">Arrastrar etiquetas en mapa</span>
+          </button>
           <p id="symLabelModeHint" class="text-[7.5px] text-zinc-400 leading-snug">Muestra todas las etiquetas visibles permanentemente.</p>
           <div id="symLabelLeaderWrap" style="display: none;" class="pt-1.5 mt-1 border-t border-zinc-100 space-y-1.5">
             <div class="flex items-center justify-between">
@@ -13371,6 +13383,8 @@
     }
     .gis-dynamic-label { background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
     .gis-dynamic-label::before { display: none !important; }
+    .gis-lbl-drag-mode .leaflet-tooltip.gis-dynamic-label { pointer-events: auto !important; cursor: grab !important; outline: 1.5px dashed rgba(79,70,229,0.55) !important; outline-offset: 2px; border-radius: 4px; }
+    .gis-lbl-drag-mode .leaflet-tooltip.gis-dynamic-label:active { cursor: grabbing !important; }
   </style>
   <div id="symLabelFontModal" style="display: none; left: 696px; top: 96px; z-index: 100001;" class="fixed w-80 max-h-[76vh] bg-white rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden flex flex-col text-zinc-900">
     <div id="symLabelFontModalHeader" class="px-3.5 py-2.5 bg-zinc-50 border-b border-zinc-200 flex items-center justify-between cursor-move select-none">
@@ -13594,6 +13608,26 @@
             </div>
           </div>
         </div>
+        <!-- Ícono vectorial dentro de la etiqueta -->
+        <div class="p-2 rounded-xl bg-white border border-zinc-200/80 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[7.5px] font-black text-zinc-500 uppercase tracking-wide">Ícono vectorial (SVG)</span>
+            <select id="propLabelIconPos" onchange="updatePropLabels()" class="bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[7.5px] font-bold outline-none">
+              <option value="left">Izquierda</option>
+              <option value="right">Derecha</option>
+            </select>
+          </div>
+          <input type="hidden" id="propLabelIcon" value="" />
+          <div id="symLabelIconGrid" style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;"></div>
+          <div class="grid grid-cols-3 gap-1.5 items-center pt-0.5">
+            <div>
+              <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Tam. (0=auto)</label>
+              <input type="number" id="propLabelIconSize" min="0" max="64" step="1" value="0" oninput="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[8px] font-bold outline-none" />
+            </div>
+            <label class="flex items-center gap-1 text-[7px] font-bold text-zinc-600 cursor-pointer pt-2.5"><input type="checkbox" id="propLabelIconUseColor" onchange="updatePropLabels()" class="accent-indigo-600" />Color prop.</label>
+            <input type="color" id="propLabelIconColor" value="#4f46e5" oninput="const c=document.getElementById('propLabelIconUseColor');if(c)c.checked=true;updatePropLabels();" class="w-full h-5 rounded border border-zinc-200 p-0.5 cursor-pointer mt-2" />
+          </div>
+        </div>
       </div>
 
       <!-- Tab: Texto y Halo -->
@@ -13777,6 +13811,22 @@
             <label class="flex items-center gap-1 text-[7.5px] font-bold text-zinc-600 cursor-pointer select-none pt-2"><input type="checkbox" id="propLabelTextShadow2" onchange="updatePropLabels()" class="accent-indigo-600 rounded" />Doble sombra</label>
           </div>
         </div>
+        <div class="p-2 rounded-xl bg-white border border-zinc-200/80 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[7.5px] font-black text-zinc-400 uppercase tracking-widest">Texto con Degradado</span>
+            <input type="checkbox" id="propLabelTextGrad" onchange="updatePropLabels()" class="accent-indigo-600 rounded" />
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 items-center">
+            <div>
+              <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Color 2</label>
+              <input type="color" id="propLabelTextGradColor2" value="#4f46e5" oninput="updatePropLabels()" class="w-full h-6 rounded border border-zinc-200 p-0.5 cursor-pointer" />
+            </div>
+            <div>
+              <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Ángulo (°)</label>
+              <input type="number" id="propLabelTextGradAngle" min="0" max="360" step="15" value="90" oninput="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[8px] font-bold outline-none" />
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Tab: Fondo, Forma y Borde -->
@@ -13943,6 +13993,13 @@
             <input type="number" id="propLabelOutlineOffset" min="0" max="16" step="0.5" value="2" oninput="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[8px] font-bold outline-none" />
           </div>
         </div>
+        <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-zinc-100 items-center">
+          <label class="flex items-center gap-1 text-[7px] font-bold text-zinc-600 cursor-pointer select-none">
+            <input type="checkbox" id="propLabelBorderGrad" onchange="updatePropLabels()" class="accent-indigo-600 rounded" />Borde deg.
+          </label>
+          <input type="color" id="propLabelBorderGradColor2" value="#ec4899" oninput="updatePropLabels()" title="Color 2 borde degradado" class="w-full h-5 rounded border border-zinc-200 p-0.5 cursor-pointer" />
+          <input type="number" id="propLabelBorderGradAngle" min="0" max="360" step="15" value="135" title="Ángulo borde degradado (°)" oninput="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[8px] font-bold outline-none" />
+        </div>
       </div>
 
       <!-- Tab: Ubicación, Rotación y Zoom -->
@@ -14026,6 +14083,10 @@
           </div>
         </div>
         <div class="grid grid-cols-2 gap-1.5 items-center">
+          <div>
+            <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Repetir en línea (px)</label>
+            <input type="number" id="propLabelLineRepeatPx" min="0" max="2000" step="20" value="0" title="0 = una sola vez centrada (modo Curva línea)" oninput="const el=document.getElementById('propLabelLineRepeatPxInline');if(el)el.value=this.value;updatePropLabels();" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8px] font-bold outline-none" />
+          </div>
           <div>
             <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Máx. etiquetas (0=∞)</label>
             <input type="number" id="propLabelMaxLabels" min="0" max="5000" step="10" value="0" oninput="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8px] font-bold outline-none" />
@@ -35058,7 +35119,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         zoom:       { label: 'Por zoom', hint: 'Solo visible dentro del rango Zoom mín. – Zoom máx. (en Más personalización).' },
         hover:      { label: 'Al pasar mouse', hint: 'Solo aparece la etiqueta cuando pasas el cursor sobre la entidad.' },
         selected:   { label: 'Al seleccionar', hint: 'Solo muestra la etiqueta de la entidad seleccionada al hacer clic.' },
-        centroid:   { label: 'Centroide', hint: 'Centra limpiamente la etiqueta sobre el punto medio o centroide de la geometría.' }
+        centroid:   { label: 'Centroide', hint: 'Centra limpiamente la etiqueta sobre el punto medio o centroide de la geometría.' },
+        curve_line: { label: 'Curva línea', hint: 'Sigue la trayectoria curva de ríos, vías y senderos (con repetición opcional cada X px).' }
     };
 
     function _formatCompactNum(n) {
@@ -35194,20 +35256,33 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const textShadow = `${strokeCss}${textShadowParts.length ? `text-shadow: ${textShadowParts.join(', ')};` : ''}`;
 
         const gradAngle = ls.bgGradAngle !== undefined ? (parseFloat(ls.bgGradAngle) || 0) : 135;
-        const bgCss = ls.bgGrad
+        const bGradAngle = ls.borderGradAngle !== undefined ? (parseFloat(ls.borderGradAngle) || 0) : 135;
+        const bgGradStr = ls.bgGrad
             ? (ls.bgGradType === 'radial'
-                ? `background: radial-gradient(circle, ${_hexToRgbaStr(bgHex, bgOp)}, ${_hexToRgbaStr(bgHex2, bgOp)});`
-                : `background: linear-gradient(${gradAngle}deg, ${_hexToRgbaStr(bgHex, bgOp)}, ${_hexToRgbaStr(bgHex2, bgOp)});`)
-            : `background-color: ${_hexToRgbaStr(bgHex, bgOp)};`;
+                ? `radial-gradient(circle, ${_hexToRgbaStr(bgHex, bgOp)}, ${_hexToRgbaStr(bgHex2, bgOp)})`
+                : `linear-gradient(${gradAngle}deg, ${_hexToRgbaStr(bgHex, bgOp)}, ${_hexToRgbaStr(bgHex2, bgOp)})`)
+            : `linear-gradient(${_hexToRgbaStr(bgHex, bgOp)}, ${_hexToRgbaStr(bgHex, bgOp)})`;
         const bColRgba = bCol.startsWith('#') ? _hexToRgbaStr(bCol, bOp) : bCol;
+        const bCol2Raw = ls.borderGradColor2 || '#ec4899';
+        const bCol2Rgba = bCol2Raw.startsWith('#') ? _hexToRgbaStr(bCol2Raw, bOp) : bCol2Raw;
+        const useBorderGrad = Boolean(ls.borderGrad && bW > 0 && bSides === 'all');
+        const bgCss = useBorderGrad
+            ? `background: ${bgGradStr} padding-box, linear-gradient(${bGradAngle}deg, ${bColRgba}, ${bCol2Rgba}) border-box;`
+            : (ls.bgGrad
+                ? `background: ${bgGradStr};`
+                : `background-color: ${_hexToRgbaStr(bgHex, bgOp)};`);
         let borderCss = 'border: none;';
         if (bW > 0) {
-            const bStr = `${bW}px ${bStyle} ${bColRgba}`;
-            if (bSides === 'tb') borderCss = `border: none; border-top: ${bStr}; border-bottom: ${bStr};`;
-            else if (bSides === 'lr') borderCss = `border: none; border-left: ${bStr}; border-right: ${bStr};`;
-            else if (bSides === 'bottom') borderCss = `border: none; border-bottom: ${bStr};`;
-            else if (bSides === 'top') borderCss = `border: none; border-top: ${bStr};`;
-            else borderCss = `border: ${bStr};`;
+            if (useBorderGrad) {
+                borderCss = `border: ${bW}px solid transparent;`;
+            } else {
+                const bStr = `${bW}px ${bStyle} ${bColRgba}`;
+                if (bSides === 'tb') borderCss = `border: none; border-top: ${bStr}; border-bottom: ${bStr};`;
+                else if (bSides === 'lr') borderCss = `border: none; border-left: ${bStr}; border-right: ${bStr};`;
+                else if (bSides === 'bottom') borderCss = `border: none; border-bottom: ${bStr};`;
+                else if (bSides === 'top') borderCss = `border: none; border-top: ${bStr};`;
+                else borderCss = `border: ${bStr};`;
+            }
         }
         const banW = ls.bannerWidth !== undefined ? Math.max(0, parseFloat(ls.bannerWidth)) : 3;
         const banC = ls.bannerColor || layer.labelColor || '#4f46e5';
@@ -35319,7 +35394,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             state.layers.forEach(l => {
                 if (!l || l.type !== 'vector' || !l.showLabels || !l.mapLayer) return;
                 const modes = _getLabelDisplayModes(l.labelStyle);
-                if (modes.some(m => m === 'zoom' || m === 'zoom_scale' || m === 'fit_only' || m === 'fit_inside' || m === 'outside')) {
+                if (modes.some(m => m === 'zoom' || m === 'zoom_scale' || m === 'fit_only' || m === 'fit_inside' || m === 'outside' || m === 'curve_line')) {
                     l.mapLayer.eachLayer(mk => applyLabelToFeature(l, mk.feature, mk));
                 }
             });
@@ -35850,6 +35925,119 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             shownCount++;
         });
 
+        // Draw SVG curved line labels (<textPath>) with optional smart repetition every X px
+        const lineSvgId = (opts && opts.lineSvgId) || (svgId === 'layoutLabelLeaderSvg' ? 'layoutLabelLineSvg' : 'gisLabelLineSvg');
+        const lineSvg = _ensureLeaderSvgForMap(targetMap, lineSvgId, 635, overflowMode);
+        if (lineSvg) {
+            const defs = [];
+            const texts = [];
+            let pathIdx = 0;
+            const mapW = mapRect ? mapRect.width : 1440;
+            const mapH = mapRect ? mapRect.height : 900;
+            const seenLineTexts = new Set();
+            let lineCount = 0;
+
+            layerItems.forEach(({ layer: l }) => {
+                if (!l || l.visible === false || l.type !== 'vector' || !l.showLabels) return;
+                const baseLs = l.labelStyle || {};
+                if (!_hasLabelMode(baseLs, 'curve_line')) return;
+                if (_hasLabelMode(baseLs, 'zoom')) {
+                    const z = typeof targetMap.getZoom === 'function' ? targetMap.getZoom() : 10;
+                    const minZ = Number.isFinite(Number(baseLs.minZoom)) ? Number(baseLs.minZoom) : 0;
+                    const maxZ = Number.isFinite(Number(baseLs.maxZoom)) ? Number(baseLs.maxZoom) : 24;
+                    if (z < Math.min(minZ, maxZ) || z > Math.max(minZ, maxZ)) return;
+                }
+                const feats = _getVectorLayerFeatures(l);
+                const maxLbl = Number(baseLs.maxLabels) > 0 ? parseInt(baseLs.maxLabels, 10) : 0;
+                const repeatPx = Math.max(0, parseFloat(baseLs.lineRepeatPx || 0) || 0);
+
+                feats.forEach(feat => {
+                    if (!feat || !feat.geometry || feat.properties?._netOverlay) return;
+                    const gType = feat.geometry.type;
+                    if (gType !== 'LineString' && gType !== 'MultiLineString') return;
+                    const hasTpl = Boolean(baseLs.template && String(baseLs.template).trim() !== '');
+                    const rawVal = (l.labelField && feat.properties) ? feat.properties[l.labelField] : '';
+                    if (!hasTpl && (rawVal === undefined || rawVal === null || String(rawVal) === '') && !baseLs.fallbackText) return;
+                    if (!hasTpl && Array.isArray(baseLs.hiddenValues) && baseLs.hiddenValues.includes(String(rawVal))) return;
+                    const eff = _resolveEffectiveLabelForFeature(l, feat, rawVal);
+                    if (eff.hidden) return;
+                    const el = eff.layer;
+                    const ls = el.labelStyle || {};
+                    const formatted = _formatLabelText(el, rawVal, feat.properties);
+                    if (!formatted) return;
+                    const cleanTxt = formatted.replace(/\n/g, ' ').trim();
+                    if (!cleanTxt) return;
+                    if (baseLs.dedupeText) {
+                        const dk = cleanTxt.toLowerCase();
+                        if (seenLineTexts.has(dk)) return;
+                        seenLineTexts.add(dk);
+                    }
+                    const escTxt = _escHtmlLbl(cleanTxt);
+                    const lines = gType === 'LineString' ? [feat.geometry.coordinates] : feat.geometry.coordinates;
+                    let fillVal = el.labelColor || '#0f172a';
+                    if (ls.textGrad) {
+                        const gId = `${lineSvgId}_g_${pathIdx++}`;
+                        const ang = (parseFloat(ls.textGradAngle ?? 90) || 90) * Math.PI / 180;
+                        const x1 = (50 - Math.sin(ang) * 50).toFixed(1) + '%';
+                        const y1 = (50 + Math.cos(ang) * 50).toFixed(1) + '%';
+                        const x2 = (50 + Math.sin(ang) * 50).toFixed(1) + '%';
+                        const y2 = (50 - Math.cos(ang) * 50).toFixed(1) + '%';
+                        defs.push(`<linearGradient id="${gId}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0%" stop-color="${el.labelColor || '#0f172a'}"/><stop offset="100%" stop-color="${ls.textGradColor2 || '#4f46e5'}"/></linearGradient>`);
+                        fillVal = `url(#${gId})`;
+                    }
+                    const fSize = Number(el.labelSize) || 11;
+                    const fFam = _escHtmlLbl(el.labelFont || 'Inter');
+                    const fWeight = ls.weightNum || (el.labelWeight === 'bold' ? '700' : '400');
+                    const fStyle = el.labelItalic ? 'italic' : 'normal';
+                    const fTrack = parseFloat(ls.letterSpacing || 0) || 0;
+                    const op = Number.isFinite(Number(ls.opacity)) ? Math.max(0, Math.min(1, Number(ls.opacity))) : 1;
+                    const haloStroke = ls.halo ? `stroke="${ls.haloColor || '#ffffff'}" stroke-width="${Math.max(1, (parseFloat(ls.haloWidth ?? 2) || 2) * 1.4)}" stroke-linejoin="round" paint-order="stroke"` : '';
+                    const oy = parseFloat(ls.offsetY || 0) || 0;
+
+                    lines.forEach(coords => {
+                        if (!Array.isArray(coords) || coords.length < 2) return;
+                        if (maxLbl > 0 && lineCount >= maxLbl) return;
+                        let pts = coords.map(c => targetMap.latLngToContainerPoint([c[1], c[0]]));
+                        // Skip lines entirely outside viewport
+                        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                        for (let i = 0; i < pts.length; i++) {
+                            if (pts[i].x < minX) minX = pts[i].x; if (pts[i].x > maxX) maxX = pts[i].x;
+                            if (pts[i].y < minY) minY = pts[i].y; if (pts[i].y > maxY) maxY = pts[i].y;
+                        }
+                        if (maxX < -60 || minX > mapW + 60 || maxY < -60 || minY > mapH + 60) return;
+
+                        // Keep text readable left-to-right (never upside-down!)
+                        if (pts[pts.length - 1].x < pts[0].x) pts = pts.slice().reverse();
+
+                        let totalLen = 0;
+                        for (let i = 1; i < pts.length; i++) totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+                        if (totalLen < 24) return;
+
+                        const pid = `${lineSvgId}_p_${pathIdx++}`;
+                        const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${(pt.y + oy).toFixed(1)}`).join(' ');
+                        defs.push(`<path id="${pid}" d="${d}" />`);
+
+                        const offsets = [];
+                        if (repeatPx > 0 && totalLen > repeatPx * 1.4) {
+                            const count = Math.min(20, Math.floor(totalLen / repeatPx));
+                            for (let k = 0; k < count; k++) {
+                                if (maxLbl > 0 && lineCount >= maxLbl) break;
+                                offsets.push(`${(((k + 0.5) / count) * 100).toFixed(2)}%`);
+                                lineCount++;
+                            }
+                        } else {
+                            offsets.push('50%');
+                            lineCount++;
+                        }
+                        const innerPaths = offsets.map(off => `<text font-family="'${fFam}',sans-serif" font-size="${fSize}" font-weight="${fWeight}" font-style="${fStyle}" fill="${fillVal}" opacity="${op.toFixed(2)}" letter-spacing="${fTrack}px" dominant-baseline="central" ${haloStroke}><textPath href="#${pid}" startOffset="${off}" text-anchor="middle">${escTxt}</textPath></text>`).join('');
+                        texts.push(innerPaths);
+                    });
+                });
+            });
+
+            lineSvg.innerHTML = (defs.length && texts.length) ? `<defs>${defs.join('')}</defs>${texts.join('')}` : '';
+        }
+
         // Draw SVG callout leader lines
         const svg = _ensureLeaderSvgForMap(targetMap, svgId, svgZIndex, overflowMode);
         if (svg) {
@@ -36031,6 +36219,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         const modes = _getLabelDisplayModes(ls);
         const hasMode = (m) => modes.includes(m);
+        // Si es curva sobre línea en un LineString/MultiLineString, se dibuja vía SVG <textPath> en _layoutDynamicLabelsForMap
+        const _geomType = feature && feature.geometry ? feature.geometry.type : '';
+        if (hasMode('curve_line') && (_geomType === 'LineString' || _geomType === 'MultiLineString')) return;
         if (hasMode('zoom')) {
             const z = (typeof targetMap.getZoom === 'function') ? targetMap.getZoom() : 10;
             const minZ = Number.isFinite(Number(ls.minZoom)) ? Number(ls.minZoom) : 0;
@@ -36041,7 +36232,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         const formatted = _formatLabelText(layer, rawVal, feature.properties);
         if (!formatted) return;
-        const labelText = formatted.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const _htmlContent = _buildLabelInnerHtml(layer, formatted);
         let style = _buildLabelStyleCss(layer, targetMap);
         if (formatted.includes('\n')) style += ';white-space:pre-line;';
         const isOutside = hasMode('outside');
@@ -36142,11 +36333,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             } catch (_) {}
         }
         const prioAttr = ls.priority ? ` data-priority="${parseInt(ls.priority, 10) || 0}"` : '';
+        const dragMetaAttrs = ` data-lbl-layer-id="${_escHtmlLbl(layer.id)}" data-lbl-raw-key="${_escHtmlLbl(rawStr)}"`;
         const permanent = (opts && opts.forcePermanent) ? true : !hasMode('hover');
         const direction = fitAnchorLL ? 'center' : (isCentroid ? 'center' : (isOutside ? 'top' : (layer.labelPos || 'center')));
 
         if (layer.labelFont && typeof _ensureGoogleFontLoaded === 'function') _ensureGoogleFontLoaded(layer.labelFont);
-        leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${extraFilterAttrs}${featBoxAttrs}${leaderAttrs}${fitAttrs}${prioAttr} style="${style}">${labelText}</div>`, {
+        leafletLayer.bindTooltip(`<div class="${shapeCls.trim()}"${decolAttr}${outsideAttr}${extraFilterAttrs}${featBoxAttrs}${leaderAttrs}${fitAttrs}${prioAttr}${dragMetaAttrs} style="${style}">${_htmlContent}</div>`, {
             permanent,
             direction,
             className: 'gis-dynamic-label',
@@ -36166,6 +36358,105 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     else leafletLayer.openTooltip();
                 } catch (_) {}
             }
+        }
+    }
+
+    function _buildLabelInnerHtml(layer, formatted) {
+        const ls = layer.labelStyle || {};
+        const escTxt = String(formatted).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        let textSpan = escTxt;
+        if (ls.textGrad) {
+            const ang = ls.textGradAngle !== undefined ? (parseFloat(ls.textGradAngle) || 90) : 90;
+            const c1 = layer.labelColor || '#0f172a';
+            const c2 = ls.textGradColor2 || '#4f46e5';
+            textSpan = `<span style="background:linear-gradient(${ang}deg,${c1},${c2});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;display:inline;">${escTxt}</span>`;
+        }
+        if (ls.icon && String(ls.icon).trim() !== '') {
+            const iSz = (Number(ls.iconSize) > 0) ? Number(ls.iconSize) : Math.max(10, Math.round((Number(layer.labelSize) || 11) * 1.15));
+            const iCol = (ls.iconUseColor && ls.iconColor) ? ls.iconColor : (layer.labelColor || '#0f172a');
+            const ico = `<span class="material-symbols-outlined" style="font-size:${iSz}px;line-height:1;color:${iCol};vertical-align:middle;display:inline-block;pointer-events:none;font-variation-settings:'FILL' 1;">${_escHtmlLbl(ls.icon)}</span>`;
+            const gap = '3px';
+            return ls.iconPos === 'right'
+                ? `<span style="display:inline-flex;align-items:center;gap:${gap};">${textSpan}${ico}</span>`
+                : `<span style="display:inline-flex;align-items:center;gap:${gap};">${ico}${textSpan}</span>`;
+        }
+        return textSpan;
+    }
+
+    // ── Arrastrar etiquetas manualmente en el mapa (guarda offsetX/offsetY exacto por etiqueta) ──
+    window._dragLabelsActive = false;
+    window._dragLabelBound = false;
+    function toggleDragLabelsMode(forceState) {
+        window._dragLabelsActive = typeof forceState === 'boolean' ? forceState : !window._dragLabelsActive;
+        const mapEl = state && state.map && typeof state.map.getContainer === 'function' ? state.map.getContainer() : null;
+        if (mapEl) mapEl.classList.toggle('gis-lbl-drag-mode', window._dragLabelsActive);
+        const btn = document.getElementById('btnToggleDragLabels');
+        const txt = document.getElementById('btnToggleDragLabelsText');
+        if (btn) {
+            btn.className = window._dragLabelsActive
+                ? 'w-full mt-1 py-1.5 px-2 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[7.5px] font-black flex items-center justify-center gap-1 transition-colors shadow-sm'
+                : 'w-full mt-1 py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-zinc-700 text-[7.5px] font-black flex items-center justify-center gap-1 transition-colors';
+        }
+        if (txt) txt.textContent = window._dragLabelsActive ? 'Arrastrar activo (clic para salir)' : 'Arrastrar etiquetas en mapa';
+        if (window._dragLabelsActive && !window._dragLabelBound && mapEl) {
+            window._dragLabelBound = true;
+            let activeEl = null, activeInner = null, startX = 0, startY = 0, baseMl = 0, baseMt = 0;
+            mapEl.addEventListener('mousedown', (e) => {
+                if (!window._dragLabelsActive) return;
+                const tip = e.target.closest('.leaflet-tooltip.gis-dynamic-label');
+                if (!tip) return;
+                const inner = tip.querySelector('[data-lbl-layer-id]');
+                if (!inner) return;
+                e.stopPropagation();
+                e.preventDefault();
+                activeEl = tip;
+                activeInner = inner;
+                startX = e.clientX;
+                startY = e.clientY;
+                baseMl = parseFloat(tip.style.marginLeft) || 0;
+                baseMt = parseFloat(tip.style.marginTop) || 0;
+                if (state.map && state.map.dragging) state.map.dragging.disable();
+            }, true);
+            window.addEventListener('mousemove', (e) => {
+                if (!activeEl) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                activeEl.style.marginLeft = Math.round(baseMl + dx) + 'px';
+                activeEl.style.marginTop = Math.round(baseMt + dy) + 'px';
+            });
+            window.addEventListener('mouseup', (e) => {
+                if (!activeEl) return;
+                const dx = Math.round(e.clientX - startX);
+                const dy = Math.round(e.clientY - startY);
+                const lid = activeInner.getAttribute('data-lbl-layer-id');
+                const rawKey = activeInner.getAttribute('data-lbl-raw-key') || '';
+                activeEl = null;
+                activeInner = null;
+                if (state.map && state.map.dragging) state.map.dragging.enable();
+                if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+                const layer = (state.layers || []).find(l => String(l.id) === String(lid));
+                if (!layer) return;
+                layer.labelStyle = layer.labelStyle || {};
+                if (rawKey) {
+                    layer.labelStyle.overrides = layer.labelStyle.overrides || {};
+                    const ov = layer.labelStyle.overrides[rawKey] || {};
+                    ov.offsetX = Math.round((Number(ov.offsetX ?? layer.labelStyle.offsetX) || 0) + dx);
+                    ov.offsetY = Math.round((Number(ov.offsetY ?? layer.labelStyle.offsetY) || 0) + dy);
+                    layer.labelStyle.overrides[rawKey] = ov;
+                } else {
+                    layer.labelStyle.offsetX = Math.round((Number(layer.labelStyle.offsetX) || 0) + dx);
+                    layer.labelStyle.offsetY = Math.round((Number(layer.labelStyle.offsetY) || 0) + dy);
+                }
+                refreshLayerOnMap(layer);
+                _runLabelDecollision();
+                debouncedSave(layer);
+                if (typeof _renderSymLabelCustomModal === 'function' && document.getElementById('symLabelCustomModal')?.style.display !== 'none') {
+                    _renderSymLabelCustomModal(layer);
+                }
+            });
+        }
+        if (typeof toast === 'function') {
+            toast(window._dragLabelsActive ? 'Modo arrastrar etiquetas activo: mueve cualquier etiqueta en el mapa' : 'Modo arrastrar etiquetas desactivado', 'info');
         }
     }
 
@@ -49651,6 +49942,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       });
       const leaderWrap = document.getElementById('symLabelLeaderWrap');
       if (leaderWrap) leaderWrap.style.display = list.includes('outside') ? 'block' : 'none';
+      const curveWrap = document.getElementById('symLabelCurveWrap');
+      if (curveWrap) curveWrap.style.display = list.includes('curve_line') ? 'flex' : 'none';
     }
 
     function _populateSymLabelControls(layer, layerFields, samples) {
@@ -49805,8 +50098,22 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       setV('propLabelOutsideMargin', ls.outsideMargin !== undefined ? ls.outsideMargin : 8);
       setV('propLabelOutsideGap', ls.outsideGap !== undefined ? ls.outsideGap : 16);
       setV('propLabelMaxLabels', ls.maxLabels || 0);
+      setV('propLabelLineRepeatPx', ls.lineRepeatPx || 0);
+      setV('propLabelLineRepeatPxInline', ls.lineRepeatPx || 0);
       setC('propLabelDedupeText', Boolean(ls.dedupeText));
       setC('propLabelFlipUpsideDown', Boolean(ls.flipUpsideDown));
+      setV('propLabelIcon', ls.icon || '');
+      setV('propLabelIconPos', ls.iconPos || 'left');
+      setV('propLabelIconSize', ls.iconSize || 0);
+      setC('propLabelIconUseColor', Boolean(ls.iconUseColor));
+      setV('propLabelIconColor', ls.iconColor || '#4f46e5');
+      setC('propLabelTextGrad', Boolean(ls.textGrad));
+      setV('propLabelTextGradColor2', ls.textGradColor2 || '#4f46e5');
+      setV('propLabelTextGradAngle', ls.textGradAngle !== undefined ? ls.textGradAngle : 90);
+      setC('propLabelBorderGrad', Boolean(ls.borderGrad));
+      setV('propLabelBorderGradColor2', ls.borderGradColor2 || '#ec4899');
+      setV('propLabelBorderGradAngle', ls.borderGradAngle !== undefined ? ls.borderGradAngle : 135);
+      _renderSymLabelIconGrid(ls.icon || '');
 
       const syncBtn = (id, on) => {
         const b = document.getElementById(id);
@@ -49950,9 +50257,39 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const anyF = feats.find(f => f && f.properties && !f.properties._netOverlay);
         if (anyF) props = anyF.properties;
       }
-      pv.textContent = _formatLabelText(layer, raw, props);
-      if (pv.textContent.includes('\n')) pv.style.whiteSpace = 'pre-line';
+      const txtVal = _formatLabelText(layer, raw, props);
+      pv.innerHTML = _buildLabelInnerHtml(layer, txtVal);
+      if (txtVal.includes('\n')) pv.style.whiteSpace = 'pre-line';
       pv.style.opacity = String((layer.labelStyle?.opacity !== undefined) ? layer.labelStyle.opacity : 0.95);
+    }
+
+    const _SYM_LABEL_ICONS = [
+      '', 'local_hospital', 'school', 'flag', 'flight', 'church',
+      'local_police', 'local_fire_department', 'park', 'water', 'directions_car', 'restaurant',
+      'hotel', 'location_on', 'star', 'home', 'factory', 'store',
+      'agriculture', 'train', 'directions_boat', 'warning', 'bolt', 'wifi', 'eco'
+    ];
+
+    function _renderSymLabelIconGrid(selected) {
+      const grid = document.getElementById('symLabelIconGrid');
+      if (!grid) return;
+      grid.innerHTML = _SYM_LABEL_ICONS.map(ic => {
+        const active = (selected || '') === ic;
+        const cls = active
+          ? 'bg-indigo-600 text-white border-indigo-600'
+          : 'bg-zinc-50 hover:bg-indigo-50 text-zinc-700 border-zinc-200';
+        const inner = ic
+          ? `<span class="material-symbols-outlined text-[15px]">${ic}</span>`
+          : `<span class="text-[8px] font-black">∅</span>`;
+        return `<button type="button" onclick="selectSymLabelIcon('${ic}')" title="${ic || 'Sin ícono'}" class="h-7 rounded border flex items-center justify-center transition-colors ${cls}">${inner}</button>`;
+      }).join('');
+    }
+
+    function selectSymLabelIcon(ic) {
+      const inp = document.getElementById('propLabelIcon');
+      if (inp) inp.value = ic || '';
+      _renderSymLabelIconGrid(ic || '');
+      updatePropLabels();
     }
 
     const _DEFAULT_SYM_LABEL_PRESETS = [
@@ -50080,6 +50417,76 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       _saveSymLabelPresets(list);
       _renderSymLabelPresets();
       if (typeof toast === 'function') toast('Estilos rápidos restaurados', 'info');
+    }
+
+    function exportSymLabelPresetsJson() {
+      const layer = state.layers.find(l => l.id === state.selectedLayerId);
+      const payload = {
+        app: 'ZimaGIS',
+        type: 'label-presets',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        presets: _loadSymLabelPresets(),
+        currentStyle: layer ? _captureCurrentLabelPresetData(layer) : null
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'estilos_etiquetas_zima.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      if (typeof toast === 'function') toast('Estilos de etiqueta exportados (.json)', 'success');
+    }
+
+    function importSymLabelPresetsJson(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          const incoming = Array.isArray(data) ? data : (Array.isArray(data.presets) ? data.presets : []);
+          const existing = _loadSymLabelPresets();
+          let added = 0;
+          incoming.forEach(p => {
+            if (!p || !p.name) return;
+            const id = 'imp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+            existing.push({ ...p, id, isDefault: false, ls: Object.assign({}, p.ls || {}) });
+            added++;
+          });
+          if (added > 0) {
+            _saveSymLabelPresets(existing);
+            _renderSymLabelPresets();
+          }
+          if (data && data.currentStyle) {
+            const layer = state.layers.find(l => l.id === state.selectedLayerId);
+            if (layer && added === 0) {
+              Object.assign(layer, {
+                labelColor: data.currentStyle.labelColor ?? layer.labelColor,
+                labelFont: data.currentStyle.labelFont ?? layer.labelFont,
+                labelSize: data.currentStyle.labelSize ?? layer.labelSize,
+                labelWeight: data.currentStyle.labelWeight ?? layer.labelWeight,
+                labelItalic: data.currentStyle.labelItalic ?? layer.labelItalic,
+                labelBuffer: data.currentStyle.labelBuffer ?? layer.labelBuffer,
+                labelBufferColor: data.currentStyle.labelBufferColor ?? layer.labelBufferColor
+              });
+              layer.labelStyle = Object.assign({}, layer.labelStyle || {}, data.currentStyle.ls || {});
+              _populateSymLabelControls(layer);
+              refreshLayerOnMap(layer);
+              _runLabelDecollision();
+            }
+          }
+          if (typeof toast === 'function') toast(added > 0 ? `${added} estilos importados correctamente` : 'Estilo aplicado desde JSON', 'success');
+        } catch (err) {
+          if (typeof toast === 'function') toast('Archivo JSON inválido: ' + err.message, 'error');
+        } finally {
+          input.value = '';
+        }
+      };
+      reader.readAsText(file);
     }
 
     function applySymLabelPreset(key) {
@@ -50286,8 +50693,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const feats = _getVectorLayerFeatures(layer);
       const firstF = feats.find(f => f && f.properties && !f.properties._netOverlay);
       const raw = (firstF && layer.labelField) ? firstF.properties[layer.labelField] : 'Ejemplo 123';
-      pv.textContent = _formatLabelText(layer, raw, firstF ? firstF.properties : null) || 'Sin texto';
-      if (pv.textContent.includes('\n')) pv.style.whiteSpace = 'pre-line';
+      const txtVal = _formatLabelText(layer, raw, firstF ? firstF.properties : null) || 'Sin texto';
+      pv.innerHTML = _buildLabelInnerHtml(layer, txtVal);
+      if (txtVal.includes('\n')) pv.style.whiteSpace = 'pre-line';
     }
 
     function applySymLblExprFromBuilder() {
@@ -50575,8 +50983,20 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         outsideMargin: Math.max(0, parseFloat(gV('propLabelOutsideMargin', '8')) || 0),
         outsideGap: Math.max(4, parseFloat(gV('propLabelOutsideGap', '16')) || 16),
         maxLabels: Math.max(0, gInt('propLabelMaxLabels', 0)),
+        lineRepeatPx: Math.max(0, parseFloat(gV('propLabelLineRepeatPx', '0')) || 0),
         dedupeText: gC('propLabelDedupeText', false),
         flipUpsideDown: gC('propLabelFlipUpsideDown', false),
+        icon: gV('propLabelIcon', ''),
+        iconPos: gV('propLabelIconPos', 'left'),
+        iconSize: Math.max(0, parseInt(gV('propLabelIconSize', '0'), 10) || 0),
+        iconUseColor: gC('propLabelIconUseColor', false),
+        iconColor: gV('propLabelIconColor', '#4f46e5'),
+        textGrad: gC('propLabelTextGrad', false),
+        textGradColor2: gV('propLabelTextGradColor2', '#4f46e5'),
+        textGradAngle: parseFloat(gV('propLabelTextGradAngle', '90')) || 90,
+        borderGrad: gC('propLabelBorderGrad', false),
+        borderGradColor2: gV('propLabelBorderGradColor2', '#ec4899'),
+        borderGradAngle: parseFloat(gV('propLabelBorderGradAngle', '135')) || 135,
         hiddenValues: fieldChanged ? [] : (Array.isArray(prevLs.hiddenValues) ? prevLs.hiddenValues.slice() : []),
         rules: Array.isArray(prevLs.rules) ? prevLs.rules.slice() : [],
         overrides: (prevLs.overrides && typeof prevLs.overrides === 'object') ? Object.assign({}, prevLs.overrides) : {}
@@ -50724,7 +51144,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         boxShadowColor: '#000000', boxShadowOpacity: 0.35, outlineWidth: 0, outlineColor: '#0f172a', outlineOffset: 2, minWidth: 0,
         padX: 6, padY: 2, rotation: 0, offsetX: 0, offsetY: 0, minZoom: 0, maxZoom: 24, priority: 0,
         zoomRef: 14, zoomScaleMin: 0.45, zoomScaleMax: 3.5, decollidePad: 4, outsideMargin: 8, outsideGap: 16,
-        maxLabels: 0, dedupeText: false, flipUpsideDown: false,
+        maxLabels: 0, lineRepeatPx: 0, dedupeText: false, flipUpsideDown: false,
+        icon: '', iconPos: 'left', iconSize: 0, iconUseColor: false, iconColor: '#4f46e5',
+        textGrad: false, textGradColor2: '#4f46e5', textGradAngle: 90,
+        borderGrad: false, borderGradColor2: '#ec4899', borderGradAngle: 135,
         hiddenValues: []
       };
       _populateSymLabelControls(layer);
@@ -57761,8 +58184,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const mapEl = lMap.getContainer();
         if (!mapEl) return;
         const svgOld = document.getElementById('layoutLabelLeaderSvg');
+        const lineSvgOld = document.getElementById('layoutLabelLineSvg');
         if (!Array.isArray(window._layoutLabelEntries) || !window._layoutLabelEntries.length) {
             if (svgOld) svgOld.innerHTML = '';
+            if (lineSvgOld) lineSvgOld.innerHTML = '';
             return;
         }
         const mapRect = mapEl.getBoundingClientRect();
@@ -65147,6 +65572,13 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     exportLabelsOverlay.id = 'layoutExportLabelsOverlay';
                     exportLabelsOverlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:460;overflow:hidden;';
                     const srcSvg = document.getElementById('layoutLabelLeaderSvg');
+                    const srcLineSvg = document.getElementById('layoutLabelLineSvg');
+                    if (srcLineSvg && srcLineSvg.innerHTML.trim()) {
+                        const lineClone = srcLineSvg.cloneNode(true);
+                        lineClone.removeAttribute('id');
+                        lineClone.style.zIndex = '0';
+                        exportLabelsOverlay.appendChild(lineClone);
+                    }
                     if (srcSvg && srcSvg.innerHTML.trim()) {
                         const svgClone = srcSvg.cloneNode(true);
                         svgClone.removeAttribute('id');
