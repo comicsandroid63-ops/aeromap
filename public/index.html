@@ -75792,12 +75792,111 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     window._calcUndoStack = window._calcUndoStack || [];
     window._calcStatsCache = new Map();
+    window._calcGroupCache = new Map();
+    window._calcColArrCache = new Map();
     window._calcBboxCache = new WeakMap();
     const _CALC_FAV_KEY = 'zima_calc_favorites_v1';
     const _CALC_HIST_KEY = 'zima_calc_history_v1';
 
     function _fcClearCaches() {
         window._calcStatsCache.clear();
+        window._calcGroupCache.clear();
+        window._calcColArrCache.clear();
+    }
+
+    function _fcGetSortedCol(layer, colName) {
+        if (!layer || !layer.geoJson?.features) return [];
+        const key = `${layer.id}::${colName}`;
+        if (window._calcColArrCache.has(key)) return window._calcColArrCache.get(key);
+        const vals = [];
+        for (const f of layer.geoJson.features) {
+            const v = parseFloat(_fcGetProp(f.properties || {}, colName));
+            if (Number.isFinite(v)) vals.push(v);
+        }
+        vals.sort((a, b) => a - b);
+        window._calcColArrCache.set(key, vals);
+        return vals;
+    }
+
+    function _fcGetGroupStats(layer, groupCol, valCol) {
+        const key = `${layer?.id}::${groupCol}::${valCol || ''}`;
+        if (window._calcGroupCache.has(key)) return window._calcGroupCache.get(key);
+        const map = new Map();
+        for (const f of (layer?.geoJson?.features || [])) {
+            const gRaw = _fcGetProp(f.properties || {}, groupCol);
+            const gKey = (gRaw === null || gRaw === undefined) ? 'null' : String(gRaw);
+            if (!map.has(gKey)) map.set(gKey, { count: 0, sum: 0, numCount: 0 });
+            const entry = map.get(gKey);
+            entry.count++;
+            if (valCol) {
+                const v = parseFloat(_fcGetProp(f.properties || {}, valCol));
+                if (Number.isFinite(v)) { entry.sum += v; entry.numCount++; }
+            }
+        }
+        window._calcGroupCache.set(key, map);
+        return map;
+    }
+
+    function _fcParseLocalDate(d) {
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.trim())) {
+            const [yy, mm, dd] = d.trim().split('-').map(Number);
+            return new Date(yy, mm - 1, dd);
+        }
+        return new Date(d || Date.now());
+    }
+
+    function _fcLevenshtein(a, b) {
+        const s1 = _fcStripAccents(a).toLowerCase();
+        const s2 = _fcStripAccents(b).toLowerCase();
+        if (s1 === s2) return 1;
+        const m = s1.length, n = s2.length;
+        if (!m || !n) return 0;
+        const dp = Array.from({ length: n + 1 }, (_, i) => i);
+        for (let i = 1; i <= m; i++) {
+            let prev = i - 1;
+            dp[0] = i;
+            for (let j = 1; j <= n; j++) {
+                const tmp = dp[j];
+                const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+                dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+                prev = tmp;
+            }
+        }
+        return Math.max(0, 1 - dp[n] / Math.max(m, n));
+    }
+
+    function _fcTurfIntersectSafe(f1, f2) {
+        try {
+            const r = turf.intersect(f1, f2);
+            if (r) return r;
+        } catch (_) {}
+        try {
+            return turf.intersect(turf.featureCollection([f1, f2]));
+        } catch (_) { return null; }
+    }
+
+    function _fcReprojectPoint(lon, lat, epsgInput) {
+        let code = String(epsgInput || '3857').trim().toUpperCase();
+        if (!code.includes(':')) code = 'EPSG:' + code;
+        if (typeof window.syncAllCrsToProj4 === 'function') {
+            try { window.syncAllCrsToProj4(); } catch (_) {}
+        }
+        if (typeof proj4 !== 'undefined') {
+            try {
+                if (code === 'EPSG:9377' && !proj4.defs('EPSG:9377')) {
+                    proj4.defs('EPSG:9377', '+proj=tmerc +lat_0=4.0 +lon_0=-73.0 +k=0.9992 +x_0=5000000 +y_0=2000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+                }
+                const pt = proj4('EPSG:4326', code, [lon, lat]);
+                if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) return pt;
+            } catch (_) {}
+        }
+        // Fallback Web Mercator (EPSG:3857)
+        if (code === 'EPSG:3857') {
+            const x = lon * 20037508.34 / 180;
+            const y = Math.log(Math.tan((90 + lat) * Math.PI / 360)) / (Math.PI / 180) * 20037508.34 / 180;
+            return [x, y];
+        }
+        return [lon, lat];
     }
 
     function _fcGetFeatBbox(f) {
@@ -76014,6 +76113,262 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         to_int: (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; },
         to_real: (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; },
         // Column aggregates (computed against current target layer)
+        sum_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).sum,
+        avg_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).avg,
+        min_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).min,
+        max_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).max,
+        median_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).median,
+        stddev_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).stddev,
+        count_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).count,
+        mode_col: (col) => {
+            const l = window.__fcActiveLayer;
+            const counts = new Map();
+            let bestVal = null, bestCnt = 0;
+            for (const f of (l?.geoJson?.features || [])) {
+                const v = _fcGetProp(f.properties || {}, col);
+                if (v === null || v === undefined || v === '') continue;
+                const k = String(v);
+                const c = (counts.get(k) || 0) + 1;
+                counts.set(k, c);
+                if (c > bestCnt) { bestCnt = c; bestVal = v; }
+            }
+            return bestVal;
+        },
+        unique_count_col: (col) => {
+            const l = window.__fcActiveLayer;
+            const s = new Set();
+            for (const f of (l?.geoJson?.features || [])) {
+                const v = _fcGetProp(f.properties || {}, col);
+                if (v !== null && v !== undefined && v !== '') s.add(String(v));
+            }
+            return s.size;
+        },
+        percentile_col: (col, p = 50) => {
+            const arr = _fcGetSortedCol(window.__fcActiveLayer, col);
+            if (!arr.length) return 0;
+            const pos = (Math.max(0, Math.min(100, Number(p))) / 100) * (arr.length - 1);
+            const lo = Math.floor(pos), hi = Math.ceil(pos);
+            return arr[lo] + (arr[hi] - arr[lo]) * (pos - lo);
+        },
+        rank_col: (col, desc = true) => {
+            const arr = _fcGetSortedCol(window.__fcActiveLayer, col);
+            const cur = parseFloat(_fcGetProp(window.__fcActiveProps, col));
+            if (!arr.length || !Number.isFinite(cur)) return null;
+            if (desc) {
+                for (let i = arr.length - 1; i >= 0; i--) { if (cur >= arr[i]) return arr.length - i; }
+                return arr.length;
+            }
+            for (let i = 0; i < arr.length; i++) { if (cur <= arr[i]) return i + 1; }
+            return arr.length;
+        },
+        quantile_class: (col, k = 4) => {
+            const n = Math.max(2, parseInt(k, 10) || 4);
+            const arr = _fcGetSortedCol(window.__fcActiveLayer, col);
+            const cur = parseFloat(_fcGetProp(window.__fcActiveProps, col));
+            if (!arr.length || !Number.isFinite(cur)) return null;
+            for (let c = 1; c < n; c++) {
+                const pos = (c / n) * (arr.length - 1);
+                const th = arr[Math.floor(pos)] + (arr[Math.ceil(pos)] - arr[Math.floor(pos)]) * (pos - Math.floor(pos));
+                if (cur <= th) return c;
+            }
+            return n;
+        },
+        group_count: (groupCol) => {
+            const map = _fcGetGroupStats(window.__fcActiveLayer, groupCol, null);
+            const gRaw = _fcGetProp(window.__fcActiveProps, groupCol);
+            const gKey = (gRaw === null || gRaw === undefined) ? 'null' : String(gRaw);
+            return map.get(gKey)?.count || 0;
+        },
+        group_sum: (groupCol, valCol) => {
+            const map = _fcGetGroupStats(window.__fcActiveLayer, groupCol, valCol);
+            const gRaw = _fcGetProp(window.__fcActiveProps, groupCol);
+            const gKey = (gRaw === null || gRaw === undefined) ? 'null' : String(gRaw);
+            return map.get(gKey)?.sum || 0;
+        },
+        group_avg: (groupCol, valCol) => {
+            const map = _fcGetGroupStats(window.__fcActiveLayer, groupCol, valCol);
+            const gRaw = _fcGetProp(window.__fcActiveProps, groupCol);
+            const gKey = (gRaw === null || gRaw === undefined) ? 'null' : String(gRaw);
+            const e = map.get(gKey);
+            return (e && e.numCount) ? e.sum / e.numCount : 0;
+        },
+        // Extra math & unit converters
+        asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
+        log10: Math.log10, ln: Math.log, sign: Math.sign, trunc: Math.trunc,
+        rand: () => Math.random(),
+        uuid: () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }),
+        scale_range: (x, inMin, inMax, outMin = 0, outMax = 1) => {
+            const span = Number(inMax) - Number(inMin);
+            if (!span) return Number(outMin);
+            return Number(outMin) + ((Number(x) - Number(inMin)) / span) * (Number(outMax) - Number(outMin));
+        },
+        format_num: (n, dec = 2, locale = 'es-CO') => {
+            const num = Number(n);
+            if (!Number.isFinite(num)) return '';
+            const d = Math.max(0, parseInt(dec, 10) || 0);
+            return num.toLocaleString(locale || 'es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
+        },
+        deg_to_dms: (coord, axis = '') => {
+            const v = Number(coord);
+            if (!Number.isFinite(v)) return '';
+            const abs = Math.abs(v);
+            const deg = Math.floor(abs);
+            const minF = (abs - deg) * 60;
+            const min = Math.floor(minF);
+            const sec = ((minF - min) * 60).toFixed(1);
+            const hemi = axis === 'lat' ? (v >= 0 ? 'N' : 'S') : (axis === 'lon' ? (v >= 0 ? 'E' : 'W') : '');
+            return `${deg}°${String(min).padStart(2, '0')}'${String(sec).padStart(4, '0')}"${hemi}`;
+        },
+        m2_to_acres: (v) => Number(v) / 4046.8564224,
+        m2_to_ha: (v) => Number(v) / 10000,
+        m2_to_km2: (v) => Number(v) / 1e6,
+        m_to_ft: (v) => Number(v) * 3.280839895,
+        m_to_mi: (v) => Number(v) / 1609.344,
+        // Extra text, similarity, JSON & hash
+        split_get: (txt, sep = ',', idx = 0) => {
+            const parts = String(txt ?? '').split(String(sep));
+            const i = parseInt(idx, 10) || 0;
+            return parts[i < 0 ? parts.length + i : i] ?? '';
+        },
+        word_count: (txt) => {
+            const t = String(txt ?? '').trim();
+            return t ? t.split(/\s+/).length : 0;
+        },
+        reverse: (txt) => Array.from(String(txt ?? '')).reverse().join(''),
+        repeat: (txt, n = 1) => String(txt ?? '').repeat(Math.max(0, Math.min(200, parseInt(n, 10) || 0))),
+        similarity: (a, b) => Math.round(_fcLevenshtein(a, b) * 1000) / 1000,
+        json_get: (objOrStr, path) => {
+            try {
+                let obj = typeof objOrStr === 'string' ? JSON.parse(objOrStr) : objOrStr;
+                for (const key of String(path || '').split('.')) {
+                    if (obj === null || obj === undefined) return null;
+                    obj = obj[key];
+                }
+                return obj === undefined ? null : obj;
+            } catch (_) { return null; }
+        },
+        hash: (txt) => {
+            const s = String(txt ?? '');
+            let h = 2166136261;
+            for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return (h >>> 0).toString(16).padStart(8, '0');
+        },
+        // Extra date functions
+        datediff_months: (d1, d2) => {
+            const a = _fcParseLocalDate(d1), b = _fcParseLocalDate(d2);
+            return (a.getFullYear() - b.getFullYear()) * 12 + (a.getMonth() - b.getMonth());
+        },
+        datediff_years: (d1, d2) => {
+            const a = _fcParseLocalDate(d1), b = _fcParseLocalDate(d2);
+            let yrs = a.getFullYear() - b.getFullYear();
+            const m = a.getMonth() - b.getMonth();
+            if (m < 0 || (m === 0 && a.getDate() < b.getDate())) yrs--;
+            return yrs;
+        },
+        age: (d) => {
+            const now = new Date(), b = _fcParseLocalDate(d);
+            if (isNaN(b.getTime())) return null;
+            let yrs = now.getFullYear() - b.getFullYear();
+            const m = now.getMonth() - b.getMonth();
+            if (m < 0 || (m === 0 && now.getDate() < b.getDate())) yrs--;
+            return yrs;
+        },
+        weekday: (d) => {
+            const day = _fcParseLocalDate(d).getDay();
+            return day === 0 ? 7 : day; // 1=Lun .. 7=Dom
+        },
+        weekday_name: (d) => ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][_fcParseLocalDate(d).getDay()] || '',
+        quarter: (d) => Math.floor(_fcParseLocalDate(d).getMonth() / 3) + 1,
+        week_of_year: (d) => {
+            const dt = _fcParseLocalDate(d);
+            const t = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+            const dayNum = t.getDay() || 7;
+            t.setDate(t.getDate() + 4 - dayNum);
+            const yearStart = new Date(t.getFullYear(), 0, 1);
+            return Math.ceil((((t - yearStart) / 86400000) + 1) / 7);
+        },
+        is_leap_year: (y) => {
+            const yr = Number(y);
+            return (yr % 4 === 0 && yr % 100 !== 0) || (yr % 400 === 0);
+        },
+        // Extra geometry/spatial helpers
+        distance_between: (x1, y1, x2, y2) => {
+            try { return Math.round(turf.distance([Number(x1), Number(y1)], [Number(x2), Number(y2)], { units: 'meters' }) * 100) / 100; } catch (_) { return null; }
+        },
+        reproject_xy: (epsg = '3857') => {
+            const cur = window.__fcActiveFeature;
+            if (!cur?.geometry) return '';
+            let c = [0, 0];
+            try { c = cur.geometry.type === 'Point' ? cur.geometry.coordinates : turf.centroid(cur).geometry.coordinates; } catch (_) {}
+            const pt = _fcReprojectPoint(c[0], c[1], epsg);
+            return `${pt[0].toFixed(2)}, ${pt[1].toFixed(2)}`;
+        },
+        reproject_x: (epsg = '3857') => {
+            const cur = window.__fcActiveFeature;
+            if (!cur?.geometry) return null;
+            let c = [0, 0];
+            try { c = cur.geometry.type === 'Point' ? cur.geometry.coordinates : turf.centroid(cur).geometry.coordinates; } catch (_) {}
+            return Math.round(_fcReprojectPoint(c[0], c[1], epsg)[0] * 100) / 100;
+        },
+        reproject_y: (epsg = '3857') => {
+            const cur = window.__fcActiveFeature;
+            if (!cur?.geometry) return null;
+            let c = [0, 0];
+            try { c = cur.geometry.type === 'Point' ? cur.geometry.coordinates : turf.centroid(cur).geometry.coordinates; } catch (_) {}
+            return Math.round(_fcReprojectPoint(c[0], c[1], epsg)[1] * 100) / 100;
+        },
+        area_overlap: (layerName) => {
+            const cur = window.__fcActiveFeature;
+            const other = _fcFindOtherLayer(layerName);
+            if (!cur?.geometry || !other?.geoJson?.features) return 0;
+            const bbA = _fcGetFeatBbox(cur);
+            let total = 0;
+            for (const o of other.geoJson.features) {
+                if (!o?.geometry || !_fcBboxOverlap(bbA, _fcGetFeatBbox(o))) continue;
+                const inter = _fcTurfIntersectSafe(cur, o);
+                if (inter) { try { total += turf.area(inter) || 0; } catch (_) {} }
+            }
+            return Math.round(total * 100) / 100;
+        },
+        pct_overlap: (layerName) => {
+            const cur = window.__fcActiveFeature;
+            if (!cur?.geometry) return 0;
+            let a = 0;
+            try { a = turf.area(cur) || 0; } catch (_) {}
+            if (a <= 0) return 0;
+            const ov = _CALC_HELPERS.area_overlap(layerName);
+            return Math.min(100, Math.round((ov / a) * 10000) / 100);
+        },
+        nearest_edge_distance: (layerName) => {
+            const cur = window.__fcActiveFeature;
+            const other = _fcFindOtherLayer(layerName);
+            if (!cur?.geometry || !other?.geoJson?.features?.length) return null;
+            let cA = null;
+            try { cA = cur.geometry.type === 'Point' ? cur : turf.pointOnFeature(cur); } catch (_) { return null; }
+            let best = Infinity;
+            for (const o of other.geoJson.features) {
+                if (!o?.geometry) continue;
+                try {
+                    const og = o.geometry.type;
+                    if (og === 'Point') {
+                        const d = turf.distance(cA, o, { units: 'meters' });
+                        if (d < best) best = d;
+                    } else if (og === 'LineString' || og === 'MultiLineString') {
+                        const d = turf.pointToLineDistance(cA, o, { units: 'meters' });
+                        if (d < best) best = d;
+                    } else if (og === 'Polygon' || og === 'MultiPolygon') {
+                        if (turf.booleanPointInPolygon(cA, o)) return 0;
+                        const ln = turf.polygonToLine(o);
+                        const lines = ln.type === 'FeatureCollection' ? ln.features : [ln];
+                        for (const lf of lines) {
+                            const d = turf.pointToLineDistance(cA, lf, { units: 'meters' });
+                            if (d < best) best = d;
+                        }
+                    }
+                } catch (_) {}
+            }
+            return Number.isFinite(best) ? Math.round(best * 100) / 100 : null;
+        },
         sum_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).sum,
         avg_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).avg,
         min_col: (col) => _fcGetColStats(window.__fcActiveLayer, col).min,
@@ -76468,18 +76823,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         let processed = translated.code;
 
         // Lazy geometry computation (only calculates what the formula actually uses)
-        const needsArea = /\$area|\$compactness/i.test(processed);
-        const needsLen = /\$perimeter|\$length|\$compactness/i.test(processed);
+        const needsArea = /\$area|\$compactness|\$convex_hull_ratio/i.test(processed);
+        const needsLen = /\$perimeter|\$length|\$compactness|\$sinuosity/i.test(processed);
         const needsVerts = /\$vertices/i.test(processed);
         const needsXY = /\$x(?!_)|\$y(?!_)/i.test(processed);
-        const needsBbox = /\$x_min|\$y_min|\$x_max|\$y_max|\$bbox_w|\$bbox_h/i.test(processed);
+        const needsPOS = /\$point_on_surface/i.test(processed);
+        const needsBbox = /\$x_min|\$y_min|\$x_max|\$y_max|\$bbox_w|\$bbox_h|\$aspect_ratio/i.test(processed);
         const needsAz = /\$azimuth|\$bearing/i.test(processed);
+        const needsSin = /\$sinuosity/i.test(processed);
+        const needsHull = /\$convex_hull_ratio/i.test(processed);
         const needsParts = /\$parts|\$hole_count/i.test(processed);
         const needsValid = /\$is_valid/i.test(processed);
 
-        let areaM2 = 0, lenM = 0, verts = 0, cx = 0, cy = 0;
+        let areaM2 = 0, lenM = 0, verts = 0, cx = 0, cy = 0, posX = 0, posY = 0;
         let xMin = 0, yMin = 0, xMax = 0, yMax = 0, bboxW = 0, bboxH = 0;
-        let azimuth = 0, parts = 0, holes = 0, isValid = false;
+        let azimuth = 0, sinuosity = 1, hullRatio = 0, parts = 0, holes = 0, isValid = false;
 
         if (f?.geometry) {
             const gt = f.geometry.type || '';
@@ -76493,6 +76851,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     cx = c[0] || 0; cy = c[1] || 0;
                 } catch (_) {}
             }
+            if (needsPOS) {
+                try {
+                    const pt = gt === 'Point' ? coords : turf.pointOnFeature(f).geometry.coordinates;
+                    posX = pt[0] || 0; posY = pt[1] || 0;
+                } catch (_) {}
+            }
             if (needsBbox) {
                 const bb = _fcGetFeatBbox(f);
                 if (bb) {
@@ -76503,13 +76867,26 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     } catch (_) {}
                 }
             }
-            if (needsAz) {
+            if (needsAz || needsSin) {
                 try {
                     const line = gt === 'LineString' ? coords : (gt === 'MultiLineString' ? coords[0] : null);
                     if (line && line.length >= 2) {
-                        const b = turf.bearing(line[0], line[line.length - 1]);
-                        azimuth = (b + 360) % 360;
+                        if (needsAz) {
+                            const b = turf.bearing(line[0], line[line.length - 1]);
+                            azimuth = (b + 360) % 360;
+                        }
+                        if (needsSin) {
+                            const straight = turf.distance(line[0], line[line.length - 1], { units: 'meters' }) || 0;
+                            sinuosity = straight > 0 ? lenM / straight : 1;
+                        }
                     }
+                } catch (_) {}
+            }
+            if (needsHull && areaM2 > 0) {
+                try {
+                    const ch = turf.convex(f);
+                    const chArea = ch ? (turf.area(ch) || 0) : 0;
+                    hullRatio = chArea > 0 ? Math.min(1, areaM2 / chArea) : 0;
                 } catch (_) {}
             }
             if (needsParts) {
@@ -76523,8 +76900,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
         }
         const compactness = (areaM2 > 0 && lenM > 0) ? Math.min(1, (4 * Math.PI * areaM2) / (lenM * lenM)) : 0;
+        const aspectRatio = bboxH > 0 ? bboxW / bboxH : 0;
 
         processed = processed
+            .replace(/\$point_on_surface_x/gi, String(posX))
+            .replace(/\$point_on_surface_y/gi, String(posY))
+            .replace(/\$convex_hull_ratio/gi, String(hullRatio))
+            .replace(/\$aspect_ratio/gi, String(aspectRatio))
+            .replace(/\$sinuosity/gi, String(sinuosity))
             .replace(/\$area_km2/gi, String(areaM2 / 1e6))
             .replace(/\$area_ha/gi, String(areaM2 / 10000))
             .replace(/\$area/gi, String(areaM2))
@@ -76585,29 +76968,46 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const geo = [
             ['$area (m²)', '$area'], ['$area_ha (ha)', '$area_ha'], ['$area_km2 (km²)', '$area_km2'],
             ['$perimeter (m)', '$perimeter'], ['$length_km (km)', '$length_km'], ['$compactness (0-1)', '$compactness'],
+            ['$convex_hull_ratio', '$convex_hull_ratio'], ['$aspect_ratio', '$aspect_ratio'], ['$sinuosity', '$sinuosity'],
+            ['$point_on_surface_x', '$point_on_surface_x'], ['$point_on_surface_y', '$point_on_surface_y'],
             ['$vertices', '$vertices'], ['$parts', '$parts'], ['$hole_count', '$hole_count'], ['$is_valid', '$is_valid'],
-            ['$x / $y', '$x'], ['$bbox_w / $bbox_h', '$bbox_w'], ['$x_min / $y_min', '$x_min'], ['$azimuth (°)', '$azimuth'], ['$id', '$id']
+            ['$x / $y', '$x'], ['$bbox_w / $bbox_h', '$bbox_w'], ['$x_min / $y_min', '$x_min'], ['$azimuth (°)', '$azimuth'],
+            ['reproject_xy("9377")', `reproject_xy(${q('9377')})`], ['deg_to_dms($y,"lat")', `deg_to_dms($y${sep}${q('lat')})`], ['$id', '$id']
         ];
         const stats = [
             ['sum_col("COL")', `sum_col(${q('COL')})`], ['avg_col("COL")', `avg_col(${q('COL')})`],
             ['min_col("COL")', `min_col(${q('COL')})`], ['max_col("COL")', `max_col(${q('COL')})`],
             ['median_col("COL")', `median_col(${q('COL')})`], ['stddev_col("COL")', `stddev_col(${q('COL')})`],
-            ['count_col("COL")', `count_col(${q('COL')})`], ['pct_of_total("COL")', `pct_of_total(${q('COL')})`], ['z_score("COL")', `z_score(${q('COL')})`]
+            ['count_col("COL")', `count_col(${q('COL')})`], ['mode_col("COL")', `mode_col(${q('COL')})`],
+            ['unique_count_col', `unique_count_col(${q('COL')})`], ['rank_col("COL")', `rank_col(${q('COL')})`],
+            ['percentile_col(c,75)', `percentile_col(${q('COL')}${sep}75)`], ['quantile_class(c,4)', `quantile_class(${q('COL')}${sep}4)`],
+            ['group_sum(g,v)', `group_sum(${q('GRUPO')}${sep}${q('VALOR')})`], ['group_avg(g,v)', `group_avg(${q('GRUPO')}${sep}${q('VALOR')})`],
+            ['group_count(g)', `group_count(${q('GRUPO')})`], ['pct_of_total("COL")', `pct_of_total(${q('COL')})`], ['z_score("COL")', `z_score(${q('COL')})`]
         ];
         const spatial = [
             ['intersects_layer("CAPA")', `intersects_layer(${q('CAPA')})`],
             ['within_layer("CAPA")', `within_layer(${q('CAPA')})`],
             ['count_within("CAPA")', `count_within(${q('CAPA')})`],
+            ['area_overlap("CAPA")', `area_overlap(${q('CAPA')})`],
+            ['pct_overlap("CAPA")', `pct_overlap(${q('CAPA')})`],
             ['distance_to("CAPA")', `distance_to(${q('CAPA')})`],
-            ['nearest_attr("CAPA","COL")', `nearest_attr(${q('CAPA')}${sep}${q('COL')})`]
+            ['nearest_edge_distance', `nearest_edge_distance(${q('CAPA')})`],
+            ['nearest_attr("CAPA","COL")', `nearest_attr(${q('CAPA')}${sep}${q('COL')})`],
+            ['distance_between', `distance_between($x${sep}$y${sep}-74.08${sep}4.71)`]
         ];
         const dates = isExcel
-            ? [['HOY()', 'HOY()'], ['AHORA()', 'AHORA()'], ['AÑO(d)', 'AÑO(HOY())'], ['MES(d)', 'MES(HOY())'], ['DIA(d)', 'DIA(HOY())'], ['SI.ERROR(a;b)', 'SI.ERROR(; 0)']]
-            : [['today()', 'today()'], ['now()', 'now()'], ['year(d)', 'year(today())'], ['month(d)', 'month(today())'], ['datediff_days(a,b)', `datediff_days(today()${sep}${q('2025-01-01')})`], ['dateadd_days(d,n)', `dateadd_days(today()${sep}30)`], ['format_date(d,fmt)', `format_date(today()${sep}${q('DD/MM/YYYY')})`]];
+            ? [['HOY()', 'HOY()'], ['AHORA()', 'AHORA()'], ['AÑO(d)', 'AÑO(HOY())'], ['MES(d)', 'MES(HOY())'], ['DIA(d)', 'DIA(HOY())'], ['quarter(d)', 'quarter(HOY())'], ['SI.ERROR(a;b)', 'SI.ERROR(; 0)']]
+            : [['today()', 'today()'], ['now()', 'now()'], ['year(d)', 'year(today())'], ['month(d)', 'month(today())'], ['datediff_days(a,b)', `datediff_days(today()${sep}${q('2025-01-01')})`], ['datediff_months', `datediff_months(today()${sep}${q('2025-01-01')})`], ['datediff_years', `datediff_years(today()${sep}${q('2020-01-01')})`], ['age(fecha)', `age(${q('2000-01-01')})`], ['weekday(d)', 'weekday(today())'], ['quarter(d)', 'quarter(today())'], ['week_of_year(d)', 'week_of_year(today())'], ['is_leap_year(y)', 'is_leap_year(2024)'], ['dateadd_days(d,n)', `dateadd_days(today()${sep}30)`], ['format_date(d,fmt)', `format_date(today()${sep}${q('DD/MM/YYYY')})`]];
         const regex = [
             ['regex_test(x,pat)', `regex_test(${sep}${q('^[A-Z]')})`],
             ['regex_extract(x,pat)', `regex_extract(${sep}${q('(\\d+)')}${sep}1)`],
             ['regex_replace(x,p,r)', `regex_replace(${sep}${q('\\s+')}${sep}${q('_')})`],
+            ['split_get(x,sep,i)', `split_get(${sep}${q('-')}${sep}0)`],
+            ['word_count(x)', 'word_count()'], ['reverse(x)', 'reverse()'], ['repeat(x,n)', `repeat(${sep}2)`],
+            ['similarity(a,b)', `similarity(${sep}${q('')})`], ['json_get(x,"a.b")', `json_get(${sep}${q('a.b')})`],
+            ['hash(x)', 'hash()'], ['uuid()', 'uuid()'], ['format_num(n,2)', `format_num(${sep}2)`],
+            ['scale_range(x,0,100)', `scale_range(${sep}0${sep}100${sep}0${sep}1)`],
+            ['m2_to_acres(x)', 'm2_to_acres($area)'], ['m_to_ft(x)', 'm_to_ft($length)'],
             ['coalesce(a,b)', `coalesce(${sep}${q('N/A')})`]
         ];
         return [
@@ -76678,7 +77078,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         (layer.geoJson?.features || []).slice(0, 50).forEach(f => {
             Object.keys(f.properties || {}).forEach(k => { if (!k.startsWith('_')) fields.add(k); });
         });
-        const geomVars = ['$area', '$area_ha', '$area_km2', '$perimeter', '$length', '$length_km', '$compactness', '$vertices', '$parts', '$hole_count', '$is_valid', '$x', '$y', '$bbox_w', '$bbox_h', '$azimuth', '$id'];
+        const geomVars = ['$area', '$area_ha', '$area_km2', '$perimeter', '$length', '$length_km', '$compactness', '$convex_hull_ratio', '$aspect_ratio', '$sinuosity', '$point_on_surface_x', '$point_on_surface_y', '$vertices', '$parts', '$hole_count', '$is_valid', '$x', '$y', '$bbox_w', '$bbox_h', '$azimuth', '$id'];
         const pool = trigger === '$' ? geomVars : Array.from(fields);
         const matches = pool.filter(x => x.toLowerCase().includes(prefix)).slice(0, 12);
         if (!matches.length) { pop.style.display = 'none'; return; }
