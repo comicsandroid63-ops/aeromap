@@ -7740,10 +7740,10 @@
                  <div class="flex flex-col gap-1 min-w-0">
                     <label class="text-[9px] font-black text-zinc-400 uppercase tracking-widest whitespace-nowrap">Operación</label>
                     <select id="calcUpdateMode" onchange="toggleCalcNameInput()" class="w-full min-w-0 bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-bold text-zinc-800 focus:ring-2 focus:ring-emerald-500/20 outline-none">
-                        <option value="create">Nueva columna</option>
+                        <option value="create">Agregar columna</option>
                         <option value="update">Actualizar columna</option>
+                        <option value="filter_layer">Crear nueva capa (Filtrar)</option>
                         <option value="select">Seleccionar</option>
-                        <option value="filter_layer">Filtrar → Nueva capa</option>
                         <option value="delete_rows">Eliminar filas</option>
                         <option value="rename_col">Renombrar columna</option>
                         <option value="duplicate_col">Duplicar columna</option>
@@ -7769,10 +7769,15 @@
                 </div>
             </div>
             <div class="flex items-center justify-between gap-2 flex-wrap -mt-1.5">
-                <label id="calcVirtualWrap" class="inline-flex items-center gap-1.5 text-[10px] font-bold text-indigo-700 cursor-pointer bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200/70">
-                    <input type="checkbox" id="calcIsVirtualChk" class="accent-indigo-600 rounded">
-                    <span>Campo virtual (auto-recalcular en vivo)</span>
-                </label>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <label id="calcVirtualWrap" class="inline-flex items-center gap-1.5 text-[10px] font-bold text-indigo-700 cursor-pointer bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200/70">
+                        <input type="checkbox" id="calcIsVirtualChk" class="accent-indigo-600 rounded">
+                        <span>Campo virtual (auto-recalcular)</span>
+                    </label>
+                    <button type="button" id="calcSwitchFilterBtn" onclick="document.getElementById('calcUpdateMode').value='filter_layer'; toggleCalcNameInput();" style="display:none;" class="px-2 py-1 rounded-lg text-[9px] font-black bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 transition-all">
+                        ¿Crear como capa nueva? Clic aquí
+                    </button>
+                </div>
                 <div class="flex items-center gap-1 flex-wrap">
                     <button type="button" onclick="toggleCalcNlPanel()" class="px-2 py-1 rounded-lg text-[9px] font-black uppercase bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 flex items-center gap-1">
                         <span class="material-symbols-outlined text-[13px]">auto_awesome</span> Texto→Fórmula
@@ -77824,6 +77829,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             return;
         }
 
+        const modeNow = document.getElementById('calcUpdateMode')?.value;
+        const swBtn = document.getElementById('calcSwitchFilterBtn');
+        if (swBtn) {
+            const looksFilter = /==|!=|<>|\bILIKE\b|\bLIKE\b|\bIN\s*\(|\s=\s/i.test(expr);
+            swBtn.style.display = (modeNow === 'create' && looksFilter) ? 'inline-flex' : 'none';
+        }
         try {
             const result = _evalCalcExpression(expr, f, idx, undefined, layer);
             $preview.textContent = (result !== null && typeof result === 'object') ? JSON.stringify(result) : String(result);
@@ -77956,12 +77967,40 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (i > 0 && i % 250 === 0) await new Promise(r => setTimeout(r, 0));
                 }
                 if (!kept.length) return toast('Ningún elemento cumplió la condición.', 'warning');
-                await addVectorLayer({ type: 'FeatureCollection', features: kept }, name || `Filtrado_${layer.name}`, {
-                    isPoints: layer.isPoints, color: layer.color || '#10b981', fillOpacity: layer.fillOpacity ?? 1, strokeWidth: layer.strokeWidth ?? 2
-                });
-                _pushCalcHistory(window._calcActiveLang || 'js', expression, `Filtrar→${name}`);
+                const newName = name || `Filtrado_${layer.name}`;
+                // Pick a distinct color so the new filtered layer stands out over its source layer
+                const filterPalette = ['#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#ef4444'];
+                const distinctColor = filterPalette.find(c => c.toLowerCase() !== String(layer.color || '').toLowerCase()) || '#10b981';
+                const prevScope = window._advScopeCtx;
+                window._advScopeCtx = null;
+                let createdLayer = null;
+                try {
+                    createdLayer = await addVectorLayer({ type: 'FeatureCollection', features: kept }, newName, {
+                        isPoints: layer.isPoints,
+                        color: distinctColor,
+                        strokeColor: '#111827',
+                        fillOpacity: 0.9,
+                        strokeWidth: 2.5,
+                        _skipAutoClassDetection: true,
+                        _skipAdvScope: true
+                    });
+                } finally {
+                    window._advScopeCtx = prevScope;
+                }
+                if (!createdLayer) {
+                    createdLayer = state.layers[0];
+                }
+                if (typeof updateLayersSidebar === 'function') updateLayersSidebar();
+                if (createdLayer?.mapLayer) {
+                    try {
+                        if (typeof createdLayer.mapLayer.bringToFront === 'function') createdLayer.mapLayer.bringToFront();
+                        const b = createdLayer.mapLayer.getBounds?.();
+                        if (b && b.isValid && b.isValid() && state.map) state.map.fitBounds(b.pad(0.25));
+                    } catch (_) {}
+                }
+                _pushCalcHistory(window._calcActiveLang || 'js', expression, `Filtrar→${newName}`);
                 closeCalculatedFieldModal();
-                toast(`Nueva capa creada con ${kept.length} elementos.`, 'success');
+                toast(`Nueva capa "${newName}" creada con ${kept.length} elemento(s).`, 'success');
                 return;
             }
 
