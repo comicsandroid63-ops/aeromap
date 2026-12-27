@@ -12924,8 +12924,11 @@
 
         <!-- Modos de Visualización -->
         <div class="p-2 rounded-xl bg-white border border-zinc-200/80 space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-[7.5px] font-black text-zinc-400 uppercase tracking-widest">Modo de Visualización</span>
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[7.5px] font-black text-zinc-400 uppercase tracking-widest">Modo de Visualización</span>
+              <span id="symLabelGeomBadge" class="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[6.5px] font-black text-zinc-600 uppercase">Capa</span>
+            </div>
             <span id="symLabelModeBadge" class="text-[7px] font-bold text-indigo-600 uppercase">Siempre</span>
           </div>
           <input type="hidden" id="propLabelDisplayMode" value="always" />
@@ -12943,23 +12946,15 @@
             <button type="button" data-mode="curve_line" onclick="setSymLabelDisplayMode('curve_line')" class="py-1.5 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-black transition-colors">Curva línea</button>
           </div>
           <div id="symLabelCurveWrap" style="display:none;" class="pt-1.5 mt-1 border-t border-zinc-100 space-y-1.5">
-            <div class="grid grid-cols-2 gap-1.5 items-center">
-              <div>
-                <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Trazado curvo</label>
-                <select id="propLabelCurveMode" onchange="updatePropLabels()" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1 py-0.5 text-[7.5px] font-bold outline-none">
-                  <option value="arc">Arco / Línea</option>
-                  <option value="border">Borde polígono</option>
-                </select>
-              </div>
-              <div>
-                <label class="text-[6.5px] font-bold text-zinc-500 uppercase block">Repetir (px, 0=1)</label>
-                <input type="number" id="propLabelLineRepeatPxInline" min="0" max="2000" step="20" value="0" oninput="const el=document.getElementById('propLabelLineRepeatPx');if(el)el.value=this.value;updatePropLabels();" class="w-full text-right bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8px] font-bold outline-none" />
-              </div>
+            <div id="symLabelCurveRepeatRow" class="flex items-center justify-between gap-2">
+              <label class="text-[6.5px] font-bold text-zinc-500 uppercase">Repetir en línea (px, 0=1)</label>
+              <input type="number" id="propLabelLineRepeatPxInline" min="0" max="2000" step="20" value="0" oninput="const el=document.getElementById('propLabelLineRepeatPx');if(el)el.value=this.value;updatePropLabels();" class="w-16 text-right bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8px] font-bold outline-none" />
             </div>
-            <div>
+            <div id="symLabelCurveArcRow">
               <label class="text-[6.5px] font-bold text-zinc-500 uppercase flex justify-between"><span>Curvatura del arco</span><span id="labelCurveAmtVal">40%</span></label>
               <input type="range" id="propLabelCurveAmount" min="-100" max="100" step="5" value="40" oninput="const s=document.getElementById('labelCurveAmtVal');if(s)s.textContent=this.value+'%';updatePropLabels();" class="w-full accent-indigo-600 h-1.5" />
             </div>
+            <input type="hidden" id="propLabelCurveMode" value="arc" />
           </div>
           <button type="button" id="btnToggleDragLabels" onclick="toggleDragLabelsMode()" class="w-full mt-1 py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-zinc-700 text-[7.5px] font-black flex items-center justify-center gap-1 transition-colors" title="Permite arrastrar manualmente cualquier etiqueta en el mapa y guarda su desplazamiento exacto">
             <span class="material-symbols-outlined text-[13px]">pan_tool</span>
@@ -35952,7 +35947,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const seenLineTexts = new Set();
             let lineCount = 0;
 
-            const _emitCurvedPathText = (d, totalLen, effL, ls, escTxt, repeatPx, maxLbl) => {
+            const _emitCurvedPathText = (d, totalLen, effL, ls, escTxt, repeatPx, maxLbl, overrideSize) => {
                 if (totalLen < 12) return;
                 if (maxLbl > 0 && lineCount >= maxLbl) return;
                 let fillVal = effL.labelColor || '#0f172a';
@@ -35966,13 +35961,14 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     defs.push(`<linearGradient id="${gId}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0%" stop-color="${effL.labelColor || '#0f172a'}"/><stop offset="100%" stop-color="${ls.textGradColor2 || '#4f46e5'}"/></linearGradient>`);
                     fillVal = `url(#${gId})`;
                 }
-                const fSize = Number(effL.labelSize) || 11;
+                const fSize = overrideSize ? Math.max(4.5, overrideSize) : (Number(effL.labelSize) || 11);
                 const fFam = _escHtmlLbl(effL.labelFont || 'Inter');
                 const fWeight = ls.weightNum || (effL.labelWeight === 'bold' ? '700' : '400');
                 const fStyle = effL.labelItalic ? 'italic' : 'normal';
                 const fTrack = parseFloat(ls.letterSpacing || 0) || 0;
                 const op = Number.isFinite(Number(ls.opacity)) ? Math.max(0, Math.min(1, Number(ls.opacity))) : 1;
-                const haloStroke = ls.halo ? `stroke="${ls.haloColor || '#ffffff'}" stroke-width="${Math.max(1, (parseFloat(ls.haloWidth ?? 2) || 2) * 1.4)}" stroke-linejoin="round" paint-order="stroke"` : '';
+                const haloW = ls.halo ? Math.min(fSize * 0.28, Math.max(0.8, (parseFloat(ls.haloWidth ?? 2) || 2) * 1.1)) : 0;
+                const haloStroke = ls.halo ? `stroke="${ls.haloColor || '#ffffff'}" stroke-width="${haloW.toFixed(1)}" stroke-linejoin="round" paint-order="stroke"` : '';
                 const pid = `${lineSvgId}_p_${pathIdx++}`;
                 defs.push(`<path id="${pid}" d="${d}" />`);
 
@@ -35988,19 +35984,40 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     offsets.push('50%');
                     lineCount++;
                 }
-                const innerPaths = offsets.map(off => `<text font-family="'${fFam}',sans-serif" font-size="${fSize}" font-weight="${fWeight}" font-style="${fStyle}" fill="${fillVal}" opacity="${op.toFixed(2)}" letter-spacing="${fTrack}px" dominant-baseline="central" ${haloStroke}><textPath href="#${pid}" startOffset="${off}" text-anchor="middle">${escTxt}</textPath></text>`).join('');
+                const innerPaths = offsets.map(off => `<text font-family="'${fFam}',sans-serif" font-size="${fSize.toFixed(1)}" font-weight="${fWeight}" font-style="${fStyle}" fill="${fillVal}" opacity="${op.toFixed(2)}" letter-spacing="${fTrack}px" dominant-baseline="central" ${haloStroke}><textPath href="#${pid}" startOffset="${off}" text-anchor="middle">${escTxt}</textPath></text>`).join('');
                 texts.push(innerPaths);
             };
 
-            const _makeArcPath = (cx, cy, txtLenPx, fSize, curvePct, rotDeg) => {
-                const halfSpan = Math.max(36, Math.min(260, txtLenPx * 0.68 + fSize * 1.4));
+            const _smoothPolylinePts = (pts) => {
+                // Keep evenly spaced vertices (>= 8px) and run 1 Chaikin smoothing pass for silky-smooth line typography
+                if (pts.length < 3) return pts;
+                const dec = [pts[0]];
+                for (let i = 1; i < pts.length - 1; i++) {
+                    const prev = dec[dec.length - 1];
+                    if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) >= 8) dec.push(pts[i]);
+                }
+                dec.push(pts[pts.length - 1]);
+                if (dec.length < 3) return dec;
+                const sm = [dec[0]];
+                for (let i = 0; i < dec.length - 1; i++) {
+                    const a = dec[i], b = dec[i + 1];
+                    sm.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+                    sm.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+                }
+                sm.push(dec[dec.length - 1]);
+                return sm;
+            };
+
+            const _makeArcPath = (cx, cy, txtLenPx, fSize, curvePct, rotDeg, maxSpanPx) => {
+                let halfSpan = Math.max(20, Math.min(240, txtLenPx * 0.65 + fSize * 1.1));
+                if (maxSpanPx && maxSpanPx > 10) halfSpan = Math.min(halfSpan, maxSpanPx * 0.56);
                 const bend = (curvePct / 100) * halfSpan * 0.85;
                 const rad = (rotDeg || 0) * Math.PI / 180;
                 const cosR = Math.cos(rad), sinR = Math.sin(rad);
                 const rotPt = (lx, ly) => [cx + lx * cosR - ly * sinR, cy + lx * sinR + ly * cosR];
-                const [x0, y0] = rotPt(-halfSpan, 0);
-                const [qx, qy] = rotPt(0, -bend);
-                const [x1, y1] = rotPt(halfSpan, 0);
+                const [x0, y0] = rotPt(-halfSpan, bend * 0.22);
+                const [qx, qy] = rotPt(0, -bend * 0.78);
+                const [x1, y1] = rotPt(halfSpan, bend * 0.22);
                 return { d: `M${x0.toFixed(1)},${y0.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`, len: halfSpan * 2.1 };
             };
 
@@ -36059,29 +36076,25 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             }
                             if (maxX < -60 || minX > mapW + 60 || maxY < -60 || minY > mapH + 60) return;
                             if (pts[pts.length - 1].x < pts[0].x) pts = pts.slice().reverse();
+                            pts = _smoothPolylinePts(pts);
                             let totalLen = 0;
                             for (let i = 1; i < pts.length; i++) totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
                             const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${(pt.x + ox).toFixed(1)},${(pt.y + oy).toFixed(1)}`).join(' ');
-                            _emitCurvedPathText(d, totalLen, el, ls, escTxt, repeatPx, maxLbl);
+                            _emitCurvedPathText(d, totalLen, el, ls, escTxt, repeatPx, maxLbl, fSize);
                         });
                     } else if (gType === 'Polygon' || gType === 'MultiPolygon') {
-                        if (curveMode === 'border') {
-                            const ringsLL = _getLargestPolyRingsLonLat(feat);
-                            const ring = ringsLL && ringsLL[0];
-                            if (!Array.isArray(ring) || ring.length < 3) return;
-                            let pts = ring.map(c => targetMap.latLngToContainerPoint([c[1], c[0]]));
-                            let totalLen = 0;
-                            for (let i = 1; i < pts.length; i++) totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-                            if (totalLen < 24) return;
-                            const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${(pt.x + ox).toFixed(1)},${(pt.y + oy).toFixed(1)}`).join(' ');
-                            _emitCurvedPathText(d, totalLen, el, ls, escTxt, repeatPx || Math.max(120, Math.round(totalLen / 3)), maxLbl);
-                        } else {
-                            const fitInfo = _computePolygonFitInfo(feat, targetMap);
-                            if (!fitInfo) return;
-                            if (fitInfo.cx < -100 || fitInfo.cx > mapW + 100 || fitInfo.cy < -100 || fitInfo.cy > mapH + 100) return;
-                            const arc = _makeArcPath(fitInfo.cx + ox, fitInfo.cy + oy, approxTxtPx, fSize, curveAmt, rot);
-                            _emitCurvedPathText(arc.d, arc.len, el, ls, escTxt, 0, maxLbl);
+                        // Siempre arco limpio y legible centrado en el Polo de Inaccesibilidad y auto-ajustado al tamaño real del polígono
+                        const fitInfo = _computePolygonFitInfo(feat, targetMap);
+                        if (!fitInfo) return;
+                        if (fitInfo.cx < -100 || fitInfo.cx > mapW + 100 || fitInfo.cy < -100 || fitInfo.cy > mapH + 100) return;
+                        const maxFitW = Math.max(12, fitInfo.availW * 0.92);
+                        let effSize = fSize;
+                        if (approxTxtPx > maxFitW) {
+                            effSize = Math.max(4.5, fSize * (maxFitW / approxTxtPx));
                         }
+                        const effTxtPx = cleanTxt.length * (effSize * 0.62 + (parseFloat(ls.letterSpacing || 0) || 0));
+                        const arc = _makeArcPath(fitInfo.cx + ox, fitInfo.cy + oy, effTxtPx, effSize, curveAmt, rot, Math.max(maxFitW, effTxtPx * 1.15));
+                        _emitCurvedPathText(arc.d, arc.len, el, ls, escTxt, 0, maxLbl, effSize);
                     } else if (gType === 'Point' || gType === 'MultiPoint') {
                         const ptCoords = gType === 'Point' ? [feat.geometry.coordinates] : feat.geometry.coordinates;
                         ptCoords.forEach(c => {
@@ -49975,7 +49988,28 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       updatePropLabels();
     }
 
+    function _getLayerGeomKind(layer) {
+      const feats = _getVectorLayerFeatures(layer);
+      let poly = 0, line = 0, pt = 0;
+      for (let i = 0; i < feats.length; i++) {
+        const t = feats[i]?.geometry?.type || '';
+        if (t === 'Polygon' || t === 'MultiPolygon') poly++;
+        else if (t === 'LineString' || t === 'MultiLineString') line++;
+        else if (t === 'Point' || t === 'MultiPoint') pt++;
+      }
+      if (line >= poly && line >= pt && line > 0) return 'line';
+      if (poly >= line && poly >= pt && poly > 0) return 'polygon';
+      if (pt > 0) return 'point';
+      return 'polygon';
+    }
+
     function _syncLabelModeButtons(modeOrList) {
+      const curLayer = (state && Array.isArray(state.layers)) ? state.layers.find(l => l.id === state.selectedLayerId) : null;
+      const gKind = curLayer ? _getLayerGeomKind(curLayer) : 'polygon';
+      const gBadge = document.getElementById('symLabelGeomBadge');
+      if (gBadge) {
+        gBadge.textContent = gKind === 'line' ? 'LÍNEA' : (gKind === 'point' ? 'PUNTO' : 'POLÍGONO');
+      }
       const list = Array.isArray(modeOrList)
         ? (modeOrList.length ? Array.from(new Set(modeOrList.filter(Boolean))) : ['always'])
         : _getLabelDisplayModes({ displayMode: modeOrList });
@@ -49984,7 +50018,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const badge = document.getElementById('symLabelModeBadge');
       if (badge) {
         if (list.length === 1) {
-          badge.textContent = (_SYM_LABEL_MODE_HINTS[list[0]] || _SYM_LABEL_MODE_HINTS.always).label;
+          badge.textContent = list[0] === 'curve_line'
+            ? (gKind === 'line' ? 'Curva línea' : 'Arco suave')
+            : (_SYM_LABEL_MODE_HINTS[list[0]] || _SYM_LABEL_MODE_HINTS.always).label;
         } else {
           badge.textContent = `${list.length} modos`;
         }
@@ -49992,11 +50028,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       const hint = document.getElementById('symLabelModeHint');
       if (hint) {
         hint.textContent = list.length === 1
-          ? (_SYM_LABEL_MODE_HINTS[list[0]] || _SYM_LABEL_MODE_HINTS.always).hint
-          : 'Activos: ' + list.map(m => (_SYM_LABEL_MODE_HINTS[m]?.label || m)).join(' + ');
+          ? (list[0] === 'curve_line'
+              ? (gKind === 'line' ? 'Sigue suavemente el recorrido de líneas, vías o ríos con repetición opcional.' : 'Curva la etiqueta en un arco limpio y auto-ajustado dentro de cada polígono/punto.')
+              : (_SYM_LABEL_MODE_HINTS[list[0]] || _SYM_LABEL_MODE_HINTS.always).hint)
+          : 'Activos: ' + list.map(m => m === 'curve_line' ? (gKind === 'line' ? 'Curva línea' : 'Arco suave') : (_SYM_LABEL_MODE_HINTS[m]?.label || m)).join(' + ');
       }
       document.querySelectorAll('#symLabelDisplayModes button').forEach(btn => {
-        const active = list.includes(btn.dataset.mode);
+        const mode = btn.dataset.mode;
+        if (mode === 'fit_inside') {
+          btn.style.display = (gKind === 'polygon') ? '' : 'none';
+        }
+        if (mode === 'curve_line') {
+          btn.textContent = (gKind === 'line') ? 'Curva línea' : 'Arco suave';
+          btn.style.gridColumn = (gKind === 'polygon') ? '' : 'span 3 / span 3';
+        }
+        const active = list.includes(mode);
         btn.className = active
           ? 'py-1 px-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[7.5px] font-bold transition-colors'
           : 'py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[7.5px] font-bold transition-colors';
@@ -50005,6 +50051,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (leaderWrap) leaderWrap.style.display = list.includes('outside') ? 'block' : 'none';
       const curveWrap = document.getElementById('symLabelCurveWrap');
       if (curveWrap) curveWrap.style.display = list.includes('curve_line') ? 'block' : 'none';
+      const repRow = document.getElementById('symLabelCurveRepeatRow');
+      if (repRow) repRow.style.display = (gKind === 'line') ? 'flex' : 'none';
+      const arcRow = document.getElementById('symLabelCurveArcRow');
+      if (arcRow) arcRow.style.display = (gKind === 'line') ? 'none' : 'block';
     }
 
     function _populateSymLabelControls(layer, layerFields, samples) {
