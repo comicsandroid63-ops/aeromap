@@ -5538,6 +5538,12 @@
               </div>
             </div>
           </div>
+
+          <!-- Acceso directo a categorización de rellenos por atributo -->
+          <button type="button" onclick="openCategorizedFillSymbology()" class="w-full py-1.5 px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all">
+            <span class="material-symbols-outlined text-[14px]">category</span>
+            Categorizar rellenos por atributo
+          </button>
         </div>
       </div>
 
@@ -13141,20 +13147,43 @@
                   </select>
               </div>
            </div>
+           <div class="grid grid-cols-[1fr_70px_70px] gap-1.5 items-end">
+              <div class="flex flex-col gap-1">
+                  <label class="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">Rellenos por Categoría</label>
+                  <select id="symCatPatternPreset" onchange="applyCategorizedPatternPreset(this.value)" class="w-full bg-zinc-100 rounded-xl p-1.5 text-[10px] font-bold border-none outline-none">
+                      <option value="keep">Individual (Manual)</option>
+                      <option value="auto">Variados (Auto)</option>
+                      <option value="solid">Todos Sólido</option>
+                      <option value="angles">Rayas (Ángulos)</option>
+                      <option value="technical">Tramas Técnicas</option>
+                      <option value="alt_solid">Alternar Sólido/Trama</option>
+                  </select>
+              </div>
+              <div class="flex flex-col gap-1">
+                  <label class="text-[8px] font-bold text-zinc-400 uppercase">Tam. (px)</label>
+                  <input type="number" id="symCatPatternSize" min="4" max="80" step="1" value="12" oninput="updateAllCategoryPatternSize(this.value)" class="w-full bg-zinc-100 rounded-xl p-1.5 text-[10px] font-mono font-bold border-none outline-none text-center">
+              </div>
+              <div class="flex flex-col gap-1">
+                  <label class="text-[8px] font-bold text-zinc-400 uppercase">Áng. (°)</label>
+                  <input type="number" id="symCatPatternAngle" step="5" value="0" oninput="updateAllCategoryPatternAngle(this.value)" class="w-full bg-zinc-100 rounded-xl p-1.5 text-[10px] font-mono font-bold border-none outline-none text-center">
+              </div>
+           </div>
            <div class="border border-zinc-200 rounded-2xl overflow-hidden bg-white shadow-sm">
-              <div class="grid grid-cols-[35px_50px_1fr_1fr] bg-zinc-50 border-b border-zinc-200 p-2 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+              <div class="grid grid-cols-[26px_30px_96px_1fr] bg-zinc-50 border-b border-zinc-200 p-2 text-[9px] font-bold uppercase tracking-wider text-zinc-500 gap-1">
                   <div class="text-center">Vis.</div>
-                  <div class="text-center">Color</div>
+                  <div class="text-center">Col.</div>
+                  <div>Relleno</div>
                   <div>Valor</div>
-                  <div>Etiqueta</div>
               </div>
               <div id="symCategoryList" class="max-h-[220px] overflow-y-auto custom-scrollbar">
               </div>
               <div class="p-2.5 border-t border-zinc-200 bg-zinc-50/50 flex flex-wrap justify-between items-center gap-1.5">
-                   <div class="flex gap-1">
+                   <div class="flex flex-wrap gap-1">
                        <button onclick="toggleAllCategories(true)" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100">Todas</button>
                        <button onclick="toggleAllCategories(false)" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100">Ninguna</button>
                        <button onclick="invertCatColors()" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100">Invertir</button>
+                       <button onclick="applyCategorizedPatternPreset('auto')" class="px-2 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-lg text-[9px] font-bold hover:bg-indigo-100" title="Asignar diferentes patrones de relleno automáticamente">Auto rellenos</button>
+                       <button onclick="applyCategorizedPatternPreset('solid')" class="px-2 py-1 bg-white border border-zinc-200 text-zinc-700 rounded-lg text-[9px] font-bold hover:bg-zinc-100" title="Restablecer todas las categorías a relleno sólido">Todos sólido</button>
                    </div>
                    <button onclick="classifyLayer()" class="px-3 py-1.5 bg-black text-white rounded-lg text-[10px] font-bold uppercase hover:opacity-90 shadow-md transition-all">Re-Clasificar</button>
               </div>
@@ -34924,6 +34953,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         let fillOpacity = layer.fillOpacity !== undefined ? layer.fillOpacity : 1.0;
         let strokeOpacity = layer.strokeOpacity ?? layer.opacity ?? 1.0;
         let featureVisible = true;
+        let featureFillPattern = layer.fillPattern || null;
 
         // Custom Point Classes Styling (only for Point geometries)
         const _isPtGeom = /point/i.test(feature?.geometry?.type || '');
@@ -34989,6 +35019,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (r.strokeColor) strokeColor = r.strokeColor;
                     if (r.strokeWidth) strokeWidth = r.strokeWidth;
                     if (r.fillOpacity !== undefined) fillOpacity = r.fillOpacity;
+                    if (r.fillPattern !== undefined) {
+                        if (r.fillPattern === null || r.fillPattern.type === 'solid' || r.fillPattern.type === 'none') {
+                            featureFillPattern = null;
+                        } else if (r.fillPattern.type === 'transparent') {
+                            featureFillPattern = null;
+                            fillOpacity = 0;
+                        } else {
+                            featureFillPattern = { ...r.fillPattern, patternColor: r.fillPattern.patternColor || fillColor };
+                        }
+                    }
                     featureVisible = r.visible ?? true;
                     matched = true;
                     break;
@@ -34999,6 +35039,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (elseRule.strokeColor) strokeColor = elseRule.strokeColor;
                 if (elseRule.strokeWidth) strokeWidth = elseRule.strokeWidth;
                 if (elseRule.fillOpacity !== undefined) fillOpacity = elseRule.fillOpacity;
+                if (elseRule.fillPattern !== undefined) {
+                    if (elseRule.fillPattern === null || elseRule.fillPattern.type === 'solid' || elseRule.fillPattern.type === 'none') {
+                        featureFillPattern = null;
+                    } else if (elseRule.fillPattern.type === 'transparent') {
+                        featureFillPattern = null;
+                        fillOpacity = 0;
+                    } else {
+                        featureFillPattern = { ...elseRule.fillPattern, patternColor: elseRule.fillPattern.patternColor || fillColor };
+                    }
+                }
                 featureVisible = elseRule.visible ?? true;
             }
         } else if (layer.symbologyType === 'categorized' && layer.symbologyField) {
@@ -35030,6 +35080,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     if (cat.strokeColor) strokeColor = cat.strokeColor;
                     if (cat.strokeWidth) strokeWidth = cat.strokeWidth;
                     if (cat.fillOpacity !== undefined) fillOpacity = cat.fillOpacity;
+                    if (typeof cat === 'object' && cat.fillPattern !== undefined) {
+                        if (cat.fillPattern === null || cat.fillPattern.type === 'solid' || cat.fillPattern.type === 'none') {
+                            featureFillPattern = null;
+                        } else if (cat.fillPattern.type === 'transparent') {
+                            featureFillPattern = null;
+                            fillOpacity = 0;
+                        } else {
+                            featureFillPattern = {
+                                ...cat.fillPattern,
+                                patternColor: cat.fillPattern.patternColor || fillColor
+                            };
+                        }
+                    }
                     featureVisible = cat.visible ?? true;
                 }
             }
@@ -35040,7 +35103,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     const cls = layer.graduatedClasses.find((c, idx) =>
                         (idx === 0 ? val >= c.min : val > c.min) && val <= c.max
                     ) || layer.graduatedClasses[layer.graduatedClasses.length - 1];
-                    if (cls) fillColor = cls.color;
+                    if (cls) {
+                        fillColor = cls.color;
+                        if (cls.fillPattern !== undefined) {
+                            if (cls.fillPattern === null || cls.fillPattern.type === 'solid' || cls.fillPattern.type === 'none') {
+                                featureFillPattern = null;
+                            } else if (cls.fillPattern.type === 'transparent') {
+                                featureFillPattern = null;
+                                fillOpacity = 0;
+                            } else {
+                                featureFillPattern = { ...cls.fillPattern, patternColor: cls.fillPattern.patternColor || fillColor };
+                            }
+                        }
+                    }
                 } else {
                     const norm = Math.max(0, Math.min(1, (val - layer.graduatedRange.min) / layer.graduatedRange.range));
                     fillColor = interpolateColor(layer.graduatedColorStart, layer.graduatedColorEnd, norm);
@@ -35117,8 +35192,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         style.lineCap = p['line-cap'] || p.lineCap || layer.lineCap || 'round';
         style.lineJoin = p['line-join'] || p.lineJoin || layer.lineJoin || 'round';
         style.dashOffset = layer.dashOffset ? String(layer.dashOffset) : '';
-        style.fillPattern = (layer.fillPattern && layer.fillPattern.type && !['none', 'solid', 'transparent'].includes(layer.fillPattern.type))
-            ? layer.fillPattern
+        style.fillPattern = (featureFillPattern && featureFillPattern.type && !['none', 'solid', 'transparent'].includes(featureFillPattern.type))
+            ? featureFillPattern
             : null;
         return style;
     }
@@ -51605,10 +51680,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const keys = Object.keys(layer.symbologyMap);
         const pal = _CAT_PALETTES[palName];
         keys.forEach((k, i) => {
-            layer.symbologyMap[k].color = pal ? pal[i % pal.length] : `hsl(${Math.round((i * 137.5) % 360)}, 80%, 58%)`;
+            const newCol = pal ? pal[i % pal.length] : `hsl(${Math.round((i * 137.5) % 360)}, 80%, 58%)`;
+            layer.symbologyMap[k].color = newCol;
+            if (layer.symbologyMap[k].fillPattern && typeof layer.symbologyMap[k].fillPattern === 'object' && !['solid', 'transparent', 'none'].includes(layer.symbologyMap[k].fillPattern.type)) {
+                layer.symbologyMap[k].fillPattern.patternColor = newCol;
+            }
         });
         updateCategoryListUI(layer);
         refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
     }
 
     function toggleAllCategories(vis) {
@@ -51617,6 +51698,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         Object.values(layer.symbologyMap).forEach(c => { c.visible = vis; });
         updateCategoryListUI(layer);
         refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
     }
 
     function invertCatColors() {
@@ -51624,9 +51707,148 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!layer || !layer.symbologyMap) return;
         const keys = Object.keys(layer.symbologyMap);
         const cols = keys.map(k => layer.symbologyMap[k].color).reverse();
-        keys.forEach((k, i) => { layer.symbologyMap[k].color = cols[i]; });
+        keys.forEach((k, i) => {
+            layer.symbologyMap[k].color = cols[i];
+            if (layer.symbologyMap[k].fillPattern && typeof layer.symbologyMap[k].fillPattern === 'object' && !['solid', 'transparent', 'none'].includes(layer.symbologyMap[k].fillPattern.type)) {
+                layer.symbologyMap[k].fillPattern.patternColor = cols[i];
+            }
+        });
         updateCategoryListUI(layer);
         refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+    }
+
+    const _CAT_PATTERN_TYPES = [
+        { k: 'inherit', n: 'Heredar' },
+        { k: 'solid', n: 'Sólido' },
+        { k: 'transparent', n: 'Hueco' },
+        { k: 'diagonal', n: 'Rayas' },
+        { k: 'grid', n: 'Cuadrícula' },
+        { k: 'dots', n: 'Puntos' },
+        { k: 'hatch', n: 'Trama' },
+        { k: 'cross', n: 'Malla X' },
+        { k: 'brick', n: 'Ladrillo' },
+        { k: 'diamond', n: 'Diamante' },
+        { k: 'stripes', n: 'Líneas H' }
+    ];
+
+    function _escCatAttr(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function openCategorizedFillSymbology() {
+        const layer = (typeof getActiveFloatingLayer === 'function' ? getActiveFloatingLayer() : null) || state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer) return;
+        state.selectedLayerId = layer.id;
+        if (typeof switchFloatingVectorTab === 'function') switchFloatingVectorTab('symbology');
+        const sel = document.getElementById('propSymType');
+        if (sel) {
+            sel.value = 'categorized';
+            layer.symbologyType = 'categorized';
+            if (typeof updatePropSymbology === 'function') updatePropSymbology();
+        }
+        const catUI = document.getElementById('symCategorizedUI');
+        if (catUI) catUI.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function applyCategorizedPatternPreset(preset) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap) return;
+        const sel = document.getElementById('symCatPatternPreset');
+        if (sel && sel.value !== preset) sel.value = preset;
+        if (preset === 'keep') return;
+        const size = Math.max(4, parseInt(document.getElementById('symCatPatternSize')?.value || layer.patternSize || '12', 10) || 12);
+        const baseAngle = parseFloat(document.getElementById('symCatPatternAngle')?.value || '0') || 0;
+        const keys = Object.keys(layer.symbologyMap);
+        const autoSeq = ['diagonal', 'grid', 'dots', 'hatch', 'cross', 'brick', 'diamond', 'stripes'];
+        const techSeq = ['hatch', 'cross', 'grid', 'brick', 'diamond', 'stripes'];
+        const angleSeq = [0, 45, 90, 135];
+        keys.forEach((k, i) => {
+            const cat = layer.symbologyMap[k];
+            if (!cat || typeof cat !== 'object') return;
+            const col = cat.color || layer.color || '#38bdf8';
+            if (preset === 'solid') {
+                cat.fillPattern = { type: 'solid' };
+                cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+            } else if (preset === 'auto') {
+                cat.fillPattern = { type: autoSeq[i % autoSeq.length], patternColor: col, size, angle: baseAngle };
+                cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+            } else if (preset === 'angles') {
+                cat.fillPattern = { type: 'diagonal', patternColor: col, size, angle: angleSeq[i % angleSeq.length] };
+                cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+            } else if (preset === 'technical') {
+                cat.fillPattern = { type: techSeq[i % techSeq.length], patternColor: col, size, angle: baseAngle };
+                cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+            } else if (preset === 'alt_solid') {
+                if (i % 2 === 0) {
+                    cat.fillPattern = { type: 'solid' };
+                } else {
+                    cat.fillPattern = { type: autoSeq[Math.floor(i / 2) % autoSeq.length], patternColor: col, size, angle: baseAngle };
+                }
+                cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+            }
+        });
+        updateCategoryListUI(layer);
+        refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+        if (typeof toast === 'function') toast(`Rellenos aplicados (${keys.length} categorías)`, 'success');
+    }
+
+    function updateAllCategoryPatternSize(val) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap) return;
+        const size = Math.max(2, parseInt(val, 10) || 12);
+        Object.values(layer.symbologyMap).forEach(cat => {
+            if (cat && typeof cat === 'object' && cat.fillPattern && !['solid', 'transparent', 'none'].includes(cat.fillPattern.type)) {
+                cat.fillPattern.size = size;
+            }
+        });
+        refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+    }
+
+    function updateAllCategoryPatternAngle(val) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap) return;
+        const angle = parseFloat(val) || 0;
+        Object.values(layer.symbologyMap).forEach(cat => {
+            if (cat && typeof cat === 'object' && cat.fillPattern && !['solid', 'transparent', 'none'].includes(cat.fillPattern.type)) {
+                cat.fillPattern.angle = angle;
+            }
+        });
+        refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+    }
+
+    function updateCategoryPattern(val, patternType) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.symbologyMap || !layer.symbologyMap[val]) return;
+        const cat = layer.symbologyMap[val];
+        const size = Math.max(4, parseInt(document.getElementById('symCatPatternSize')?.value || layer.patternSize || '12', 10) || 12);
+        const angle = parseFloat(document.getElementById('symCatPatternAngle')?.value || '0') || 0;
+        if (patternType === 'inherit') {
+            delete cat.fillPattern;
+            delete cat.fillOpacity;
+        } else if (patternType === 'solid') {
+            cat.fillPattern = { type: 'solid' };
+            cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+        } else if (patternType === 'transparent') {
+            cat.fillPattern = { type: 'transparent' };
+            cat.fillOpacity = 0;
+        } else {
+            cat.fillPattern = {
+                type: patternType,
+                patternColor: cat.color || layer.color || '#38bdf8',
+                size: (cat.fillPattern && cat.fillPattern.size) ? cat.fillPattern.size : size,
+                angle: (cat.fillPattern && cat.fillPattern.angle !== undefined) ? cat.fillPattern.angle : angle
+            };
+            cat.fillOpacity = (layer.fillOpacity !== undefined && layer.fillOpacity > 0.05) ? layer.fillOpacity : 1;
+        }
+        refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
     }
 
     function applyGradRampPreset(rampKey) {
@@ -51779,6 +52001,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
     window.applySingleSymbologyModal = applySingleSymbologyModal;
     window.applyCategorizedPalette = applyCategorizedPalette;
+    window.applyCategorizedPatternPreset = applyCategorizedPatternPreset;
+    window.openCategorizedFillSymbology = openCategorizedFillSymbology;
+    window.updateCategoryPattern = updateCategoryPattern;
+    window.updateAllCategoryPatternSize = updateAllCategoryPatternSize;
+    window.updateAllCategoryPatternAngle = updateAllCategoryPatternAngle;
     window.toggleAllCategories = toggleAllCategories;
     window.invertCatColors = invertCatColors;
     window.applyGradRampPreset = applyGradRampPreset;
@@ -51836,22 +52063,38 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const $list = document.getElementById('symCategoryList');
         if (!$list) return;
         
-        $list.innerHTML = Object.entries(layer.symbologyMap).map(([val, data]) => `
-            <div class="grid grid-cols-[30px_40px_1fr_1fr] items-center p-1.5 border-b border-zinc-100 hover:bg-zinc-50">
+        $list.innerHTML = Object.entries(layer.symbologyMap).map(([val, data]) => {
+            const safeVal = _escCatAttr(val);
+            const curPat = (data && typeof data === 'object' && data.fillPattern !== undefined)
+                ? (data.fillPattern === null ? 'solid' : (data.fillPattern.type || 'solid'))
+                : 'inherit';
+            const optsHtml = _CAT_PATTERN_TYPES.map(pt => `<option value="${pt.k}" ${curPat === pt.k ? 'selected' : ''}>${pt.n}</option>`).join('');
+            const hexCol = hslToHex((typeof data === 'string' ? data : data.color) || '#38bdf8');
+            const isVis = (typeof data === 'string') ? true : (data.visible !== false);
+            const lbl = (typeof data === 'object' && data.legend) ? data.legend : val;
+            return `
+            <div class="grid grid-cols-[26px_30px_96px_1fr] items-center p-1.5 gap-1 border-b border-zinc-100 hover:bg-zinc-50">
                 <div class="flex justify-center">
-                    <input type="checkbox" ${data.visible ? 'checked' : ''} 
+                    <input type="checkbox" ${isVis ? 'checked' : ''} 
                         class="w-3 h-3 accent-black rounded"
-                        onchange="toggleCategoryVisibility('${val.replace(/'/g, "\\'")}', this.checked)">
+                        data-cat-val="${safeVal}"
+                        onchange="toggleCategoryVisibility(this.dataset.catVal, this.checked)">
                 </div>
                 <div class="flex justify-center">
-                    <input type="color" value="${hslToHex(data.color)}" 
-                        oninput="updateCategoryColor('${val.replace(/'/g, "\\'")}', this.value)" 
+                    <input type="color" value="${hexCol}" 
+                        data-cat-val="${safeVal}"
+                        oninput="updateCategoryColor(this.dataset.catVal, this.value)" 
                         class="w-5 h-4 rounded-sm bg-transparent border-none cursor-pointer p-0 shadow-sm border border-zinc-300">
                 </div>
-                <div class="text-[9px] font-bold text-zinc-600 truncate px-1">${val === 'null' ? '<i>Nulo</i>' : val}</div>
-                <div class="text-[9px] text-zinc-400 truncate px-1" title="${data.legend}">${data.legend}</div>
-            </div>
-        `).join('');
+                <div>
+                    <select data-cat-val="${safeVal}" onchange="updateCategoryPattern(this.dataset.catVal, this.value)"
+                        class="w-full bg-zinc-100 hover:bg-zinc-200/70 rounded-md px-1 py-0.5 text-[8.5px] font-bold text-zinc-700 border border-zinc-200 outline-none cursor-pointer">
+                        ${optsHtml}
+                    </select>
+                </div>
+                <div class="text-[9px] font-bold text-zinc-600 truncate px-0.5" title="${_escCatAttr(lbl)}">${val === 'null' ? '<i>Nulo</i>' : safeVal}</div>
+            </div>`;
+        }).join('');
     }
 
     function toggleCategoryVisibility(val, visible) {
@@ -51859,7 +52102,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!layer) return;
         if (layer.symbologyMap[val]) {
             layer.symbologyMap[val].visible = visible;
-            renderLayersOnMap();
+            refreshLayerOnMap(layer);
+            if (typeof debouncedSave === 'function') debouncedSave(layer);
+            if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
         }
     }
 
@@ -51868,7 +52113,12 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!layer) return;
         if (layer.symbologyMap[val]) {
             layer.symbologyMap[val].color = color;
-            renderLayersOnMap();
+            if (layer.symbologyMap[val].fillPattern && typeof layer.symbologyMap[val].fillPattern === 'object' && !['solid', 'transparent', 'none'].includes(layer.symbologyMap[val].fillPattern.type)) {
+                layer.symbologyMap[val].fillPattern.patternColor = color;
+            }
+            refreshLayerOnMap(layer);
+            if (typeof debouncedSave === 'function') debouncedSave(layer);
+            if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
         }
     }
 
@@ -56716,7 +56966,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         return ordered;
     }
 
-    function _renderLegendSwatchHtml(l, ls, design, iconClass, customFill, customStroke) {
+    function _renderLegendSwatchHtml(l, ls, design, iconClass, customFill, customStroke, customPattern) {
         const sw = Math.max(8, parseInt(ls.swatchWidth || 16, 10));
         const sh = Math.max(6, parseInt(ls.swatchHeight || 11, 10));
         const shape = ls.swatchShape || 'auto';
@@ -56790,19 +57040,35 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         else if (shape === 'rect') rad = '1px';
 
         let bgCss = fillCol;
-        if (l.fillPattern && l.fillPattern.type && !['none', 'solid', 'transparent'].includes(l.fillPattern.type)) {
-            const pCol = l.fillPattern.patternColor || fillCol;
-            if (l.fillPattern.type === 'diagonal' || l.fillPattern.type === 'cross') {
-                bgCss = `repeating-linear-gradient(45deg, ${pCol}, ${pCol} 2px, rgba(255,255,255,0.25) 2px, rgba(255,255,255,0.25) 5px)`;
-            } else if (l.fillPattern.type === 'horizontal') {
-                bgCss = `repeating-linear-gradient(0deg, ${pCol}, ${pCol} 2px, rgba(255,255,255,0.25) 2px, rgba(255,255,255,0.25) 5px)`;
-            } else if (l.fillPattern.type === 'vertical') {
-                bgCss = `repeating-linear-gradient(90deg, ${pCol}, ${pCol} 2px, rgba(255,255,255,0.25) 2px, rgba(255,255,255,0.25) 5px)`;
+        const effPat = (customPattern !== undefined) ? customPattern : l.fillPattern;
+        if (effPat && effPat.type === 'transparent') {
+            bgCss = 'transparent';
+        } else if (effPat && effPat.type && !['none', 'solid', 'transparent'].includes(effPat.type)) {
+            const pCol = effPat.patternColor || fillCol;
+            if (effPat.type === 'diagonal') {
+                bgCss = `repeating-linear-gradient(135deg, ${pCol}, ${pCol} 1.5px, transparent 1.5px, transparent 5px)`;
+            } else if (effPat.type === 'hatch') {
+                bgCss = `repeating-linear-gradient(135deg, ${pCol}, ${pCol} 1px, transparent 1px, transparent 3.2px)`;
+            } else if (effPat.type === 'cross') {
+                bgCss = `repeating-linear-gradient(45deg, ${pCol}, ${pCol} 1px, transparent 1px, transparent 5px), repeating-linear-gradient(-45deg, ${pCol}, ${pCol} 1px, transparent 1px, transparent 5px)`;
+            } else if (effPat.type === 'grid') {
+                bgCss = `linear-gradient(to right, ${pCol} 1px, transparent 1px), linear-gradient(to bottom, ${pCol} 1px, transparent 1px)`;
+            } else if (effPat.type === 'dots') {
+                bgCss = `radial-gradient(${pCol} 1.3px, transparent 1.3px)`;
+            } else if (effPat.type === 'brick') {
+                bgCss = `linear-gradient(to bottom, ${pCol} 1px, transparent 1px), linear-gradient(to right, ${pCol} 1px, transparent 1px)`;
+            } else if (effPat.type === 'diamond') {
+                bgCss = `repeating-linear-gradient(45deg, ${pCol}, ${pCol} 1px, transparent 1px, transparent 6px), repeating-linear-gradient(-45deg, ${pCol}, ${pCol} 1px, transparent 1px, transparent 6px)`;
+            } else if (effPat.type === 'stripes' || effPat.type === 'horizontal') {
+                bgCss = `repeating-linear-gradient(0deg, ${pCol}, ${pCol} 1.5px, transparent 1.5px, transparent 4.5px)`;
+            } else if (effPat.type === 'vertical') {
+                bgCss = `repeating-linear-gradient(90deg, ${pCol}, ${pCol} 1.5px, transparent 1.5px, transparent 4.5px)`;
             }
         }
 
+        const bgSizeCss = (effPat && (effPat.type === 'grid' || effPat.type === 'dots' || effPat.type === 'brick')) ? 'background-size:5px 5px;' : '';
         const extraClass = design === 'bordered-icon' ? 'ring-1 ring-zinc-300 shadow-sm' : '';
-        return `<span class="${extraClass}" style="width:${boxW}px;height:${boxH}px;background:${bgCss};opacity:${fillOp};border:${borderW}px solid ${borderCol};border-radius:${rad};display:inline-block;flex-shrink:0;"></span>`;
+        return `<span class="${extraClass}" style="width:${boxW}px;height:${boxH}px;background:${bgCss};${bgSizeCss}opacity:${fillOp};border:${borderW}px solid ${borderCol};border-radius:${rad};display:inline-block;flex-shrink:0;"></span>`;
     }
 
     function _getLayerGeometryKindForLegend(l) {
@@ -58214,7 +58480,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 makeGroup(`${matHtml}<span style="${labelTextStyle}opacity:0.75;">${_escLegendHtml(bc.fX)} × ${_escLegendHtml(bc.fY)}</span>`, false);
             } else if (l.symbologyType === 'graduated' && Array.isArray(l.graduatedClasses) && l.graduatedClasses.length > 0) {
                 const itemsHtml = maybeRev(l.graduatedClasses).map(c => renderPair(
-                    _renderLegendSwatchHtml(l, ls, design, '', c.color, 'rgba(0,0,0,0.3)'),
+                    _renderLegendSwatchHtml(l, ls, design, '', c.color, 'rgba(0,0,0,0.3)', c.fillPattern),
                     `<span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${Number(c.min).toFixed(1)} – ${Number(c.max).toFixed(1)}</span>`
                 )).join('');
                 makeGroup(`<div class="${classesBoxClass}" style="${classesBoxStyle}">${itemsHtml}</div>`);
@@ -58224,15 +58490,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     const col = typeof cat === 'string' ? cat : (cat.color || '#888');
                     const sCol = (typeof cat === 'object' && cat.strokeColor) ? cat.strokeColor : 'rgba(0,0,0,0.3)';
                     const lbl = (typeof cat === 'object' && cat.label) ? cat.label : val;
+                    const pat = (typeof cat === 'object') ? cat.fillPattern : undefined;
                     return renderPair(
-                        _renderLegendSwatchHtml(l, ls, design, '', col, sCol),
+                        _renderLegendSwatchHtml(l, ls, design, '', col, sCol, pat),
                         `<span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(lbl)}</span>`
                     );
                 }).join('');
                 makeGroup(`<div class="${classesBoxClass}" style="${classesBoxStyle}">${itemsHtml}</div>`);
             } else if (l.rules && Array.isArray(l.rules) && l.rules.length > 0) {
                 const itemsHtml = maybeRev(l.rules.filter(r => r.visible !== false)).map(r => renderPair(
-                    _renderLegendSwatchHtml(l, ls, design, '', r.color || '#888', r.strokeColor || 'rgba(0,0,0,0.3)'),
+                    _renderLegendSwatchHtml(l, ls, design, '', r.color || '#888', r.strokeColor || 'rgba(0,0,0,0.3)', r.fillPattern),
                     `<span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(r.label || r.filter || 'Regla')}</span>`
                 )).join('');
                 makeGroup(`<div class="${classesBoxClass}" style="${classesBoxStyle}">${itemsHtml}</div>`);
