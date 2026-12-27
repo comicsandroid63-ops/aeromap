@@ -12982,10 +12982,13 @@
               <input type="range" id="propLabelCurveAmount" min="-100" max="100" step="5" value="40" oninput="const s=document.getElementById('labelCurveAmtVal');if(s)s.textContent=this.value+'%';updatePropLabels();" class="w-full accent-indigo-600 h-1.5" />
             </div>
           </div>
-          <button type="button" id="btnToggleDragLabels" onclick="toggleDragLabelsMode()" class="w-full mt-1 py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-zinc-700 text-[7.5px] font-black flex items-center justify-center gap-1 transition-colors" title="Permite arrastrar manualmente cualquier etiqueta en el mapa y guarda su desplazamiento exacto">
-            <span class="material-symbols-outlined text-[13px]">pan_tool</span>
-            <span id="btnToggleDragLabelsText">Arrastrar etiquetas en mapa</span>
-          </button>
+          <div class="flex items-center gap-1 mt-1">
+            <button type="button" id="btnToggleDragLabels" onclick="toggleDragLabelsMode()" class="flex-1 py-1.5 px-2 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-zinc-700 text-[7.5px] font-black flex items-center justify-center gap-1 transition-colors" title="Permite arrastrar manualmente cualquier etiqueta en el mapa y guarda su desplazamiento exacto">
+              <span class="material-symbols-outlined text-[13px]">pan_tool</span>
+              <span id="btnToggleDragLabelsText">Arrastrar etiquetas</span>
+            </button>
+            <button type="button" onclick="resetSymLabelOffsets()" class="py-1.5 px-2 rounded-lg border border-zinc-200 bg-white hover:bg-rose-50 text-zinc-600 hover:text-rose-600 text-[7.5px] font-black transition-colors" title="Restablecer posiciones y desplazamientos manuales">↺ Pos.</button>
+          </div>
           <p id="symLabelModeHint" class="text-[7.5px] text-zinc-400 leading-snug">Muestra todas las etiquetas visibles permanentemente.</p>
           <div id="symLabelLeaderWrap" style="display: none;" class="pt-1.5 mt-1 border-t border-zinc-100 space-y-1.5">
             <div class="flex items-center justify-between">
@@ -36014,16 +36017,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 texts.push(innerPaths);
             };
 
-            const _smoothPolylinePts = (pts, passes) => {
+            const _smoothPolylinePts = (pts, passes, minStepPx) => {
                 if (pts.length < 3) return pts;
+                const stepMin = minStepPx !== undefined ? minStepPx : 3;
                 const dec = [pts[0]];
                 for (let i = 1; i < pts.length - 1; i++) {
                     const prev = dec[dec.length - 1];
-                    if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) >= 10) dec.push(pts[i]);
+                    if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) >= stepMin) dec.push(pts[i]);
                 }
                 dec.push(pts[pts.length - 1]);
                 let cur = dec;
-                const nPass = passes || 2;
+                const nPass = passes !== undefined ? passes : 1;
                 for (let p = 0; p < nPass; p++) {
                     if (cur.length < 3) break;
                     const sm = [cur[0]];
@@ -36047,7 +36051,6 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     const dx = next.x - prev.x;
                     const dy = next.y - prev.y;
                     const len = Math.hypot(dx, dy) || 1;
-                    // Left-side normal in screen coords (+x right, +y down) = (dy/len, -dx/len) or (-dy/len, dx/len)
                     const nx = -dy / len;
                     const ny = dx / len;
                     out.push({ x: pts[i].x + nx * signedDist, y: pts[i].y + ny * signedDist });
@@ -36055,29 +36058,42 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 return out;
             };
 
-            const _pickBestRingEdgeSpan = (rawPts, targetLen) => {
+            const _ptsBBox = (pts, pad) => {
+                let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+                for (let i = 0; i < pts.length; i++) {
+                    if (pts[i].x < l) l = pts[i].x;
+                    if (pts[i].x > r) r = pts[i].x;
+                    if (pts[i].y < t) t = pts[i].y;
+                    if (pts[i].y > b) b = pts[i].y;
+                }
+                const p = pad || 0;
+                return { left: l - p, right: r + p, top: t - p, bottom: b + p };
+            };
+
+            const _pickBestRingEdgeSpan = (rawPts, targetLen, ringsPx, sideMult, effDistPx, placedBoxes) => {
                 if (!Array.isArray(rawPts) || rawPts.length < 3) return null;
-                // Simplify ring preserving macro edges
+                // Keep fine detail (3px spacing) so curved borders stay tightly hugged
                 const ring = [rawPts[0]];
                 for (let i = 1; i < rawPts.length; i++) {
                     const prev = ring[ring.length - 1];
-                    if (Math.hypot(rawPts[i].x - prev.x, rawPts[i].y - prev.y) >= 8) ring.push(rawPts[i]);
+                    if (Math.hypot(rawPts[i].x - prev.x, rawPts[i].y - prev.y) >= 3) ring.push(rawPts[i]);
                 }
                 if (ring.length < 3) return null;
-                // Signed area (+ => inward normal is (-dy, +dx))
+                // Fallback winding-based sign
                 let a2 = 0;
                 for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
                     a2 += ring[j].x * ring[i].y - ring[i].x * ring[j].y;
                 }
-                const inSign = a2 >= 0 ? 1 : -1;
+                const fallbackInSign = a2 >= 0 ? 1 : -1;
                 let perim = 0;
                 for (let i = 1; i < ring.length; i++) perim += Math.hypot(ring[i].x - ring[i - 1].x, ring[i].y - ring[i - 1].y);
-                if (perim < 24) return null;
+                if (perim < 18) return null;
 
-                const wantLen = Math.min(perim * 0.45, Math.max(28, targetLen + 14));
+                const wantLen = Math.min(perim * 0.45, Math.max(24, targetLen + 8));
                 const n = ring.length;
-                let bestPts = null, bestScore = -Infinity, bestArcLen = 0;
-                const stride = n > 60 ? Math.max(1, Math.floor(n / 45)) : 1;
+                let best = null, bestScore = -Infinity;
+                const stride = n > 70 ? Math.max(1, Math.floor(n / 48)) : 1;
+                const probeD = Math.max(2.5, Math.min(6, effDistPx || 4));
                 for (let s = 0; s < n; s += stride) {
                     const seg = [ring[s]];
                     let arc = 0;
@@ -36091,21 +36107,54 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         arc += d;
                         if (arc >= wantLen) break;
                     }
-                    if (seg.length < 2 || arc < 18) continue;
+                    if (seg.length < 2 || arc < 14) continue;
                     const chord = Math.hypot(seg[seg.length - 1].x - seg[0].x, seg[seg.length - 1].y - seg[0].y);
-                    const straightness = chord / Math.max(1, arc); // 1.0 = perfectly straight
+                    const straightness = chord / Math.max(1, arc); // 1.0 = flat/smooth, <0.7 = sharp kink
                     const lenRatio = Math.min(1, arc / Math.max(1, wantLen));
-                    // Favor flat, long, horizontal-ish segments
                     const horizBias = 0.08 * (Math.abs(seg[seg.length - 1].x - seg[0].x) / Math.max(1, chord));
-                    const score = straightness * 0.72 + lenRatio * 0.35 + horizBias;
+
+                    // Determine TRUE inward normal at midpoint using real Point-in-Polygon (100% immune to winding order / concave shapes!)
+                    const mi = Math.floor(seg.length / 2);
+                    const p0 = seg[Math.max(0, mi - 1)];
+                    const p1 = seg[Math.min(seg.length - 1, mi + 1)];
+                    const pdx = p1.x - p0.x, pdy = p1.y - p0.y;
+                    const plen = Math.hypot(pdx, pdy) || 1;
+                    const pnx = -pdy / plen, pny = pdx / plen;
+                    const mid = seg[mi];
+                    let inSign = fallbackInSign;
+                    let pipOk = true;
+                    if (ringsPx && ringsPx.length) {
+                        const inPlus = _lblPipPoly(mid.x + pnx * probeD, mid.y + pny * probeD, ringsPx);
+                        const inMinus = _lblPipPoly(mid.x - pnx * probeD, mid.y - pny * probeD, ringsPx);
+                        if (inPlus && !inMinus) inSign = 1;
+                        else if (inMinus && !inPlus) inSign = -1;
+                        else if (!inPlus && !inMinus) pipOk = false;
+                        // Check actual target side at effDistPx (for interior/exterior correctness)
+                        if (sideMult !== 0 && effDistPx > 0) {
+                            const tx = mid.x + pnx * (sideMult * inSign * effDistPx);
+                            const ty = mid.y + pny * (sideMult * inSign * effDistPx);
+                            const targetIn = _lblPipPoly(tx, ty, ringsPx);
+                            if (sideMult > 0 && !targetIn) pipOk = false;
+                            if (sideMult < 0 && targetIn) pipOk = false;
+                        }
+                    }
+
+                    // Check collision against already-placed labels from neighboring polygons!
+                    let candPts = seg;
+                    if (sideMult !== 0 && effDistPx > 0) {
+                        candPts = _offsetPtsByNormal(seg, sideMult * inSign * effDistPx);
+                    }
+                    const candBox = _ptsBBox(candPts, 3);
+                    const hitsOther = Array.isArray(placedBoxes) && placedBoxes.some(b => _rectsOverlap(candBox, b, 2));
+                    const insideBonus = (sideMult !== 0 && !pipOk) ? -0.95 : 0.25;
+                    const overlapPenalty = hitsOther ? -1.4 : 0;
+                    const score = straightness * 0.65 + lenRatio * 0.35 + horizBias + insideBonus + overlapPenalty;
                     if (score > bestScore) {
                         bestScore = score;
-                        bestPts = seg;
-                        bestArcLen = arc;
+                        best = { pts: seg, len: arc, inSign, candBox };
                     }
                 }
-                if (!bestPts || bestPts.length < 2) return null;
-                return { pts: bestPts, len: bestArcLen, inSign };
+                return best;
             };
 
             const _makeArcPath = (cx, cy, txtLenPx, fSize, curvePct, rotDeg, maxSpanPx) => {
@@ -36137,8 +36186,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 const curveMode = baseLs.curveMode || 'edge';
                 const curveAmt = Number.isFinite(Number(baseLs.curveAmount)) ? Number(baseLs.curveAmount) : 40;
                 const lineSide = baseLs.lineSide || 'inside';
-                const lineDistPx = Number.isFinite(Number(baseLs.lineDistPx)) ? Math.max(0, Number(baseLs.lineDistPx)) : 8;
+                const lineDistPx = Number.isFinite(Number(baseLs.lineDistPx)) ? Math.max(0, Number(baseLs.lineDistPx)) : 5;
                 const sideMult = lineSide === 'center' ? 0 : (lineSide === 'outside' ? -1 : 1);
+                const placedEdgeBoxes = [];
 
                 feats.forEach(feat => {
                     if (!feat || !feat.geometry || feat.properties?._netOverlay) return;
@@ -36179,7 +36229,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             }
                             if (maxX < -60 || minX > mapW + 60 || maxY < -60 || minY > mapH + 60) return;
                             if (pts[pts.length - 1].x < pts[0].x) pts = pts.slice().reverse();
-                            pts = _smoothPolylinePts(pts, 2);
+                            pts = _smoothPolylinePts(pts, 1, 3);
                             // Apply exact perpendicular offset (inside/left, center, outside/right)
                             if (sideMult !== 0 && lineDistPx > 0) {
                                 pts = _offsetPtsByNormal(pts, sideMult * -lineDistPx);
@@ -36203,27 +36253,32 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                             const arc = _makeArcPath(fitInfo.cx + ox, fitInfo.cy + oy, effTxtPx, effSize, curveAmt, rot, Math.max(maxFitW, effTxtPx * 1.15));
                             _emitCurvedPathText(arc.d, arc.len, el, ls, escTxt, 0, maxLbl, effSize);
                         } else {
-                            // Borde del polígono inteligente: busca el tramo más recto/largo, lo suaviza, lo desplaza hacia Interior/Exterior/Sobre línea y lo mantiene SIEMPRE legible!
+                            // Borde del polígono inteligente: PIP-verificado, pegado a la curva real (3px/1 pasada), evita chocar con vecinos y auto-limita la separación en polígonos angostos
                             const ringsLL = _getLargestPolyRingsLonLat(feat);
                             const ring = ringsLL && ringsLL[0];
                             if (!Array.isArray(ring) || ring.length < 3) return;
                             const rawPts = ring.map(c => targetMap.latLngToContainerPoint([c[1], c[0]]));
-                            const best = _pickBestRingEdgeSpan(rawPts, approxTxtPx);
+                            const fitInfo = _computePolygonFitInfo(feat, targetMap);
+                            const effDistPx = (sideMult > 0 && fitInfo && Number.isFinite(fitInfo.bestD))
+                                ? Math.min(lineDistPx, Math.max(1.5, fitInfo.bestD * 0.62))
+                                : lineDistPx;
+                            const best = _pickBestRingEdgeSpan(rawPts, approxTxtPx, fitInfo ? fitInfo.ringsPx : null, sideMult, effDistPx, placedEdgeBoxes);
                             if (!best) return;
                             let effSize = fSize;
-                            const usableLen = best.len * 0.92;
+                            const usableLen = best.len * 0.94;
                             if (approxTxtPx > usableLen && usableLen > 8) {
                                 effSize = Math.max(4.5, fSize * (usableLen / approxTxtPx));
                             }
-                            let spanPts = _smoothPolylinePts(best.pts, 2);
+                            let spanPts = _smoothPolylinePts(best.pts, 1, 3);
                             // Offset BEFORE flipping orientation so Interior is ALWAYS strictly inside the polygon!
-                            if (sideMult !== 0 && lineDistPx > 0) {
-                                spanPts = _offsetPtsByNormal(spanPts, sideMult * best.inSign * lineDistPx);
+                            if (sideMult !== 0 && effDistPx > 0) {
+                                spanPts = _offsetPtsByNormal(spanPts, sideMult * best.inSign * effDistPx);
                             }
                             // Flip left-to-right so text is NEVER upside-down!
                             if (spanPts[spanPts.length - 1].x < spanPts[0].x) {
                                 spanPts = spanPts.slice().reverse();
                             }
+                            placedEdgeBoxes.push(_ptsBBox(spanPts, 4));
                             let spanLen = 0;
                             for (let i = 1; i < spanPts.length; i++) spanLen += Math.hypot(spanPts[i].x - spanPts[i - 1].x, spanPts[i].y - spanPts[i - 1].y);
                             const d = spanPts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${(pt.x + ox).toFixed(1)},${(pt.y + oy).toFixed(1)}`).join(' ');
@@ -36664,6 +36719,31 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (typeof toast === 'function') {
             toast(window._dragLabelsActive ? 'Modo arrastrar etiquetas activo: mueve cualquier etiqueta en el mapa' : 'Modo arrastrar etiquetas desactivado', 'info');
         }
+    }
+
+    function resetSymLabelOffsets() {
+        const layer = (state && Array.isArray(state.layers)) ? state.layers.find(l => l.id === state.selectedLayerId) : null;
+        if (!layer) return;
+        layer.labelStyle = layer.labelStyle || {};
+        layer.labelStyle.offsetX = 0;
+        layer.labelStyle.offsetY = 0;
+        if (layer.labelStyle.overrides && typeof layer.labelStyle.overrides === 'object') {
+            Object.keys(layer.labelStyle.overrides).forEach(k => {
+                delete layer.labelStyle.overrides[k].offsetX;
+                delete layer.labelStyle.overrides[k].offsetY;
+            });
+        }
+        const ox = document.getElementById('propLabelOffsetX'); if (ox) ox.value = 0;
+        const oxN = document.getElementById('propLabelOffsetXNum'); if (oxN) oxN.value = 0;
+        const oy = document.getElementById('propLabelOffsetY'); if (oy) oy.value = 0;
+        const oyN = document.getElementById('propLabelOffsetYNum'); if (oyN) oyN.value = 0;
+        refreshLayerOnMap(layer);
+        _runLabelDecollision();
+        debouncedSave(layer);
+        if (typeof _renderSymLabelCustomModal === 'function' && document.getElementById('symLabelCustomModal')?.style.display !== 'none') {
+            _renderSymLabelCustomModal(layer);
+        }
+        if (typeof toast === 'function') toast('Posiciones de etiquetas restablecidas', 'success');
     }
 
     function applyLabelToFeature(layer, feature, leafletLayer) {
@@ -50350,7 +50430,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       setV('propLabelLineRepeatPxInline', ls.lineRepeatPx || 0);
       setV('propLabelCurveMode', ls.curveMode || 'edge');
       setV('propLabelLineSide', ls.lineSide || 'inside');
-      setV('propLabelLineDistPx', ls.lineDistPx !== undefined ? ls.lineDistPx : 8);
+      setV('propLabelLineDistPx', ls.lineDistPx !== undefined ? ls.lineDistPx : 5);
       setV('propLabelLineTrackInline', ls.letterSpacing || 0);
       const cAmt = ls.curveAmount !== undefined ? ls.curveAmount : 40;
       setV('propLabelCurveAmount', cAmt);
@@ -51241,7 +51321,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         lineRepeatPx: Math.max(0, parseFloat(gV('propLabelLineRepeatPx', '0')) || 0),
         curveMode: gV('propLabelCurveMode', 'edge'),
         lineSide: gV('propLabelLineSide', 'inside'),
-        lineDistPx: Number.isFinite(Number(gV('propLabelLineDistPx', '8'))) ? Math.max(0, Number(gV('propLabelLineDistPx', '8'))) : 8,
+        lineDistPx: Number.isFinite(Number(gV('propLabelLineDistPx', '5'))) ? Math.max(0, Number(gV('propLabelLineDistPx', '5'))) : 5,
         curveAmount: Number.isFinite(Number(gV('propLabelCurveAmount', '40'))) ? Number(gV('propLabelCurveAmount', '40')) : 40,
         dedupeText: gC('propLabelDedupeText', false),
         flipUpsideDown: gC('propLabelFlipUpsideDown', false),
@@ -51404,7 +51484,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         boxShadowColor: '#000000', boxShadowOpacity: 0.35, outlineWidth: 0, outlineColor: '#0f172a', outlineOffset: 2, minWidth: 0,
         padX: 6, padY: 2, rotation: 0, offsetX: 0, offsetY: 0, minZoom: 0, maxZoom: 24, priority: 0,
         zoomRef: 14, zoomScaleMin: 0.45, zoomScaleMax: 3.5, decollidePad: 4, outsideMargin: 8, outsideGap: 16,
-        maxLabels: 0, lineRepeatPx: 0, curveMode: 'edge', lineSide: 'inside', lineDistPx: 8, curveAmount: 40, dedupeText: false, flipUpsideDown: false,
+        maxLabels: 0, lineRepeatPx: 0, curveMode: 'edge', lineSide: 'inside', lineDistPx: 5, curveAmount: 40, dedupeText: false, flipUpsideDown: false,
         icon: '', iconPos: 'left', iconSize: 0, iconUseColor: false, iconColor: '#4f46e5',
         textGrad: false, textGradColor2: '#4f46e5', textGradAngle: 90,
         borderGrad: false, borderGradColor2: '#ec4899', borderGradAngle: 135,
