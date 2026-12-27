@@ -5298,14 +5298,17 @@
       </div>
     </div>
 
-    <!-- Quick Tabs (unificado: Borde, Relleno, Simbología, Etiquetas, Forma/Pt, Convertir) -->
-    <div class="px-4 pt-2 pb-1.5 bg-zinc-50/80 border-b border-zinc-200/70 grid grid-cols-3 gap-1" id="fvStyleTabs">
+    <!-- Quick Tabs (unificado: Borde, Relleno, Simbología, Etiquetas, Forma/Pt, Convertir, 3D) -->
+    <div class="px-4 pt-2 pb-1.5 bg-zinc-50/80 border-b border-zinc-200/70" style="display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap:4px;" id="fvStyleTabs">
       <button type="button" data-tab="stroke" onclick="switchFloatingVectorTab('stroke')" class="py-1 px-1 rounded-lg text-[8px] font-black uppercase bg-indigo-600 text-white border border-indigo-600 transition-colors">Borde</button>
       <button type="button" data-tab="fill" onclick="switchFloatingVectorTab('fill')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Relleno</button>
       <button type="button" data-tab="symbology" onclick="switchFloatingVectorTab('symbology')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Simbología</button>
       <button type="button" data-tab="labels" onclick="switchFloatingVectorTab('labels')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Etiquetas</button>
       <button type="button" data-tab="extra" onclick="switchFloatingVectorTab('extra')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Forma/Pt</button>
       <button type="button" data-tab="convert" onclick="switchFloatingVectorTab('convert')" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors">Convertir</button>
+      <button type="button" data-tab="effect3d" onclick="switchFloatingVectorTab('effect3d')" style="grid-column: span 2;" class="py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 transition-colors flex items-center justify-center gap-0.5">
+        <span class="material-symbols-outlined text-[11px]">view_in_ar</span> Efecto 3D
+      </button>
     </div>
 
     <!-- Scrollable Controls -->
@@ -5839,6 +5842,125 @@
             <div id="fvTopologyReport" style="display:none;" class="p-2 rounded-lg bg-zinc-50 border border-zinc-200 text-[8.5px] font-mono text-zinc-600"></div>
           </div>
         </div>
+      </div>
+
+      <!-- SECCIÓN 5: EFECTO 3D / 2.5D EXTRUSIÓN -->
+      <div id="fvTabEffect3d" style="display: none;" class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[14px] text-indigo-600">view_in_ar</span>
+            Efecto 3D (Extrusión 2.5D)
+          </span>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" id="fv3dEnabled" onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
+            <span class="text-[8.5px] font-black uppercase text-indigo-700">Activo</span>
+          </label>
+        </div>
+
+        <!-- Presets rápidos 1 clic -->
+        <div style="display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:4px;">
+          <button type="button" onclick="applyFloating3dPreset('off')" class="py-1.5 px-1 rounded-lg bg-white hover:bg-zinc-100 border border-zinc-200 text-[8px] font-black uppercase text-zinc-600">Off</button>
+          <button type="button" onclick="applyFloating3dPreset('block')" class="py-1.5 px-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[8px] font-black uppercase text-indigo-700">Bloque</button>
+          <button type="button" onclick="applyFloating3dPreset('floating')" class="py-1.5 px-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[8px] font-black uppercase text-sky-700">Flotante</button>
+          <button type="button" onclick="applyFloating3dPreset('bevel')" class="py-1.5 px-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[8px] font-black uppercase text-emerald-700">Cristal</button>
+        </div>
+        <button type="button" onclick="applyFloating3dPreset('data_towers')" class="w-full py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 text-white text-[8.5px] font-black uppercase tracking-wider shadow-sm flex items-center justify-center gap-1">
+          <span class="material-symbols-outlined text-[13px]">bar_chart</span>
+          Torres 3D por Atributo
+        </button>
+
+        <!-- Modo y Columna de Altura -->
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+          <div>
+            <label class="text-[7px] text-zinc-400 font-bold uppercase block">Estilo 3D</label>
+            <select id="fv3dMode" onchange="updateFloating3dEffect()" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[9.5px] font-bold outline-none">
+              <option value="extrude">Bloque 3D</option>
+              <option value="shadow">Flotante (Sombra)</option>
+              <option value="bevel">Bisel / Cristal</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[7px] text-zinc-400 font-bold uppercase block">Altura por campo</label>
+            <select id="fv3dHeightField" onchange="updateFloating3dEffect()" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-[9.5px] font-bold outline-none">
+              <option value="">Altura fija</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Altura -->
+        <div>
+          <div class="flex items-center justify-between text-[8px] text-zinc-400 font-bold uppercase">
+            <span>Altura / Elevación</span>
+            <span id="fv3dHeightVal" class="text-indigo-600 font-mono">24 px</span>
+          </div>
+          <input type="range" id="fv3dHeightSlider" min="2" max="140" value="24" oninput="updateFloating3dEffect()" class="w-full accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+        </div>
+
+        <!-- Ángulo extrusión y Luz -->
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+          <div>
+            <div class="flex items-center justify-between text-[7.5px] text-zinc-400 font-bold uppercase">
+              <span>Ángulo (°)</span><span id="fv3dAngleVal" class="font-mono text-zinc-600">135°</span>
+            </div>
+            <input type="range" id="fv3dAngleSlider" min="0" max="355" step="5" value="135" oninput="updateFloating3dEffect()" class="w-full accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+          </div>
+          <div>
+            <div class="flex items-center justify-between text-[7.5px] text-zinc-400 font-bold uppercase">
+              <span>Luz solar (°)</span><span id="fv3dLightVal" class="font-mono text-zinc-600">315°</span>
+            </div>
+            <input type="range" id="fv3dLightSlider" min="0" max="355" step="5" value="315" oninput="updateFloating3dEffect()" class="w-full accent-amber-500 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+          </div>
+        </div>
+
+        <!-- Paredes y sombreado -->
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; align-items:end;">
+          <div>
+            <div class="flex items-center justify-between text-[7.5px] text-zinc-400 font-bold uppercase">
+              <span>Contraste caras</span><span id="fv3dShadeVal" class="font-mono text-zinc-600">45%</span>
+            </div>
+            <input type="range" id="fv3dShadeSlider" min="0" max="100" value="45" oninput="updateFloating3dEffect()" class="w-full accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+          </div>
+          <div>
+            <label class="inline-flex items-center gap-1 text-[7px] text-zinc-500 font-bold uppercase cursor-pointer">
+              <input type="checkbox" id="fv3dCustomWallChk" onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
+              Color pared fijo
+            </label>
+            <input type="color" id="fv3dWallColor" value="#334155" oninput="document.getElementById('fv3dCustomWallChk').checked=true; updateFloating3dEffect();" class="w-full h-6 rounded border border-zinc-200 p-0.5 cursor-pointer bg-white">
+          </div>
+        </div>
+
+        <!-- Sombra y Opciones -->
+        <div class="pt-1.5 border-t border-zinc-100 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="inline-flex items-center gap-1.5 text-[8px] font-bold text-zinc-600 uppercase cursor-pointer">
+              <input type="checkbox" id="fv3dShadowEnabled" checked onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
+              Sombra proyectada
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-[8px] font-bold text-zinc-600 uppercase cursor-pointer">
+              <input type="checkbox" id="fv3dTopStroke" checked onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
+              Borde superior
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+            <div>
+              <div class="flex items-center justify-between text-[7.5px] text-zinc-400 font-bold uppercase">
+                <span>Desenfoque</span><span id="fv3dShadowBlurVal" class="font-mono text-zinc-600">12</span>
+              </div>
+              <input type="range" id="fv3dShadowBlurSlider" min="0" max="36" value="12" oninput="updateFloating3dEffect()" class="w-full accent-zinc-700 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+            </div>
+            <div>
+              <div class="flex items-center justify-between text-[7.5px] text-zinc-400 font-bold uppercase">
+                <span>Opac. sombra</span><span id="fv3dShadowOpVal" class="font-mono text-zinc-600">35%</span>
+              </div>
+              <input type="range" id="fv3dShadowOpSlider" min="0" max="100" value="35" oninput="updateFloating3dEffect()" class="w-full accent-zinc-700 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
+            </div>
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-[8px] font-bold text-zinc-600 cursor-pointer">
+            <input type="checkbox" id="fv3dZoomScale" onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
+            Escalar altura según nivel de zoom
+          </label>
+        </div>
+        <p class="text-[7.5px] text-zinc-400 leading-snug">Respeta los colores de Simbología (Categorizado, Graduado, Reglas) y funciona con polígonos, líneas y puntos.</p>
       </div>
     </div>
 
@@ -34714,6 +34836,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
              symbologyMap: layer.symbologyMap,
              virtualFields: layer.virtualFields || [],
              calcLineage: layer.calcLineage || {},
+             effect3d: layer.effect3d || null,
              subLayerPath: layer.subLayerPath,
              isWMS: layer.isWMS,
              wmsUrl: layer.wmsUrl,
@@ -34795,6 +34918,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (layer._previewOverlay) { try { state.map.removeLayer(layer._previewOverlay); } catch(e) {} layer._previewOverlay = null; }
       if (layer._thumbOverlay) { try { state.map.removeLayer(layer._thumbOverlay); } catch(e) {} layer._thumbOverlay = null; }
       if (layer.mapLayer) state.map.removeLayer(layer.mapLayer);
+      if (typeof syncVector3dOverlay === 'function') setTimeout(syncVector3dOverlay, 0);
       if (typeof remove3DLayer === 'function') remove3DLayer(id);
         
         // NO borrar de la nube: solo ocultar de Active Layers para que no reaparezca al refrescar
@@ -35358,6 +35482,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         style.fillPattern = (featureFillPattern && featureFillPattern.type && !['none', 'solid', 'transparent'].includes(featureFillPattern.type))
             ? featureFillPattern
             : null;
+        if (layer.effect3d && layer.effect3d.enabled && !layer._in3dDraw) {
+            return { ...style, fillOpacity: 0, opacity: 0, stroke: false, fill: false, fillPattern: null };
+        }
         return style;
     }
 
@@ -37819,13 +37946,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if ((t === 'symbology' || t === 'labels') && layer) {
         _mountVectorSymbologyIntoFV(layer);
       }
+      if (t === 'effect3d' && layer && typeof _syncFloating3dUI === 'function') {
+        _syncFloating3dUI(layer);
+      }
       const map = {
         stroke: 'fvTabStroke',
         fill: 'fvTabFill',
         symbology: 'fvTabSymbology',
         labels: 'fvTabLabels',
         extra: 'fvTabExtra',
-        convert: 'fvTabConvert'
+        convert: 'fvTabConvert',
+        effect3d: 'fvTabEffect3d'
       };
       Object.entries(map).forEach(([k, id]) => {
         const el = document.getElementById(id);
@@ -37833,9 +37964,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       });
       document.querySelectorAll('#fvStyleTabs button').forEach(btn => {
         const active = btn.dataset.tab === t;
+        const baseCls = 'py-1 px-1 rounded-lg text-[8px] uppercase transition-colors ' + (btn.dataset.tab === 'effect3d' ? 'flex items-center justify-center gap-0.5 ' : '');
         btn.className = active
-          ? 'py-1 px-1 rounded-lg text-[8px] font-black uppercase bg-indigo-600 text-white border border-indigo-600 transition-colors'
-          : 'py-1 px-1 rounded-lg text-[8px] font-bold uppercase bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100 transition-colors';
+          ? baseCls + 'font-black bg-indigo-600 text-white border border-indigo-600'
+          : baseCls + (btn.dataset.tab === 'effect3d' ? 'font-bold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50' : 'font-bold bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-100');
       });
     }
 
@@ -37911,7 +38043,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         symbologyMap: layer.symbologyMap || null,
         graduatedClasses: layer.graduatedClasses || null,
         rules: layer.rules || null,
-        labelStyle: layer.labelStyle || null
+        labelStyle: layer.labelStyle || null,
+        effect3d: layer.effect3d || null
       };
       const blob = new Blob([JSON.stringify(styleObj, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -37929,7 +38062,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       inp.onchange = async () => {
         try {
           const st = JSON.parse(await inp.files[0].text());
-          ['color','strokeColor','strokeWidth','opacity','fillOpacity','strokeOpacity','dashArray','dashOffset','lineCap','lineJoin','fillPattern','patternSize','symbologyType','symbologyField','symbologyMap','graduatedClasses','rules','labelStyle'].forEach(k => {
+          ['color','strokeColor','strokeWidth','opacity','fillOpacity','strokeOpacity','dashArray','dashOffset','lineCap','lineJoin','fillPattern','patternSize','symbologyType','symbologyField','symbologyMap','graduatedClasses','rules','labelStyle','effect3d'].forEach(k => {
             if (st[k] !== undefined) layer[k] = st[k];
           });
           openFloatingVectorStylePanel(layer.id);
@@ -38000,6 +38133,388 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.exportFloatingLayerStyleJson = exportFloatingLayerStyleJson;
     window.importFloatingLayerStyleJson = importFloatingLayerStyleJson;
     window.validateAndRepairLayerTopology = validateAndRepairLayerTopology;
+
+    // ═══════════════════════════════════════════════════════════
+    //  MOTOR 3D / EXTRUSIÓN 2.5D VECTORIAL (Polígonos, Líneas, Puntos)
+    // ═══════════════════════════════════════════════════════════
+    function _shadeHexColor(hex, mult) {
+      let c = String(hex || '#6366f1').trim();
+      if (c.startsWith('hsl') && typeof hslToHex === 'function') c = hslToHex(c);
+      if (!c.startsWith('#')) return c;
+      let h = c.slice(1);
+      if (h.length === 3) h = h.split('').map(x => x + x).join('');
+      const r = Math.max(0, Math.min(255, Math.round((parseInt(h.slice(0, 2), 16) || 0) * mult)));
+      const g = Math.max(0, Math.min(255, Math.round((parseInt(h.slice(2, 4), 16) || 0) * mult)));
+      const b = Math.max(0, Math.min(255, Math.round((parseInt(h.slice(4, 6), 16) || 0) * mult)));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    function _defaultEffect3d() {
+      return {
+        enabled: false, mode: 'extrude', height: 24, heightField: '',
+        angle: 135, lightAngle: 315, wallShade: 0.45, wallColor: '',
+        topStroke: true, shadowEnabled: true, shadowBlur: 12,
+        shadowOpacity: 0.35, zoomScale: false
+      };
+    }
+
+    function _syncFloating3dUI(layer) {
+      if (!layer) return;
+      const cfg = Object.assign(_defaultEffect3d(), layer.effect3d || {});
+      const hf = document.getElementById('fv3dHeightField');
+      if (hf) {
+        const props = layer.geoJson?.features?.[0]?.properties || {};
+        const numFields = Object.keys(props).filter(k => !k.startsWith('_') && Number.isFinite(parseFloat(props[k])));
+        hf.innerHTML = '<option value="">Altura fija</option>' + numFields.map(k => `<option value="${k}">${k}</option>`).join('');
+        hf.value = cfg.heightField || '';
+      }
+      const set = (id, v, prop = 'value') => { const el = document.getElementById(id); if (el) el[prop] = v; };
+      set('fv3dEnabled', Boolean(cfg.enabled), 'checked');
+      set('fv3dMode', cfg.mode || 'extrude');
+      set('fv3dHeightSlider', cfg.height);
+      set('fv3dAngleSlider', cfg.angle);
+      set('fv3dLightSlider', cfg.lightAngle);
+      set('fv3dShadeSlider', Math.round((cfg.wallShade ?? 0.45) * 100));
+      set('fv3dCustomWallChk', Boolean(cfg.wallColor), 'checked');
+      set('fv3dWallColor', cfg.wallColor || '#334155');
+      set('fv3dShadowEnabled', cfg.shadowEnabled !== false, 'checked');
+      set('fv3dTopStroke', cfg.topStroke !== false, 'checked');
+      set('fv3dShadowBlurSlider', cfg.shadowBlur ?? 12);
+      set('fv3dShadowOpSlider', Math.round((cfg.shadowOpacity ?? 0.35) * 100));
+      set('fv3dZoomScale', Boolean(cfg.zoomScale), 'checked');
+      const txt = (id, s) => { const el = document.getElementById(id); if (el) el.textContent = s; };
+      txt('fv3dHeightVal', `${cfg.height} px`);
+      txt('fv3dAngleVal', `${cfg.angle}°`);
+      txt('fv3dLightVal', `${cfg.lightAngle}°`);
+      txt('fv3dShadeVal', `${Math.round((cfg.wallShade ?? 0.45) * 100)}%`);
+      txt('fv3dShadowBlurVal', `${cfg.shadowBlur ?? 12}`);
+      txt('fv3dShadowOpVal', `${Math.round((cfg.shadowOpacity ?? 0.35) * 100)}%`);
+    }
+
+    function updateFloating3dEffect() {
+      const layer = getActiveFloatingLayer();
+      if (!layer) return;
+      const customWall = Boolean(document.getElementById('fv3dCustomWallChk')?.checked);
+      const cfg = {
+        enabled: Boolean(document.getElementById('fv3dEnabled')?.checked),
+        mode: document.getElementById('fv3dMode')?.value || 'extrude',
+        height: parseFloat(document.getElementById('fv3dHeightSlider')?.value || '24') || 24,
+        heightField: document.getElementById('fv3dHeightField')?.value || '',
+        angle: parseFloat(document.getElementById('fv3dAngleSlider')?.value || '135') || 0,
+        lightAngle: parseFloat(document.getElementById('fv3dLightSlider')?.value || '315') || 0,
+        wallShade: (parseFloat(document.getElementById('fv3dShadeSlider')?.value || '45') || 0) / 100,
+        wallColor: customWall ? (document.getElementById('fv3dWallColor')?.value || '#334155') : '',
+        shadowEnabled: Boolean(document.getElementById('fv3dShadowEnabled')?.checked),
+        topStroke: Boolean(document.getElementById('fv3dTopStroke')?.checked),
+        shadowBlur: parseFloat(document.getElementById('fv3dShadowBlurSlider')?.value || '12') || 0,
+        shadowOpacity: (parseFloat(document.getElementById('fv3dShadowOpSlider')?.value || '35') || 0) / 100,
+        zoomScale: Boolean(document.getElementById('fv3dZoomScale')?.checked)
+      };
+      layer.effect3d = cfg;
+      const txt = (id, s) => { const el = document.getElementById(id); if (el) el.textContent = s; };
+      txt('fv3dHeightVal', `${cfg.height} px`);
+      txt('fv3dAngleVal', `${cfg.angle}°`);
+      txt('fv3dLightVal', `${cfg.lightAngle}°`);
+      txt('fv3dShadeVal', `${Math.round(cfg.wallShade * 100)}%`);
+      txt('fv3dShadowBlurVal', `${cfg.shadowBlur}`);
+      txt('fv3dShadowOpVal', `${Math.round(cfg.shadowOpacity * 100)}%`);
+      applyVectorStyleLive(layer);
+      syncVector3dOverlay();
+    }
+
+    function applyFloating3dPreset(preset) {
+      const layer = getActiveFloatingLayer();
+      if (!layer) return;
+      const base = _defaultEffect3d();
+      if (preset === 'off') {
+        base.enabled = false;
+      } else if (preset === 'block') {
+        Object.assign(base, { enabled: true, mode: 'extrude', height: 22, angle: 135, lightAngle: 315, wallShade: 0.5, shadowEnabled: true, shadowBlur: 14, shadowOpacity: 0.35, topStroke: true });
+      } else if (preset === 'floating') {
+        Object.assign(base, { enabled: true, mode: 'shadow', height: 14, angle: 120, shadowEnabled: true, shadowBlur: 20, shadowOpacity: 0.45, topStroke: true });
+      } else if (preset === 'bevel') {
+        Object.assign(base, { enabled: true, mode: 'bevel', height: 18, angle: 135, lightAngle: 300, wallShade: 0.55, shadowEnabled: true, shadowBlur: 12, shadowOpacity: 0.38, topStroke: true });
+      } else if (preset === 'data_towers') {
+        const props = layer.geoJson?.features?.[0]?.properties || {};
+        const preferred = Object.keys(props).find(k => /area|pob|pop|val|cant|total|shape_area|shape_leng/i.test(k) && Number.isFinite(parseFloat(props[k])))
+          || Object.keys(props).find(k => !k.startsWith('_') && Number.isFinite(parseFloat(props[k]))) || '';
+        Object.assign(base, { enabled: true, mode: 'extrude', height: 72, heightField: preferred, angle: 110, lightAngle: 310, wallShade: 0.58, shadowEnabled: true, shadowBlur: 16, shadowOpacity: 0.4, topStroke: true });
+      }
+      layer.effect3d = base;
+      _syncFloating3dUI(layer);
+      applyVectorStyleLive(layer);
+      syncVector3dOverlay();
+      if (typeof toast === 'function') toast(base.enabled ? `Efecto 3D aplicado (${preset})` : 'Efecto 3D desactivado', 'info');
+    }
+
+    function _ensureVector3dCanvas() {
+      if (!state || !state.map) return null;
+      if (!state.map.getPane('gisEffect3dPane')) {
+        const pane = state.map.createPane('gisEffect3dPane');
+        pane.style.zIndex = 420;
+        pane.style.pointerEvents = 'none';
+      }
+      if (!window._gis3dCanvas) {
+        const cv = document.createElement('canvas');
+        cv.id = 'gisEffect3dCanvas';
+        cv.style.cssText = 'position:absolute; top:0; left:0; pointer-events:none;';
+        state.map.getContainer().appendChild(cv);
+        window._gis3dCanvas = cv;
+        state.map.on('move zoom resize moveend zoomend viewreset', () => {
+          if (!window._gis3dRaf) {
+            window._gis3dRaf = requestAnimationFrame(() => { window._gis3dRaf = 0; syncVector3dOverlay(); });
+          }
+        });
+      }
+      return window._gis3dCanvas;
+    }
+
+    function syncVector3dOverlay() {
+      if (!state || !state.map) return;
+      const active3d = (state.layers || []).filter(l => l.type === 'vector' && l.visible !== false && l.geoJson?.features?.length && l.effect3d?.enabled);
+      if (!active3d.length) {
+        if (window._gis3dCanvas) {
+          const ctx = window._gis3dCanvas.getContext('2d');
+          ctx && ctx.clearRect(0, 0, window._gis3dCanvas.width, window._gis3dCanvas.height);
+          window._gis3dCanvas.style.display = 'none';
+        }
+        return;
+      }
+      const cv = _ensureVector3dCanvas();
+      if (!cv) return;
+      cv.style.display = 'block';
+      const pane = state.map.getPane('gisEffect3dPane');
+      if (cv.parentElement !== pane.parentElement) state.map.getContainer().appendChild(cv);
+      cv.style.zIndex = 420;
+      const sz = state.map.getSize();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (cv.width !== Math.round(sz.x * dpr) || cv.height !== Math.round(sz.y * dpr)) {
+        cv.width = Math.round(sz.x * dpr);
+        cv.height = Math.round(sz.y * dpr);
+        cv.style.width = sz.x + 'px';
+        cv.style.height = sz.y + 'px';
+      }
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, sz.x, sz.y);
+
+      const zoom = state.map.getZoom();
+      for (const layer of active3d) {
+        const cfg = Object.assign(_defaultEffect3d(), layer.effect3d);
+        const zMult = cfg.zoomScale ? Math.max(0.35, Math.min(2.5, Math.pow(1.18, zoom - 6))) : 1;
+        const rad = (cfg.angle * Math.PI) / 180;
+        const ux = Math.cos(rad), uy = -Math.sin(rad);
+        const lRad = (cfg.lightAngle * Math.PI) / 180;
+        const lx = Math.cos(lRad), ly = -Math.sin(lRad);
+        const wallShade = cfg.wallShade ?? 0.45;
+
+        let minV = 0, maxV = 1;
+        if (cfg.heightField) {
+          const vals = layer.geoJson.features.map(ft => parseFloat(ft.properties?.[cfg.heightField])).filter(Number.isFinite);
+          if (vals.length) { minV = Math.min(...vals); maxV = Math.max(...vals); }
+        }
+        const span = Math.max(1e-9, maxV - minV);
+
+        const toPt = (coord) => {
+          const p = state.map.latLngToContainerPoint([coord[1], coord[0]]);
+          return [p.x, p.y];
+        };
+
+        // Gather render items with computed height & painter sort key
+        layer._in3dDraw = true;
+        const items = [];
+        try {
+          for (const f of layer.geoJson.features) {
+            if (!f?.geometry) continue;
+            const st = getVectorFeatureStyle(layer, f);
+            if (!st || st.fillOpacity === 0 && st.opacity === 0 && !st.stroke && !st.fill) continue;
+            let h = cfg.height * zMult;
+            if (cfg.heightField) {
+              const v = parseFloat(f.properties?.[cfg.heightField]);
+              const norm = Number.isFinite(v) ? Math.max(0, Math.min(1, (v - minV) / span)) : 0;
+              h = Math.max(4, (cfg.height * (0.14 + 0.86 * norm)) * zMult);
+            }
+            const dx = ux * h, dy = uy * h;
+            let cx = 0, cy = 0, cnt = 0;
+            const gt = f.geometry.type;
+            const sampleCoord = (c) => { const p = toPt(c); cx += p[0]; cy += p[1]; cnt++; };
+            if (gt === 'Point') sampleCoord(f.geometry.coordinates);
+            else if (gt === 'Polygon') (f.geometry.coordinates[0] || []).forEach(sampleCoord);
+            else if (gt === 'MultiPolygon') (f.geometry.coordinates || []).forEach(poly => (poly[0] || []).forEach(sampleCoord));
+            else if (gt === 'LineString') (f.geometry.coordinates || []).forEach(sampleCoord);
+            else if (gt === 'MultiLineString') (f.geometry.coordinates || []).forEach(ln => ln.forEach(sampleCoord));
+            if (!cnt) continue;
+            cx /= cnt; cy /= cnt;
+            // Back-to-front along opposite extrusion direction
+            const sortKey = -(cx * ux + cy * uy);
+            items.push({ f, st, h, dx, dy, sortKey });
+          }
+        } finally {
+          layer._in3dDraw = false;
+        }
+        items.sort((a, b) => a.sortKey - b.sortKey);
+
+        const drawRingPath = (ring, ox, oy) => {
+          if (!ring || !ring.length) return;
+          const p0 = toPt(ring[0]);
+          ctx.moveTo(p0[0] + ox, p0[1] + oy);
+          for (let i = 1; i < ring.length; i++) {
+            const p = toPt(ring[i]);
+            ctx.lineTo(p[0] + ox, p[1] + oy);
+          }
+          ctx.closePath();
+        };
+
+        for (const it of items) {
+          const { f, st, h, dx, dy } = it;
+          const gt = f.geometry.type;
+          const baseFill = st.fillColor || layer.color || '#6366f1';
+          const baseStroke = st.color || layer.strokeColor || '#0f172a';
+          const wallBase = cfg.wallColor || baseFill;
+          const alpha = layer.opacity != null ? layer.opacity : 1;
+
+          if (gt === 'Polygon' || gt === 'MultiPolygon') {
+            const polys = gt === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+            // 1. Drop shadow underneath
+            if (cfg.shadowEnabled && cfg.shadowOpacity > 0) {
+              ctx.save();
+              ctx.globalAlpha = cfg.shadowOpacity * alpha;
+              ctx.shadowColor = 'rgba(0,0,0,0.85)';
+              ctx.shadowBlur = cfg.shadowBlur;
+              ctx.shadowOffsetX = -dx * 0.25;
+              ctx.shadowOffsetY = Math.max(4, -dy * 0.25);
+              ctx.fillStyle = 'rgba(15,23,42,0.55)';
+              ctx.beginPath();
+              polys.forEach(rings => rings.forEach(ring => drawRingPath(ring, 0, 0)));
+              ctx.fill('evenodd');
+              ctx.restore();
+            }
+
+            // 2. Extruded side walls (for extrude & bevel modes)
+            if (cfg.mode !== 'shadow') {
+              const walls = [];
+              for (const rings of polys) {
+                for (const ring of rings) {
+                  for (let i = 0; i < ring.length - 1; i++) {
+                    const p1 = toPt(ring[i]), p2 = toPt(ring[i + 1]);
+                    const ex = p2[0] - p1[0], ey = p2[1] - p1[1];
+                    const len = Math.hypot(ex, ey);
+                    if (len < 0.8) continue;
+                    const nx = -ey / len, ny = ex / len;
+                    const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
+                    walls.push({ p1, p2, nx, ny, z: -(mx * ux + my * uy) });
+                  }
+                }
+              }
+              walls.sort((a, b) => a.z - b.z);
+              ctx.save();
+              ctx.globalAlpha = Math.min(1, (st.fillOpacity || 1) * alpha);
+              for (const w of walls) {
+                const ndl = w.nx * lx + w.ny * ly;
+                const shade = Math.max(0.28, Math.min(1.22, 0.72 + ndl * wallShade * 0.75));
+                ctx.fillStyle = _shadeHexColor(wallBase, shade);
+                ctx.beginPath();
+                ctx.moveTo(w.p1[0], w.p1[1]);
+                ctx.lineTo(w.p2[0], w.p2[1]);
+                ctx.lineTo(w.p2[0] + dx, w.p2[1] + dy);
+                ctx.lineTo(w.p1[0] + dx, w.p1[1] + dy);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+
+            // 3. Raised top face
+            ctx.save();
+            ctx.beginPath();
+            polys.forEach(rings => rings.forEach(ring => drawRingPath(ring, dx, dy)));
+            ctx.globalAlpha = (st.fillOpacity != null ? st.fillOpacity : 1) * alpha;
+            if (st.fillPattern && st.fillPattern.type && !['none', 'solid', 'transparent'].includes(st.fillPattern.type) && typeof createPatternCanvas === 'function') {
+              if (st.fillPattern.bgColor) {
+                ctx.fillStyle = st.fillPattern.bgColor;
+                ctx.fill('evenodd');
+              }
+              const pc = createPatternCanvas(st.fillPattern.type, st.fillPattern.patternColor || baseFill, st.fillPattern.size || 12, st.fillPattern.angle || 0);
+              const pat = ctx.createPattern(pc, 'repeat');
+              if (pat) ctx.fillStyle = pat;
+            } else {
+              ctx.fillStyle = cfg.mode === 'bevel' ? _shadeHexColor(baseFill, 1.08) : baseFill;
+            }
+            ctx.fill('evenodd');
+            if (cfg.mode === 'bevel') {
+              ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+            }
+            if (cfg.topStroke) {
+              ctx.globalAlpha = (st.opacity != null ? st.opacity : 1) * alpha;
+              ctx.strokeStyle = baseStroke;
+              ctx.lineWidth = Math.max(0.8, st.weight || 1.2);
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (gt === 'LineString' || gt === 'MultiLineString') {
+            const lines = gt === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates;
+            ctx.save();
+            if (cfg.shadowEnabled && cfg.shadowOpacity > 0) {
+              ctx.strokeStyle = `rgba(0,0,0,${cfg.shadowOpacity})`;
+              ctx.lineWidth = Math.max(2, (st.weight || 2) + 2);
+              ctx.beginPath();
+              lines.forEach(ln => ln.forEach((c, i) => { const p = toPt(c); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }));
+              ctx.stroke();
+            }
+            if (cfg.mode !== 'shadow') {
+              ctx.fillStyle = _shadeHexColor(wallBase, 0.7);
+              ctx.globalAlpha = 0.9 * alpha;
+              for (const ln of lines) {
+                for (let i = 0; i < ln.length - 1; i++) {
+                  const p1 = toPt(ln[i]), p2 = toPt(ln[i + 1]);
+                  ctx.beginPath();
+                  ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+                  ctx.lineTo(p2[0] + dx, p2[1] + dy); ctx.lineTo(p1[0] + dx, p1[1] + dy);
+                  ctx.closePath(); ctx.fill();
+                }
+              }
+            }
+            ctx.strokeStyle = baseStroke;
+            ctx.lineWidth = Math.max(1.5, st.weight || 2);
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            lines.forEach(ln => ln.forEach((c, i) => { const p = toPt(c); i ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy); }));
+            ctx.stroke();
+            ctx.restore();
+          } else if (gt === 'Point' || gt === 'MultiPoint') {
+            const pts = gt === 'Point' ? [f.geometry.coordinates] : f.geometry.coordinates;
+            const r = Math.max(4, Math.min(18, (layer.pointSize || 7) * 0.8));
+            for (const c of pts) {
+              const p = toPt(c);
+              ctx.save();
+              if (cfg.shadowEnabled && cfg.shadowOpacity > 0) {
+                ctx.fillStyle = `rgba(0,0,0,${cfg.shadowOpacity})`;
+                ctx.beginPath(); ctx.ellipse(p[0], p[1], r * 1.15, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+              }
+              if (cfg.mode !== 'shadow') {
+                ctx.strokeStyle = _shadeHexColor(wallBase, 0.72);
+                ctx.lineWidth = r * 1.65;
+                ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] + dx, p[1] + dy); ctx.stroke();
+              }
+              ctx.fillStyle = cfg.mode === 'bevel' ? _shadeHexColor(baseFill, 1.15) : baseFill;
+              ctx.strokeStyle = cfg.topStroke ? baseStroke : 'transparent';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath(); ctx.arc(p[0] + dx, p[1] + dy, r, 0, Math.PI * 2); ctx.fill();
+              if (cfg.topStroke) ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
+      }
+    }
+
+    window.updateFloating3dEffect = updateFloating3dEffect;
+    window.applyFloating3dPreset = applyFloating3dPreset;
+    window.syncVector3dOverlay = syncVector3dOverlay;
+    window._syncFloating3dUI = _syncFloating3dUI;
 
     function copyFloatingVectorStyle() {
       const layer = getActiveFloatingLayer();
@@ -38511,6 +39026,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.lineJoin = 'round';
       layer.fillPattern = null;
       layer.pointChart = null;
+      layer.effect3d = null;
+      if (typeof syncVector3dOverlay === 'function') syncVector3dOverlay();
       if (layer.isPoints || (layer.geoJson?.features && layer.geoJson.features.some(f => f.geometry?.type?.includes('Point')))) {
         applyPointChartStyle(layer);
       }
@@ -39355,6 +39872,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         });
       }
       if (layer.lineArrow && typeof syncLineArrowsOnMap === 'function') syncLineArrowsOnMap(layer);
+      if (typeof syncVector3dOverlay === 'function') syncVector3dOverlay();
 
       // 2. Synchronize controls in Active Layers card
       const sInput = document.getElementById(`vector-stroke-input-${layer.id}`);
@@ -47517,6 +48035,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (layer._previewOverlay) { try { state.map.removeLayer(layer._previewOverlay); } catch(e) {} layer._previewOverlay = null; }
       if (layer._thumbOverlay) { try { state.map.removeLayer(layer._thumbOverlay); } catch(e) {} layer._thumbOverlay = null; }
       if (layer.mapLayer) state.map.removeLayer(layer.mapLayer);
+      if (typeof syncVector3dOverlay === 'function') setTimeout(syncVector3dOverlay, 0);
       // Remove from 3D MapLibre view if active
       if (typeof remove3DLayer === 'function') {
           remove3DLayer(id);
@@ -50372,6 +50891,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             state.map.removeLayer(layer.mapLayer);
         }
         if (typeof syncLineArrowsOnMap === 'function') syncLineArrowsOnMap(layer);
+        if (typeof syncVector3dOverlay === 'function') syncVector3dOverlay();
         
         syncLayerOrder();
     }
