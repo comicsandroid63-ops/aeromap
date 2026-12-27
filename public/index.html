@@ -5537,6 +5537,13 @@
                 <input type="color" id="fvPatternColorInput" value="#38bdf8" oninput="setFloatingPatternColor(this.value)" class="w-full h-7 rounded border border-zinc-200 p-0.5 cursor-pointer bg-white" />
               </div>
             </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <label class="inline-flex items-center gap-1.5 text-[7.5px] font-bold text-zinc-500 uppercase cursor-pointer">
+                <input type="checkbox" id="fvPatternBgEnabled" onchange="setFloatingPatternBgColor()" class="accent-indigo-600 rounded">
+                <span>Fondo de trama</span>
+              </label>
+              <input type="color" id="fvPatternBgColorInput" value="#ffffff" oninput="document.getElementById('fvPatternBgEnabled').checked = true; setFloatingPatternBgColor();" class="w-12 h-6 rounded border border-zinc-200 p-0.5 cursor-pointer bg-white" title="Color de fondo detrás de la trama" />
+            </div>
           </div>
 
           <!-- Acceso directo a categorización de rellenos por atributo -->
@@ -5819,17 +5826,30 @@
             </label>
             <button type="button" onclick="convertFloatingVectorGeometry()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm transition-all">Convertir</button>
           </div>
+          <div class="pt-2.5 mt-2 border-t border-zinc-200/80 space-y-1.5">
+            <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[14px] text-emerald-600">healing</span>
+              Topología y Reparación
+            </span>
+            <p class="text-[8px] text-zinc-500 leading-snug">Detecta y corrige anillos abiertos, vértices duplicados y auto-intersecciones en polígonos.</p>
+            <button type="button" onclick="validateAndRepairLayerTopology()" class="w-full py-1.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-[13px]">verified</span>
+              Validar y Reparar Capa
+            </button>
+            <div id="fvTopologyReport" style="display:none;" class="p-2 rounded-lg bg-zinc-50 border border-zinc-200 text-[8.5px] font-mono text-zinc-600"></div>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Footer Actions -->
-    <div class="p-3 border-t border-zinc-200/80 bg-zinc-50/90 flex items-center gap-1.5">
-      <button type="button" onclick="copyFloatingVectorStyle()" title="Copiar estilo" class="px-2 py-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-xl text-[8px] font-black uppercase">Copiar</button>
-      <button type="button" onclick="pasteFloatingVectorStyle()" title="Pegar estilo" class="px-2 py-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-xl text-[8px] font-black uppercase">Pegar</button>
-      <button type="button" onclick="resetFloatingVectorStyle()" class="px-2 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-zinc-200 rounded-xl text-[8px] font-black uppercase flex items-center gap-0.5">
+    <div class="p-3 border-t border-zinc-200/80 bg-zinc-50/90 flex items-center gap-1 flex-wrap">
+      <button type="button" onclick="copyFloatingVectorStyle()" title="Copiar estilo" class="px-1.5 py-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-xl text-[8px] font-black uppercase">Copiar</button>
+      <button type="button" onclick="pasteFloatingVectorStyle()" title="Pegar estilo" class="px-1.5 py-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-xl text-[8px] font-black uppercase">Pegar</button>
+      <button type="button" onclick="exportFloatingLayerStyleJson()" title="Exportar estilo (.json)" class="px-1.5 py-2 bg-white hover:bg-indigo-50 text-indigo-700 border border-zinc-200 rounded-xl text-[8px] font-black uppercase">Exp.</button>
+      <button type="button" onclick="importFloatingLayerStyleJson()" title="Importar estilo (.json)" class="px-1.5 py-2 bg-white hover:bg-indigo-50 text-indigo-700 border border-zinc-200 rounded-xl text-[8px] font-black uppercase">Imp.</button>
+      <button type="button" onclick="resetFloatingVectorStyle()" title="Restablecer estilo" class="px-1.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-zinc-200 rounded-xl text-[8px] font-black uppercase flex items-center gap-0.5">
         <span class="material-symbols-outlined text-[12px]">restart_alt</span>
-        Reset
       </button>
       <button type="button" onclick="closeFloatingVectorStylePanel()" class="flex-1 py-2 bg-zinc-900 hover:bg-black text-white rounded-xl text-[9px] font-black uppercase tracking-wider transition-colors shadow-sm flex items-center justify-center gap-1">
         <span class="material-symbols-outlined text-[13px]">check</span>
@@ -7825,7 +7845,10 @@
                     </div>
                 </div>
                 <div class="relative flex flex-col bg-zinc-900 rounded-[20px] shadow-xl overflow-hidden border border-zinc-800 focus-within:ring-4 focus-within:ring-emerald-500/15">
-                    <textarea id="calcFieldExpression" oninput="onCalcExprInput()" onkeydown="onCalcExprKeydown(event)" spellcheck="false" rows="4" class="w-full min-h-[105px] bg-zinc-900 text-zinc-100 font-mono px-4 pt-3.5 pb-2.5 text-[12.5px] outline-none resize-y leading-relaxed" placeholder="ej: [AREA_TOTAL] / 10000"></textarea>
+                    <div class="relative w-full min-h-[105px]">
+                        <pre id="calcExprHighlight" aria-hidden="true" class="pointer-events-none m-0 absolute inset-0 overflow-hidden font-mono px-4 pt-3.5 pb-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words text-zinc-100"></pre>
+                        <textarea id="calcFieldExpression" oninput="onCalcExprInput()" onscroll="syncCalcHighlightScroll()" onkeydown="onCalcExprKeydown(event)" spellcheck="false" rows="4" class="relative z-10 w-full min-h-[105px] bg-transparent font-mono px-4 pt-3.5 pb-2.5 text-[12.5px] outline-none resize-y leading-relaxed caret-emerald-400" style="color:transparent;-webkit-text-fill-color:transparent;" placeholder="ej: [AREA_TOTAL] / 10000"></textarea>
+                    </div>
                     <!-- Operators Bar (clean footer strip, never overlaps code) -->
                     <div id="calcOperatorsBar" class="px-3 py-2 bg-zinc-950/80 border-t border-zinc-800 flex flex-wrap items-center gap-1.5">
                          <button type="button" onclick="insertToExpression(' + ')" class="px-2.5 h-6 bg-zinc-800 hover:bg-emerald-500 text-zinc-100 hover:text-white rounded-md text-[10px] font-mono font-bold transition-all border border-zinc-700">+</button>
@@ -7844,7 +7867,7 @@
                      <span>Aplicar solo a seleccionados (<span id="calcSelectedCountBadge">0</span>)</span>
                    </label>
                  </div>
-                 <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+                 <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;">
                     <div onclick="applyCalcRecipe('hectares')" class="p-2 bg-zinc-50 border border-zinc-100 rounded-xl cursor-pointer hover:border-emerald-200 hover:bg-emerald-50/50 transition-all flex items-center gap-2 group min-w-0">
                         <span class="material-symbols-outlined text-emerald-500 text-lg opacity-70 group-hover:opacity-100 shrink-0">landscape</span>
                         <div class="flex flex-col min-w-0">
@@ -7864,6 +7887,27 @@
                         <div class="flex flex-col min-w-0">
                             <span class="text-[10px] font-bold text-zinc-700">Coordenadas X,Y</span>
                             <span id="calcRecipeCoordsSub" class="text-[8px] text-zinc-400 font-mono truncate">concat(round($x,5), ...)</span>
+                        </div>
+                    </div>
+                    <div onclick="applyCalcRecipe('compactness')" class="p-2 bg-zinc-50 border border-zinc-100 rounded-xl cursor-pointer hover:border-emerald-200 hover:bg-emerald-50/50 transition-all flex items-center gap-2 group min-w-0">
+                        <span class="material-symbols-outlined text-indigo-500 text-lg opacity-70 group-hover:opacity-100 shrink-0">pentagon</span>
+                        <div class="flex flex-col min-w-0">
+                            <span class="text-[10px] font-bold text-zinc-700">Compacidad</span>
+                            <span class="text-[8px] text-zinc-400 font-mono truncate">Índice forma 0–1</span>
+                        </div>
+                    </div>
+                    <div onclick="applyCalcRecipe('cleanup')" class="p-2 bg-zinc-50 border border-zinc-100 rounded-xl cursor-pointer hover:border-emerald-200 hover:bg-emerald-50/50 transition-all flex items-center gap-2 group min-w-0">
+                        <span class="material-symbols-outlined text-sky-500 text-lg opacity-70 group-hover:opacity-100 shrink-0">cleaning_services</span>
+                        <div class="flex flex-col min-w-0">
+                            <span class="text-[10px] font-bold text-zinc-700">Limpiar Texto</span>
+                            <span class="text-[8px] text-zinc-400 font-mono truncate">Sin tildes / slug</span>
+                        </div>
+                    </div>
+                    <div onclick="applyCalcRecipe('zscore')" class="p-2 bg-zinc-50 border border-zinc-100 rounded-xl cursor-pointer hover:border-emerald-200 hover:bg-emerald-50/50 transition-all flex items-center gap-2 group min-w-0">
+                        <span class="material-symbols-outlined text-amber-500 text-lg opacity-70 group-hover:opacity-100 shrink-0">analytics</span>
+                        <div class="flex flex-col min-w-0">
+                            <span class="text-[10px] font-bold text-zinc-700">Z-Score</span>
+                            <span class="text-[8px] text-zinc-400 font-mono truncate">Normalizar col.</span>
                         </div>
                     </div>
                  </div>
@@ -7929,12 +7973,15 @@
                 Procesamiento por lotes con respaldo rápido para <strong>Deshacer</strong>.
              </p>
         </div>
-        <div class="flex items-center gap-2.5">
-            <button type="button" id="calcUndoBtn" onclick="undoLastCalculatedField()" disabled class="px-4 py-2.5 rounded-xl bg-white border border-zinc-200 text-zinc-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 disabled:opacity-40 disabled:pointer-events-none text-[10px] font-black uppercase flex items-center gap-1.5 transition-all">
-                <span class="material-symbols-outlined text-sm">undo</span> Deshacer último
+        <div class="flex items-center gap-2">
+            <button type="button" id="calcSymbolizeBtn" onclick="symbolizeCalcTargetColumn()" class="px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-[10px] font-black uppercase flex items-center gap-1 transition-all" title="Simbolizar esta columna directamente en Estilo Vectorial">
+                <span class="material-symbols-outlined text-sm">palette</span> Simbolizar columna
             </button>
-            <button type="button" onclick="closeCalculatedFieldModal()" class="px-5 py-2.5 text-xs font-black uppercase text-zinc-400 hover:text-black transition-colors">Volver</button>
-            <button type="button" onclick="applyCalculatedField()" class="px-7 py-3 bg-emerald-600 text-white text-xs font-black uppercase rounded-2xl hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-500/25 active:scale-95 flex items-center gap-2 group">
+            <button type="button" id="calcUndoBtn" onclick="undoLastCalculatedField()" disabled class="px-3.5 py-2.5 rounded-xl bg-white border border-zinc-200 text-zinc-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 disabled:opacity-40 disabled:pointer-events-none text-[10px] font-black uppercase flex items-center gap-1 transition-all">
+                <span class="material-symbols-outlined text-sm">undo</span> Deshacer
+            </button>
+            <button type="button" onclick="closeCalculatedFieldModal()" class="px-4 py-2.5 text-xs font-black uppercase text-zinc-400 hover:text-black transition-colors">Volver</button>
+            <button type="button" onclick="applyCalculatedField()" class="px-6 py-3 bg-emerald-600 text-white text-xs font-black uppercase rounded-2xl hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-500/25 active:scale-95 flex items-center gap-2 group">
                 Ejecutar Proceso <span class="material-symbols-outlined text-lg group-hover:translate-x-1 transition-transform">bolt</span>
             </button>
         </div>
@@ -13016,8 +13063,10 @@
               <span class="material-symbols-outlined text-[13px]">pan_tool</span>
               <span id="btnToggleDragLabelsText">Arrastrar etiquetas</span>
             </button>
+            <button type="button" onclick="toggleLabelOffsetsManager()" class="py-1.5 px-2 rounded-lg border border-zinc-200 bg-white hover:bg-indigo-50 text-zinc-600 hover:text-indigo-700 text-[7.5px] font-black transition-colors" title="Ver y restaurar etiquetas movidas individualmente">Movidas</button>
             <button type="button" onclick="resetSymLabelOffsets()" class="py-1.5 px-2 rounded-lg border border-zinc-200 bg-white hover:bg-rose-50 text-zinc-600 hover:text-rose-600 text-[7.5px] font-black transition-colors" title="Restablecer posiciones y desplazamientos manuales">↺ Pos.</button>
           </div>
+          <div id="symLabelOffsetsManager" style="display:none;" class="p-2 mt-1 bg-zinc-50 border border-zinc-200 rounded-xl space-y-1 max-h-[120px] overflow-y-auto custom-scrollbar-mini"></div>
           <p id="symLabelModeHint" class="text-[7.5px] text-zinc-400 leading-snug">Muestra todas las etiquetas visibles permanentemente.</p>
           <div id="symLabelLeaderWrap" style="display: none;" class="pt-1.5 mt-1 border-t border-zinc-100 space-y-1.5">
             <div class="flex items-center justify-between">
@@ -36844,7 +36893,50 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             _renderSymLabelCustomModal(layer);
         }
         if (typeof toast === 'function') toast('Posiciones de etiquetas restablecidas', 'success');
+        if (typeof _renderLabelOffsetsManager === 'function') _renderLabelOffsetsManager();
     }
+
+    function toggleLabelOffsetsManager() {
+        const el = document.getElementById('symLabelOffsetsManager');
+        if (!el) return;
+        const open = el.style.display === 'none';
+        el.style.display = open ? 'block' : 'none';
+        if (open) _renderLabelOffsetsManager();
+    }
+
+    function _renderLabelOffsetsManager() {
+        const el = document.getElementById('symLabelOffsetsManager');
+        const layer = (state && Array.isArray(state.layers)) ? state.layers.find(l => l.id === state.selectedLayerId) : null;
+        if (!el || !layer) return;
+        const ovs = layer.labelStyle?.overrides || {};
+        const entries = Object.entries(ovs).filter(([, v]) => v && (Number(v.offsetX) || Number(v.offsetY)));
+        if (!entries.length) {
+            el.innerHTML = '<div class="text-[8px] text-zinc-400 italic text-center py-1">No hay etiquetas movidas manualmente.</div>';
+            return;
+        }
+        el.innerHTML = entries.map(([k, v]) => {
+            const safe = String(k).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `<div class="flex items-center justify-between gap-1 bg-white border border-zinc-200 rounded-md px-1.5 py-0.5 text-[8px]">
+                <span class="font-bold text-zinc-700 truncate flex-1">${safe}</span>
+                <span class="font-mono text-zinc-400">${Math.round(v.offsetX || 0)},${Math.round(v.offsetY || 0)}</span>
+                <button type="button" data-lbl-key="${safe}" onclick="resetSingleLabelOffset(this.dataset.lblKey)" class="text-rose-500 hover:text-rose-700 font-black px-1" title="Restaurar solo esta etiqueta">×</button>
+            </div>`;
+        }).join('');
+    }
+
+    function resetSingleLabelOffset(key) {
+        const layer = (state && Array.isArray(state.layers)) ? state.layers.find(l => l.id === state.selectedLayerId) : null;
+        if (!layer?.labelStyle?.overrides?.[key]) return;
+        delete layer.labelStyle.overrides[key].offsetX;
+        delete layer.labelStyle.overrides[key].offsetY;
+        if (Object.keys(layer.labelStyle.overrides[key]).length === 0) delete layer.labelStyle.overrides[key];
+        refreshLayerOnMap(layer);
+        _runLabelDecollision();
+        debouncedSave(layer);
+        _renderLabelOffsetsManager();
+    }
+    window.toggleLabelOffsetsManager = toggleLabelOffsetsManager;
+    window.resetSingleLabelOffset = resetSingleLabelOffset;
 
     function applyLabelToFeature(layer, feature, leafletLayer) {
         _ensureLabelMapHooks();
@@ -37542,6 +37634,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (paEl) paEl.value = layer.fillPattern?.angle ?? 0;
       const pcEl = document.getElementById('fvPatternColorInput');
       if (pcEl) pcEl.value = layer.fillPattern?.patternColor || layer.color || '#38bdf8';
+      const pbgChk = document.getElementById('fvPatternBgEnabled');
+      if (pbgChk) pbgChk.checked = Boolean(layer.fillPattern?.bgColor);
+      const pbgEl = document.getElementById('fvPatternBgColorInput');
+      if (pbgEl) pbgEl.value = layer.fillPattern?.bgColor || '#ffffff';
       const psNumEl = document.getElementById('fvPatternSizeNum');
       if (psNumEl) psNumEl.value = layer.patternSize || 12;
       const prNumEl = document.getElementById('fvPointRadiusNum');
@@ -37696,6 +37792,123 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (layer.fillPattern) layer.fillPattern.patternColor = color;
       applyVectorStyleLive(layer);
     }
+
+    function setFloatingPatternBgColor() {
+      const layer = getActiveFloatingLayer();
+      if (!layer) return;
+      const enabled = Boolean(document.getElementById('fvPatternBgEnabled')?.checked);
+      const col = document.getElementById('fvPatternBgColorInput')?.value || '#ffffff';
+      if (layer.fillPattern) {
+        layer.fillPattern.bgColor = enabled ? col : null;
+      }
+      applyVectorStyleLive(layer);
+    }
+    window.setFloatingPatternBgColor = setFloatingPatternBgColor;
+
+    function exportFloatingLayerStyleJson() {
+      const layer = getActiveFloatingLayer();
+      if (!layer) return;
+      const styleObj = {
+        version: 1,
+        type: 'zima_layer_style',
+        color: layer.color, strokeColor: layer.strokeColor, strokeWidth: layer.strokeWidth,
+        opacity: layer.opacity, fillOpacity: layer.fillOpacity, strokeOpacity: layer.strokeOpacity,
+        dashArray: layer.dashArray, dashOffset: layer.dashOffset, lineCap: layer.lineCap, lineJoin: layer.lineJoin,
+        fillPattern: layer.fillPattern || null, patternSize: layer.patternSize,
+        symbologyType: layer.symbologyType || 'single',
+        symbologyField: layer.symbologyField || null,
+        symbologyMap: layer.symbologyMap || null,
+        graduatedClasses: layer.graduatedClasses || null,
+        rules: layer.rules || null,
+        labelStyle: layer.labelStyle || null
+      };
+      const blob = new Blob([JSON.stringify(styleObj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${(layer.name || 'capa').replace(/[^a-zA-Z0-9_-]/g, '_')}_estilo.json`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (typeof toast === 'function') toast('Estilo de capa exportado (.json)', 'success');
+    }
+
+    function importFloatingLayerStyleJson() {
+      const layer = getActiveFloatingLayer();
+      if (!layer) return;
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.json,application/json';
+      inp.onchange = async () => {
+        try {
+          const st = JSON.parse(await inp.files[0].text());
+          ['color','strokeColor','strokeWidth','opacity','fillOpacity','strokeOpacity','dashArray','dashOffset','lineCap','lineJoin','fillPattern','patternSize','symbologyType','symbologyField','symbologyMap','graduatedClasses','rules','labelStyle'].forEach(k => {
+            if (st[k] !== undefined) layer[k] = st[k];
+          });
+          openFloatingVectorStylePanel(layer.id);
+          refreshLayerOnMap(layer);
+          if (typeof debouncedSave === 'function') debouncedSave(layer);
+          if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+          if (typeof toast === 'function') toast('Estilo importado correctamente', 'success');
+        } catch (e) { if (typeof toast === 'function') toast('JSON inválido: ' + e.message, 'error'); }
+      };
+      inp.click();
+    }
+
+    async function validateAndRepairLayerTopology() {
+      const layer = getActiveFloatingLayer();
+      const repEl = document.getElementById('fvTopologyReport');
+      if (!layer || !layer.geoJson?.features) return;
+      let closedFixed = 0, dupFixed = 0, unkinked = 0, invalidBefore = 0;
+      const outFeats = [];
+      for (const orig of layer.geoJson.features) {
+        if (!orig?.geometry) continue;
+        let f = JSON.parse(JSON.stringify(orig));
+        try {
+          if (typeof turf.booleanValid === 'function' && !turf.booleanValid(f)) invalidBefore++;
+        } catch (_) { invalidBefore++; }
+        // Close unclosed polygon rings
+        const closeRing = (ring) => {
+          if (!Array.isArray(ring) || ring.length < 3) return ring;
+          const a = ring[0], b = ring[ring.length - 1];
+          if (a[0] !== b[0] || a[1] !== b[1]) { ring.push([a[0], a[1]]); closedFixed++; }
+          return ring;
+        };
+        if (f.geometry.type === 'Polygon') f.geometry.coordinates = f.geometry.coordinates.map(closeRing);
+        else if (f.geometry.type === 'MultiPolygon') f.geometry.coordinates = f.geometry.coordinates.map(p => p.map(closeRing));
+        // Remove duplicate consecutive vertices
+        try {
+          const beforeLen = JSON.stringify(f.geometry.coordinates).length;
+          f = turf.cleanCoords(f);
+          if (JSON.stringify(f.geometry.coordinates).length < beforeLen) dupFixed++;
+        } catch (_) {}
+        // Unkink self-intersecting polygons
+        if ((f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon') && typeof turf.unkinkPolygon === 'function') {
+          try {
+            const validNow = typeof turf.booleanValid === 'function' ? turf.booleanValid(f) : true;
+            if (!validNow) {
+              const uk = turf.unkinkPolygon(f);
+              if (uk?.features?.length > 0) {
+                unkinked++;
+                uk.features.forEach(part => { part.properties = JSON.parse(JSON.stringify(f.properties || {})); outFeats.push(part); });
+                continue;
+              }
+            }
+          } catch (_) {}
+        }
+        outFeats.push(f);
+      }
+      layer.geoJson = { type: 'FeatureCollection', features: outFeats };
+      layer._geoJsonModified = true;
+      if (layer.mapLayer && state.map) {
+        try { state.map.removeLayer(layer.mapLayer); } catch (_) {}
+        layer.mapLayer = L.geoJSON(layer.geoJson, { style: ft => getVectorFeatureStyle(layer, ft) }).addTo(state.map);
+      }
+      refreshLayerOnMap(layer);
+      if (typeof debouncedSave === 'function') debouncedSave(layer);
+      const msg = `Inválidos detect.: ${invalidBefore} | Anillos cerrados: ${closedFixed} | Vértices limpios: ${dupFixed} | Desenredados: ${unkinked} | Total: ${outFeats.length}`;
+      if (repEl) { repEl.style.display = 'block'; repEl.textContent = msg; }
+      if (typeof toast === 'function') toast('Topología validada y reparada', 'success');
+    }
+    window.exportFloatingLayerStyleJson = exportFloatingLayerStyleJson;
+    window.importFloatingLayerStyleJson = importFloatingLayerStyleJson;
+    window.validateAndRepairLayerTopology = validateAndRepairLayerTopology;
 
     function copyFloatingVectorStyle() {
       const layer = getActiveFloatingLayer();
@@ -39154,6 +39367,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       if (fillOp > 0) {
         ctx.globalAlpha = fillOp;
         if (layer.fillPattern && layer.fillPattern.type && !['none', 'solid', 'transparent'].includes(layer.fillPattern.type)) {
+          if (layer.fillPattern.bgColor) {
+            ctx.fillStyle = layer.fillPattern.bgColor;
+            ctx.fill();
+          }
           if (typeof createPatternCanvas === 'function') {
             const patCanvas = createPatternCanvas(layer.fillPattern.type, layer.fillPattern.patternColor || layer.color || '#38bdf8', layer.fillPattern.size || 12, layer.fillPattern.angle || 0);
             const pattern = ctx.createPattern(patCanvas, 'repeat');
@@ -51906,21 +52123,45 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             box.innerHTML = '<div class="p-2 text-zinc-400 italic text-center">Modo continuo activo (Mín → Máx).</div>';
             return;
         }
-        box.innerHTML = cls.map((c, idx) => `
-            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 hover:bg-zinc-50">
+        box.innerHTML = cls.map((c, idx) => {
+            const curPat = (c.fillPattern && c.fillPattern.type) ? c.fillPattern.type : 'inherit';
+            const optsHtml = (typeof _CAT_PATTERN_TYPES !== 'undefined' ? _CAT_PATTERN_TYPES : [{ k: 'inherit', n: 'Heredar' }, { k: 'solid', n: 'Sólido' }, { k: 'diagonal', n: 'Rayas' }, { k: 'grid', n: 'Cuadrícula' }, { k: 'dots', n: 'Puntos' }, { k: 'hatch', n: 'Trama' }, { k: 'cross', n: 'Malla X' }, { k: 'brick', n: 'Ladrillo' }])
+                .map(pt => `<option value="${pt.k}" ${curPat === pt.k ? 'selected' : ''}>${pt.n}</option>`).join('');
+            return `
+            <div style="display:grid; grid-template-columns: 28px 80px 1fr auto; gap:4px; align-items:center;" class="px-2 py-1 hover:bg-zinc-50">
                 <input type="color" value="${c.color}" oninput="updateGradClassColor(${idx}, this.value)" class="w-6 h-5 rounded border border-zinc-200 cursor-pointer p-0 bg-white">
-                <span class="flex-1 font-mono font-semibold text-zinc-700">${c.min.toFixed(2)} – ${c.max.toFixed(2)}</span>
+                <select onchange="updateGradClassPattern(${idx}, this.value)" class="w-full bg-zinc-100 rounded px-1 py-0.5 text-[8.5px] font-bold text-zinc-700 border border-zinc-200 outline-none">${optsHtml}</select>
+                <span class="font-mono font-semibold text-zinc-700 truncate">${c.min.toFixed(2)} – ${c.max.toFixed(2)}</span>
                 <span class="text-[9px] font-bold text-zinc-400">(${c.count})</span>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('');
     }
 
     function updateGradClassColor(idx, col) {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
         if (!layer || !layer.graduatedClasses || !layer.graduatedClasses[idx]) return;
         layer.graduatedClasses[idx].color = col;
+        if (layer.graduatedClasses[idx].fillPattern && !['solid', 'transparent', 'none'].includes(layer.graduatedClasses[idx].fillPattern.type)) {
+            layer.graduatedClasses[idx].fillPattern.patternColor = col;
+        }
         refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
     }
+
+    function updateGradClassPattern(idx, patternType) {
+        const layer = state.layers.find(l => l.id === state.selectedLayerId);
+        if (!layer || !layer.graduatedClasses || !layer.graduatedClasses[idx]) return;
+        const c = layer.graduatedClasses[idx];
+        if (patternType === 'inherit') delete c.fillPattern;
+        else if (patternType === 'solid') c.fillPattern = { type: 'solid' };
+        else if (patternType === 'transparent') c.fillPattern = { type: 'transparent' };
+        else c.fillPattern = { type: patternType, patternColor: c.color || '#38bdf8', size: layer.patternSize || 12, angle: 0 };
+        refreshLayerOnMap(layer);
+        if (typeof debouncedSave === 'function') debouncedSave(layer);
+        if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+    }
+    window.updateGradClassPattern = updateGradClassPattern;
 
     function applyProportionalSymbology() {
         const layer = state.layers.find(l => l.id === state.selectedLayerId);
@@ -57093,8 +57334,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
 
         const bgSizeCss = (effPat && (effPat.type === 'grid' || effPat.type === 'dots' || effPat.type === 'brick')) ? 'background-size:5px 5px;' : '';
+        const bgColCss = (effPat && effPat.bgColor && !['solid', 'transparent', 'none'].includes(effPat.type)) ? `background-color:${effPat.bgColor};` : '';
         const extraClass = design === 'bordered-icon' ? 'ring-1 ring-zinc-300 shadow-sm' : '';
-        return `<span class="${extraClass}" style="width:${boxW}px;height:${boxH}px;background:${bgCss};${bgSizeCss}opacity:${fillOp};border:${borderW}px solid ${borderCol};border-radius:${rad};display:inline-block;flex-shrink:0;"></span>`;
+        return `<span class="${extraClass}" style="width:${boxW}px;height:${boxH}px;background:${bgCss};${bgColCss}${bgSizeCss}opacity:${fillOp};border:${borderW}px solid ${borderCol};border-radius:${rad};display:inline-block;flex-shrink:0;"></span>`;
     }
 
     function _getLayerGeometryKindForLegend(l) {
@@ -75445,9 +75687,88 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function applyCalcRecipe(recipe) {
         const editor = document.getElementById('calcFieldExpression');
         const cfg = _CALC_LANGS[window._calcActiveLang || 'js'] || _CALC_LANGS.js;
-        if (cfg.recipes[recipe]) editor.value = cfg.recipes[recipe];
+        if (cfg.recipes[recipe]) {
+            editor.value = cfg.recipes[recipe];
+        } else if (recipe === 'compactness') {
+            editor.value = window._calcActiveLang === 'excel' ? '=REDONDEAR($compactness; 3)' : 'round($compactness, 3)';
+        } else if (recipe === 'cleanup') {
+            const firstStrCol = Object.keys(_getCalcTargetLayer()?.geoJson?.features?.[0]?.properties || {}).find(k => !k.startsWith('_') && typeof _getCalcTargetLayer().geoJson.features[0].properties[k] === 'string') || 'NOMBRE';
+            editor.value = `slugify(${cfg.fieldRef(firstStrCol)})`;
+        } else if (recipe === 'zscore') {
+            const firstNumCol = Object.keys(_getCalcTargetLayer()?.geoJson?.features?.[0]?.properties || {}).find(k => !k.startsWith('_') && typeof _getCalcTargetLayer().geoJson.features[0].properties[k] === 'number') || 'SHAPE_LENG';
+            editor.value = window._calcActiveLang === 'excel' ? `=REDONDEAR(z_score("${firstNumCol}"); 2)` : `round(z_score("${firstNumCol}"), 2)`;
+        }
         updateCalcPreview();
+        if (typeof renderCalcSyntaxHighlight === 'function') renderCalcSyntaxHighlight();
     }
+
+    function symbolizeCalcTargetColumn() {
+        const layer = _getCalcTargetLayer();
+        if (!layer) return;
+        const mode = document.getElementById('calcUpdateMode')?.value;
+        const colName = mode === 'update'
+            ? document.getElementById('calcUpdateField')?.value
+            : document.getElementById('calcFieldName')?.value?.trim();
+        const type = document.getElementById('calcFieldType')?.value || 'string';
+        if (!colName) return toast('Indica o crea primero una columna para simbolizar.', 'warning');
+        if (!layer.geoJson?.features?.some(f => f.properties && Object.prototype.hasOwnProperty.call(f.properties, colName))) {
+            return toast(`Ejecuta primero el cálculo para crear "${colName}".`, 'info');
+        }
+        closeCalculatedFieldModal();
+        state.selectedLayerId = layer.id;
+        openFloatingVectorStylePanel(layer.id);
+        switchFloatingVectorTab('symbology');
+        const sel = document.getElementById('propSymType');
+        if (sel) {
+            sel.value = type === 'number' ? 'graduated' : 'categorized';
+            layer.symbologyType = sel.value;
+            layer.symbologyField = colName;
+            updatePropSymbology();
+            if (sel.value === 'categorized') {
+                const sf = document.getElementById('propSymField'); if (sf) sf.value = colName;
+                classifyLayer();
+            } else {
+                const gf = document.getElementById('propGradField'); if (gf) gf.value = colName;
+                if (typeof classifyGraduated === 'function') classifyGraduated();
+            }
+        }
+    }
+    window.symbolizeCalcTargetColumn = symbolizeCalcTargetColumn;
+
+    function syncCalcHighlightScroll() {
+        const ta = document.getElementById('calcFieldExpression');
+        const pre = document.getElementById('calcExprHighlight');
+        if (!ta || !pre) return;
+        pre.scrollTop = ta.scrollTop;
+        pre.scrollLeft = ta.scrollLeft;
+    }
+
+    function renderCalcSyntaxHighlight() {
+        const ta = document.getElementById('calcFieldExpression');
+        const pre = document.getElementById('calcExprHighlight');
+        if (!ta || !pre) return;
+        const src = ta.value || '';
+        const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const tokenRe = /(\/\/[^\n]*|--[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]+\]|\$[a-zA-Z_][a-zA-Z0-9_]*|\b\d+(?:\.\d+)?\b|\b(?:if|elif|else|return|and|or|not|in|is|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT|LIKE|ILIKE|IN|BETWEEN|IS|NULL|TRUE|FALSE|True|False|None|String|double|int|boolean|var|let|final|SI|Y|O|NO|VERDADERO|FALSO)\b)/g;
+        let out = '', last = 0, m;
+        while ((m = tokenRe.exec(src)) !== null) {
+            out += esc(src.slice(last, m.index));
+            const tok = m[0];
+            let col = '#fb923c'; // keywords
+            if (tok.startsWith('//') || tok.startsWith('--') || tok.startsWith('#') || tok.startsWith('/*')) col = '#6b7280';
+            else if (tok.startsWith('"') || tok.startsWith("'")) col = '#86efac';
+            else if (tok.startsWith('[')) col = '#c4b5fd';
+            else if (tok.startsWith('$')) col = '#38bdf8';
+            else if (/^\d/.test(tok)) col = '#fbbf24';
+            out += `<span style="color:${col};">${esc(tok)}</span>`;
+            last = tokenRe.lastIndex;
+        }
+        out += esc(src.slice(last));
+        pre.innerHTML = out + (src.endsWith('\n') ? ' ' : '');
+        syncCalcHighlightScroll();
+    }
+    window.renderCalcSyntaxHighlight = renderCalcSyntaxHighlight;
+    window.syncCalcHighlightScroll = syncCalcHighlightScroll;
 
     function _fcTitleCase(s) {
         return String(s ?? '').toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
@@ -76327,6 +76648,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
     // ─── Field Autocomplete ──────────────────────────────────────────────
     function onCalcExprInput() {
+        renderCalcSyntaxHighlight();
         updateCalcPreview();
         _showCalcAutocomplete(false);
     }
@@ -76592,6 +76914,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (!layer || !layer.geoJson?.features?.length) return;
 
         _fcClearCaches();
+        if (typeof renderCalcSyntaxHighlight === 'function') renderCalcSyntaxHighlight();
         const expr = document.getElementById('calcFieldExpression').value.trim();
         const $preview = document.getElementById('calcPreviewValue');
         const $name = document.getElementById('calcPreviewName');
@@ -101154,6 +101477,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             if (pattern) {
               ctx.save();
               ctx.globalAlpha = opts.fillOpacity != null ? opts.fillOpacity : 1;
+              if (p.bgColor) {
+                ctx.fillStyle = p.bgColor;
+                ctx.fill(opts.fillRule || 'evenodd');
+              }
               ctx.fillStyle = pattern;
               ctx.fill(opts.fillRule || 'evenodd');
               ctx.restore();
