@@ -35116,8 +35116,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         if (featDash) style.dashArray = featDash;
         style.lineCap = p['line-cap'] || p.lineCap || layer.lineCap || 'round';
         style.lineJoin = p['line-join'] || p.lineJoin || layer.lineJoin || 'round';
-        if (layer.dashOffset) style.dashOffset = String(layer.dashOffset);
-        if (layer.fillPattern) style.fillPattern = layer.fillPattern;
+        style.dashOffset = layer.dashOffset ? String(layer.dashOffset) : '';
+        style.fillPattern = (layer.fillPattern && layer.fillPattern.type && !['none', 'solid', 'transparent'].includes(layer.fillPattern.type))
+            ? layer.fillPattern
+            : null;
         return style;
     }
 
@@ -37678,6 +37680,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       layer.color = color;
       if (layer.fillPattern) {
         layer.fillPattern.patternColor = color;
+        const pcEl = document.getElementById('fvPatternColorInput');
+        if (pcEl) pcEl.value = color;
       }
       const input = document.getElementById('fvFillColorInput');
       if (input) input.value = color;
@@ -37711,30 +37715,42 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
 
       const patSizeRow = document.getElementById('fvPatternSizeRow');
+      const syncOpacityUI = (pct) => {
+        const foSlider = document.getElementById('fvFillOpacitySlider');
+        if (foSlider) foSlider.value = pct;
+        const foVal = document.getElementById('fvFillOpacityVal');
+        if (foVal) foVal.textContent = pct + '%';
+        const foSubVal = document.getElementById('fvFillOpacitySubVal');
+        if (foSubVal) foSubVal.textContent = pct + '%';
+      };
 
       if (patternType === 'solid') {
         layer.fillPattern = null;
+        layer.patternType = null;
         if (layer.fillOpacity === undefined || layer.fillOpacity <= 0.05) {
           layer.fillOpacity = 1.0;
-          setFloatingFillOpacity(100);
+          syncOpacityUI(100);
         }
         if (patSizeRow) patSizeRow.style.display = 'none';
       } else if (patternType === 'transparent') {
         layer.fillPattern = null;
+        layer.patternType = null;
         layer.fillOpacity = 0;
-        setFloatingFillOpacity(0);
+        syncOpacityUI(0);
         if (patSizeRow) patSizeRow.style.display = 'none';
       } else {
         const size = layer.patternSize || 12;
+        const patColor = document.getElementById('fvPatternColorInput')?.value || layer.color || '#38bdf8';
+        layer.patternType = patternType;
         layer.fillPattern = {
           type: patternType,
-          patternColor: document.getElementById('fvPatternColorInput')?.value || layer.color || '#38bdf8',
+          patternColor: patColor,
           size: size,
           angle: parseFloat(document.getElementById('fvPatternAngleInput')?.value || '0') || 0
         };
         if (layer.fillOpacity === undefined || layer.fillOpacity <= 0.05) {
           layer.fillOpacity = 1.0;
-          setFloatingFillOpacity(100);
+          syncOpacityUI(100);
         }
         if (patSizeRow) patSizeRow.style.display = 'flex';
       }
@@ -39041,7 +39057,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         ctx.globalAlpha = fillOp;
         if (layer.fillPattern && layer.fillPattern.type && !['none', 'solid', 'transparent'].includes(layer.fillPattern.type)) {
           if (typeof createPatternCanvas === 'function') {
-            const patCanvas = createPatternCanvas(layer.fillPattern.type, layer.fillPattern.patternColor || layer.color || '#38bdf8', layer.fillPattern.size || 12, 0);
+            const patCanvas = createPatternCanvas(layer.fillPattern.type, layer.fillPattern.patternColor || layer.color || '#38bdf8', layer.fillPattern.size || 12, layer.fillPattern.angle || 0);
             const pattern = ctx.createPattern(patCanvas, 'repeat');
             ctx.fillStyle = pattern;
           } else {
@@ -65707,13 +65723,19 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 try {
                     if (l.type === 'vector' && l.geoJson) {
                         const vLayer = L.geoJSON(l.geoJson, {
-                            style: () => ({
-                                color: l.strokeColor || '#222222',
-                                weight: Math.max(1, (l.strokeWidth ?? 1.5) * vectorScale),
-                                opacity: l.strokeOpacity ?? l.opacity ?? 1.0,
-                                fillColor: l.color || '#9333ea',
-                                fillOpacity: l.fillOpacity ?? 0.6
-                            }),
+                            style: (feat) => {
+                                const st = (typeof getVectorFeatureStyle === 'function') ? getVectorFeatureStyle(l, feat) : {
+                                    color: l.strokeColor || '#222222',
+                                    weight: l.strokeWidth ?? 1.5,
+                                    opacity: l.strokeOpacity ?? l.opacity ?? 1.0,
+                                    fillColor: l.color || '#9333ea',
+                                    fillOpacity: l.fillOpacity ?? 0.6
+                                };
+                                return {
+                                    ...st,
+                                    weight: Math.max(1, (st.weight ?? l.strokeWidth ?? 1.5) * vectorScale)
+                                };
+                            },
                             pointToLayer: (feat, latlng) => L.circleMarker(latlng, {
                                 radius: Math.max(3, (l.pointRadius || 6) * vectorScale),
                                 fillColor: l.color || '#9333ea',
@@ -91036,15 +91058,21 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(size, size);
         cx.moveTo(size, 0); cx.lineTo(0, size); cx.stroke();
       } else if (type === 'diagonal') {
-        cx.beginPath(); cx.moveTo(0, size); cx.lineTo(size, 0); cx.stroke();
+        cx.beginPath();
+        cx.moveTo(-size, size); cx.lineTo(size, -size);
+        cx.moveTo(0, size); cx.lineTo(size, 0);
+        cx.moveTo(0, size * 2); cx.lineTo(size * 2, 0);
+        cx.stroke();
       } else if (type === 'hatch') {
-        for (let i = 0; i <= size; i += sw * 3) {
+        const nLines = Math.max(2, Math.round(size / Math.max(3, sw * 3)));
+        const step = size / nLines;
+        for (let i = -size; i <= size * 2 + 0.01; i += step) {
           cx.beginPath(); cx.moveTo(i, 0); cx.lineTo(i - size, size); cx.stroke();
         }
       } else if (type === 'brick') {
         const bw = size / 2, bh = size / 2;
         cx.strokeRect(0, 0, bw, bh); cx.strokeRect(bw, 0, bw, bh);
-        cx.strokeRect(bw / 2, bh, bw, bh); cx.strokeRect(bw + bw / 2, bh, bw, bh);
+        cx.strokeRect(-bw / 2, bh, bw, bh); cx.strokeRect(bw / 2, bh, bw, bh); cx.strokeRect(bw + bw / 2, bh, bw, bh);
       } else if (type === 'grid') {
         cx.beginPath();
         cx.moveTo(0, h); cx.lineTo(size, h);
@@ -99545,7 +99573,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       L.Canvas.include({
         _fillStroke: function(ctx, layer) {
           const opts = layer.options;
-          if (opts.fill && opts.fillPattern && opts.fillPattern.type && opts.fillPattern.type !== 'none') {
+          if (opts.fill && opts.fillPattern && opts.fillPattern.type && !['none', 'solid', 'transparent'].includes(opts.fillPattern.type)) {
             const p = opts.fillPattern;
             let pattern;
             if (p.type === 'svg') {
@@ -99565,18 +99593,24 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               pattern = ctx.createPattern(pat, 'repeat');
             }
             if (pattern) {
+              ctx.save();
               ctx.globalAlpha = opts.fillOpacity != null ? opts.fillOpacity : 1;
               ctx.fillStyle = pattern;
               ctx.fill(opts.fillRule || 'evenodd');
-            }
-            if (opts.stroke && opts.weight) {
-              ctx.setLineDash && ctx.setLineDash(opts._dashArray || []);
-              ctx.globalAlpha = opts.opacity != null ? opts.opacity : 1;
-              ctx.lineWidth = opts.weight;
-              ctx.strokeStyle = opts.color;
-              ctx.lineCap = opts.lineCap || 'round';
-              ctx.lineJoin = opts.lineJoin || 'round';
-              ctx.stroke();
+              ctx.restore();
+              if (opts.stroke && opts.weight) {
+                ctx.save();
+                ctx.setLineDash && ctx.setLineDash(opts._dashArray || []);
+                ctx.globalAlpha = opts.opacity != null ? opts.opacity : 1;
+                ctx.lineWidth = opts.weight;
+                ctx.strokeStyle = opts.color;
+                ctx.lineCap = opts.lineCap || 'round';
+                ctx.lineJoin = opts.lineJoin || 'round';
+                ctx.stroke();
+                ctx.restore();
+              }
+            } else {
+              _origFillStroke.call(this, ctx, layer);
             }
           } else {
             _origFillStroke.call(this, ctx, layer);
