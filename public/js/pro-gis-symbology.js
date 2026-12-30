@@ -59,48 +59,84 @@
     ];
   }
 
-  // 1. RULE-BASED SYMBOLOGY (QGIS)
+  // 1. RULE-BASED SYMBOLOGY (QGIS) — with fill patterns & inline CSS grid
+  const _SYM_RULE_PATTERNS = [
+    { k: 'inherit', n: 'Heredar' },
+    { k: 'solid', n: 'Sólido' },
+    { k: 'transparent', n: 'Hueco' },
+    { k: 'diagonal', n: 'Rayas' },
+    { k: 'grid', n: 'Cuadrícula' },
+    { k: 'dots', n: 'Puntos' },
+    { k: 'hatch', n: 'Trama' },
+    { k: 'cross', n: 'Malla X' },
+    { k: 'brick', n: 'Ladrillo' }
+  ];
+
   window.renderSymRulesList = function (layer) {
     const box = document.getElementById('symRulesList');
-    if (!box || !layer) return;
-    const rules = Array.isArray(layer.rules) ? layer.rules : [];
+    const l = layer || _getActiveLayer();
+    if (!box || !l) return;
+    const rules = Array.isArray(l.rules) ? l.rules : [];
     if (!rules.length) {
       box.innerHTML = '<div class="p-2 text-[10px] text-zinc-400 italic text-center">Sin reglas aún. Agrega una regla o usa ELSE.</div>';
       return;
     }
-    box.innerHTML = rules.map((r, i) => `
-      <div class="grid grid-cols-[1fr_1fr_36px_26px] gap-1 items-center p-1.5 bg-white border border-zinc-200 rounded-lg text-[10px]">
-        <input type="text" value="${(r.label || '').replace(/"/g, '&quot;')}" onchange="updateSymRule(${i},'label',this.value)" class="px-1.5 py-0.5 border border-zinc-200 rounded font-bold text-zinc-700" placeholder="Etiqueta">
-        <input type="text" value="${(r.filter || '').replace(/"/g, '&quot;')}" onchange="updateSymRule(${i},'filter',this.value)" class="px-1.5 py-0.5 border border-zinc-200 rounded font-mono text-zinc-600" placeholder="campo > 100">
-        <input type="color" value="${r.color || '#3b82f6'}" oninput="updateSymRule(${i},'color',this.value)" class="w-full h-6 rounded border-none cursor-pointer p-0 bg-transparent">
-        <button type="button" onclick="removeSymRule(${i})" class="text-rose-500 hover:text-rose-700 font-bold">✕</button>
-      </div>
-    `).join('');
+    box.innerHTML = rules.map((r, i) => {
+      const curP = r.fillPattern?.type || (r.fillPattern === null ? 'solid' : 'inherit');
+      const opts = _SYM_RULE_PATTERNS.map(pt => `<option value="${pt.k}" ${curP === pt.k ? 'selected' : ''}>${pt.n}</option>`).join('');
+      const safeLbl = String(r.label || '').replace(/"/g, '&quot;');
+      const safeFlt = String(r.filter || '').replace(/"/g, '&quot;');
+      return `<div class="p-1.5 bg-white border border-zinc-200 rounded-lg space-y-1 text-[10px]">
+        <div style="display:grid; grid-template-columns: 18px 24px 76px 1fr 20px; gap:4px; align-items:center;">
+          <input type="checkbox" ${r.visible !== false ? 'checked' : ''} onchange="updateSymRule(${i},'visible',this.checked)" class="accent-black">
+          <input type="color" value="${r.color || '#3b82f6'}" oninput="updateSymRule(${i},'color',this.value)" class="w-full h-5 rounded border border-zinc-200 cursor-pointer p-0 bg-transparent">
+          <select onchange="updateSymRule(${i},'pattern',this.value)" class="bg-zinc-100 rounded px-1 py-0.5 text-[8.5px] font-bold border border-zinc-200 outline-none">${opts}</select>
+          <input type="text" value="${safeLbl}" oninput="updateSymRule(${i},'label',this.value)" class="px-1.5 py-0.5 border border-zinc-200 rounded font-bold text-zinc-700 min-w-0" placeholder="Etiqueta">
+          <button type="button" onclick="removeSymRule(${i})" class="text-rose-500 hover:text-rose-700 font-bold">✕</button>
+        </div>
+        <input type="text" value="${safeFlt}" onchange="updateSymRule(${i},'filter',this.value)" class="w-full px-1.5 py-0.5 border border-zinc-200 rounded font-mono text-[9px] text-zinc-600" placeholder="ej: DPTO_CNMBR = 'ANTIOQUIA' o ELSE">
+      </div>`;
+    }).join('');
   };
 
   window.addSymRule = function () {
     const layer = _getActiveLayer();
     if (!layer) return;
     layer.rules = Array.isArray(layer.rules) ? layer.rules : [];
-    const f0 = Object.keys(layer.geoJson?.features?.[0]?.properties || {})[0] || 'valor';
+    const f0 = Object.keys(layer.geoJson?.features?.[0]?.properties || {}).find(k => !k.startsWith('_')) || 'valor';
     const colors = ['#10b981', '#f59e0b', '#ef4444', '#3b82f6', '#8b5cf6'];
     layer.rules.push({
       label: `Regla ${layer.rules.length + 1}`,
       filter: layer.rules.length === 0 ? `${f0} > 0` : 'ELSE',
       color: colors[layer.rules.length % colors.length],
-      strokeWidth: 1.5, fillOpacity: 0.65, visible: true
+      strokeWidth: 1.5, fillOpacity: 0.65, visible: true,
+      fillPattern: { type: 'solid' }
     });
     layer.symbologyType = 'rules';
     window.renderSymRulesList(layer);
     if (typeof refreshLayerOnMap === 'function') refreshLayerOnMap(layer);
+    if (typeof debouncedSave === 'function') debouncedSave(layer);
+    if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
   };
 
   window.updateSymRule = function (idx, key, val) {
     const layer = _getActiveLayer();
     if (!layer || !layer.rules?.[idx]) return;
-    layer.rules[idx][key] = val;
+    const r = layer.rules[idx];
+    if (key === 'pattern') {
+      if (val === 'inherit') delete r.fillPattern;
+      else if (val === 'solid') r.fillPattern = { type: 'solid' };
+      else if (val === 'transparent') r.fillPattern = { type: 'transparent' };
+      else r.fillPattern = { type: val, patternColor: r.color || '#38bdf8', size: layer.patternSize || 12, angle: 0 };
+    } else {
+      r[key] = val;
+      if (key === 'color' && r.fillPattern && !['solid', 'transparent', 'none'].includes(r.fillPattern.type)) {
+        r.fillPattern.patternColor = val;
+      }
+    }
     layer.symbologyType = 'rules';
     if (typeof refreshLayerOnMap === 'function') refreshLayerOnMap(layer);
+    if (typeof debouncedSave === 'function') debouncedSave(layer);
     if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
   };
 
@@ -110,7 +146,10 @@
     layer.rules.splice(idx, 1);
     window.renderSymRulesList(layer);
     if (typeof refreshLayerOnMap === 'function') refreshLayerOnMap(layer);
+    if (typeof debouncedSave === 'function') debouncedSave(layer);
+    if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
   };
+  window.deleteSymRule = window.removeSymRule;
 
   // 2. BIVARIATE 3x3 COLORS (ArcGIS Pro)
   window.applyBivariateSymbology = function () {
