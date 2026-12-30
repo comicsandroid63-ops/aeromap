@@ -5837,9 +5837,23 @@
             <p class="text-[8px] text-zinc-500 leading-snug">Detecta y corrige anillos abiertos, vértices duplicados y auto-intersecciones en polígonos.</p>
             <button type="button" onclick="validateAndRepairLayerTopology()" class="w-full py-1.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1">
               <span class="material-symbols-outlined text-[13px]">verified</span>
-              Validar y Reparar Capa
+              Validar, Solapes y Reparar
             </button>
             <div id="fvTopologyReport" style="display:none;" class="p-2 rounded-lg bg-zinc-50 border border-zinc-200 text-[8.5px] font-mono text-zinc-600"></div>
+          </div>
+          <div class="pt-2.5 mt-2 border-t border-zinc-200/80 space-y-1.5">
+            <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[14px] text-sky-600">file_download</span>
+              Exportar con Estilo / CRS
+            </span>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px;">
+              <button type="button" onclick="exportFloatingLayerKml()" class="py-1.5 px-2 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-lg text-[8.5px] font-black uppercase">KML (Estilo)</button>
+              <button type="button" onclick="exportFloatingLayerGeoJsonReproj('EPSG:9377')" class="py-1.5 px-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[8.5px] font-black uppercase">GeoJSON 9377</button>
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px;">
+              <button type="button" onclick="saveProjectVersion()" class="py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[8.5px] font-black uppercase">Guardar Versión</button>
+              <button type="button" onclick="openProjectVersionsModal()" class="py-1.5 px-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-lg text-[8.5px] font-black uppercase">Versiones</button>
+            </div>
           </div>
         </div>
       </div>
@@ -5921,12 +5935,18 @@
             <input type="range" id="fv3dShadeSlider" min="0" max="100" value="45" oninput="updateFloating3dEffect()" class="w-full accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
           </div>
           <div>
-            <label class="inline-flex items-center gap-1 text-[7px] text-zinc-500 font-bold uppercase cursor-pointer">
-              <input type="checkbox" id="fv3dCustomWallChk" onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
-              Color pared fijo
-            </label>
-            <input type="color" id="fv3dWallColor" value="#334155" oninput="document.getElementById('fv3dCustomWallChk').checked=true; updateFloating3dEffect();" class="w-full h-6 rounded border border-zinc-200 p-0.5 cursor-pointer bg-white">
+            <div class="flex items-center justify-between text-[7.5px] text-zinc-400 font-bold uppercase">
+              <span>Opac. paredes</span><span id="fv3dWallOpVal" class="font-mono text-zinc-600">100%</span>
+            </div>
+            <input type="range" id="fv3dWallOpSlider" min="5" max="100" value="100" oninput="updateFloating3dEffect()" class="w-full accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none cursor-pointer">
           </div>
+        </div>
+        <div>
+          <label class="inline-flex items-center gap-1 text-[7px] text-zinc-500 font-bold uppercase cursor-pointer">
+            <input type="checkbox" id="fv3dCustomWallChk" onchange="updateFloating3dEffect()" class="accent-indigo-600 rounded">
+            Color pared fijo
+          </label>
+          <input type="color" id="fv3dWallColor" value="#334155" oninput="document.getElementById('fv3dCustomWallChk').checked=true; updateFloating3dEffect();" class="w-full h-6 rounded border border-zinc-200 p-0.5 cursor-pointer bg-white">
         </div>
 
         <!-- Sombra y Opciones -->
@@ -16544,6 +16564,7 @@
                                     <option value="dm">Grados Min. (DM)</option>
                                     <option value="dms">G° M' S" (DMS)</option>
                                     <option value="utm">UTM (Metros)</option>
+                                    <option value="epsg9377">MAGNA-SIRGAS (EPSG:9377)</option>
                                 </select>
                             </div>
                             <div class="flex flex-col gap-1">
@@ -38118,6 +38139,25 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         }
         outFeats.push(f);
       }
+      // Detect pairwise neighbor overlaps (bbox pre-filtered, capped safely for interactive speed)
+      let overlapPairs = 0, overlapAreaKm2 = 0;
+      const polyIdx = outFeats.map((ft, idx) => ({ ft, idx, bb: typeof _fcGetFeatBbox === 'function' ? _fcGetFeatBbox(ft) : null }))
+        .filter(x => x.ft?.geometry && /Polygon/i.test(x.ft.geometry.type));
+      if (polyIdx.length <= 250) {
+        for (let i = 0; i < polyIdx.length; i++) {
+          for (let j = i + 1; j < polyIdx.length; j++) {
+            const A = polyIdx[i], B = polyIdx[j];
+            if (A.bb && B.bb && (A.bb[2] < B.bb[0] || A.bb[0] > B.bb[2] || A.bb[3] < B.bb[1] || A.bb[1] > B.bb[3])) continue;
+            const inter = typeof _fcTurfIntersectSafe === 'function' ? _fcTurfIntersectSafe(A.ft, B.ft) : null;
+            if (inter) {
+              try {
+                const aM2 = turf.area(inter) || 0;
+                if (aM2 > 500) { overlapPairs++; overlapAreaKm2 += aM2 / 1e6; }
+              } catch (_) {}
+            }
+          }
+        }
+      }
       layer.geoJson = { type: 'FeatureCollection', features: outFeats };
       layer._geoJsonModified = true;
       if (layer.mapLayer && state.map) {
@@ -38126,7 +38166,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
       refreshLayerOnMap(layer);
       if (typeof debouncedSave === 'function') debouncedSave(layer);
-      const msg = `Inválidos detect.: ${invalidBefore} | Anillos cerrados: ${closedFixed} | Vértices limpios: ${dupFixed} | Desenredados: ${unkinked} | Total: ${outFeats.length}`;
+      const ovTxt = overlapPairs > 0 ? ` | Solapes: ${overlapPairs} (${overlapAreaKm2.toFixed(2)} km²)` : ' | Solapes: 0';
+      const msg = `Inválidos: ${invalidBefore} | Anillos cerrados: ${closedFixed} | Vértices limpios: ${dupFixed} | Desenredados: ${unkinked}${ovTxt} | Total: ${outFeats.length}`;
       if (repEl) { repEl.style.display = 'block'; repEl.textContent = msg; }
       if (typeof toast === 'function') toast('Topología validada y reparada', 'success');
     }
@@ -38152,7 +38193,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     function _defaultEffect3d() {
       return {
         enabled: false, mode: 'extrude', height: 24, heightField: '',
-        angle: 135, lightAngle: 315, wallShade: 0.45, wallColor: '',
+        angle: 135, lightAngle: 315, wallShade: 0.45, wallOpacity: 1.0, wallColor: '',
         topStroke: true, shadowEnabled: true, shadowBlur: 12,
         shadowOpacity: 0.35, zoomScale: false
       };
@@ -38175,6 +38216,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       set('fv3dAngleSlider', cfg.angle);
       set('fv3dLightSlider', cfg.lightAngle);
       set('fv3dShadeSlider', Math.round((cfg.wallShade ?? 0.45) * 100));
+      set('fv3dWallOpSlider', Math.round((cfg.wallOpacity ?? 1.0) * 100));
       set('fv3dCustomWallChk', Boolean(cfg.wallColor), 'checked');
       set('fv3dWallColor', cfg.wallColor || '#334155');
       set('fv3dShadowEnabled', cfg.shadowEnabled !== false, 'checked');
@@ -38187,6 +38229,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       txt('fv3dAngleVal', `${cfg.angle}°`);
       txt('fv3dLightVal', `${cfg.lightAngle}°`);
       txt('fv3dShadeVal', `${Math.round((cfg.wallShade ?? 0.45) * 100)}%`);
+      txt('fv3dWallOpVal', `${Math.round((cfg.wallOpacity ?? 1.0) * 100)}%`);
       txt('fv3dShadowBlurVal', `${cfg.shadowBlur ?? 12}`);
       txt('fv3dShadowOpVal', `${Math.round((cfg.shadowOpacity ?? 0.35) * 100)}%`);
     }
@@ -38203,6 +38246,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         angle: parseFloat(document.getElementById('fv3dAngleSlider')?.value || '135') || 0,
         lightAngle: parseFloat(document.getElementById('fv3dLightSlider')?.value || '315') || 0,
         wallShade: (parseFloat(document.getElementById('fv3dShadeSlider')?.value || '45') || 0) / 100,
+        wallOpacity: (parseFloat(document.getElementById('fv3dWallOpSlider')?.value || '100') || 100) / 100,
         wallColor: customWall ? (document.getElementById('fv3dWallColor')?.value || '#334155') : '',
         shadowEnabled: Boolean(document.getElementById('fv3dShadowEnabled')?.checked),
         topStroke: Boolean(document.getElementById('fv3dTopStroke')?.checked),
@@ -38216,6 +38260,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       txt('fv3dAngleVal', `${cfg.angle}°`);
       txt('fv3dLightVal', `${cfg.lightAngle}°`);
       txt('fv3dShadeVal', `${Math.round(cfg.wallShade * 100)}%`);
+      txt('fv3dWallOpVal', `${Math.round((cfg.wallOpacity ?? 1) * 100)}%`);
       txt('fv3dShadowBlurVal', `${cfg.shadowBlur}`);
       txt('fv3dShadowOpVal', `${Math.round(cfg.shadowOpacity * 100)}%`);
       applyVectorStyleLive(layer);
@@ -38269,25 +38314,17 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       return window._gis3dCanvas;
     }
 
-    function syncVector3dOverlay() {
-      if (!state || !state.map) return;
-      const active3d = (state.layers || []).filter(l => l.type === 'vector' && l.visible !== false && l.geoJson?.features?.length && l.effect3d?.enabled);
-      if (!active3d.length) {
-        if (window._gis3dCanvas) {
-          const ctx = window._gis3dCanvas.getContext('2d');
-          ctx && ctx.clearRect(0, 0, window._gis3dCanvas.width, window._gis3dCanvas.height);
-          window._gis3dCanvas.style.display = 'none';
-        }
-        return;
+    function renderVector3dOnCanvas(targetMap, cv, active3d, dprOverride = null, scaleFactor = 1) {
+      if (!targetMap || !cv) return false;
+      if (!active3d || !active3d.length) {
+        const ctx0 = cv.getContext('2d');
+        ctx0 && ctx0.clearRect(0, 0, cv.width, cv.height);
+        cv.style.display = 'none';
+        return false;
       }
-      const cv = _ensureVector3dCanvas();
-      if (!cv) return;
       cv.style.display = 'block';
-      const pane = state.map.getPane('gisEffect3dPane');
-      if (cv.parentElement !== pane.parentElement) state.map.getContainer().appendChild(cv);
-      cv.style.zIndex = 420;
-      const sz = state.map.getSize();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const sz = targetMap.getSize();
+      const dpr = dprOverride != null ? dprOverride : Math.min(2, window.devicePixelRatio || 1);
       if (cv.width !== Math.round(sz.x * dpr) || cv.height !== Math.round(sz.y * dpr)) {
         cv.width = Math.round(sz.x * dpr);
         cv.height = Math.round(sz.y * dpr);
@@ -38298,10 +38335,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, sz.x, sz.y);
 
-      const zoom = state.map.getZoom();
+      const zoom = targetMap.getZoom();
       for (const layer of active3d) {
         const cfg = Object.assign(_defaultEffect3d(), layer.effect3d);
-        const zMult = cfg.zoomScale ? Math.max(0.35, Math.min(2.5, Math.pow(1.18, zoom - 6))) : 1;
+        const zMult = (cfg.zoomScale ? Math.max(0.35, Math.min(2.5, Math.pow(1.18, zoom - 6))) : 1) * (scaleFactor || 1);
         const rad = (cfg.angle * Math.PI) / 180;
         const ux = Math.cos(rad), uy = -Math.sin(rad);
         const lRad = (cfg.lightAngle * Math.PI) / 180;
@@ -38316,7 +38353,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         const span = Math.max(1e-9, maxV - minV);
 
         const toPt = (coord) => {
-          const p = state.map.latLngToContainerPoint([coord[1], coord[0]]);
+          const p = targetMap.latLngToContainerPoint([coord[1], coord[0]]);
           return [p.x, p.y];
         };
 
@@ -38408,7 +38445,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               }
               walls.sort((a, b) => a.z - b.z);
               ctx.save();
-              ctx.globalAlpha = Math.min(1, (st.fillOpacity || 1) * alpha);
+              ctx.globalAlpha = Math.min(1, (st.fillOpacity || 1) * (cfg.wallOpacity != null ? cfg.wallOpacity : 1) * alpha);
               for (const w of walls) {
                 const ndl = w.nx * lx + w.ny * ly;
                 const shade = Math.max(0.28, Math.min(1.22, 0.72 + ndl * wallShade * 0.75));
@@ -38509,12 +38546,210 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           }
         }
       }
+      return true;
     }
 
+    function syncVector3dOverlay() {
+      if (!state || !state.map) return;
+      const active3d = (state.layers || []).filter(l => l.type === 'vector' && l.visible !== false && l.geoJson?.features?.length && l.effect3d?.enabled);
+      if (!active3d.length) {
+        if (window._gis3dCanvas) {
+          const ctx = window._gis3dCanvas.getContext('2d');
+          ctx && ctx.clearRect(0, 0, window._gis3dCanvas.width, window._gis3dCanvas.height);
+          window._gis3dCanvas.style.display = 'none';
+        }
+        return;
+      }
+      const cv = _ensureVector3dCanvas();
+      if (!cv) return;
+      const pane = state.map.getPane('gisEffect3dPane');
+      if (pane && cv.parentElement !== pane.parentElement) state.map.getContainer().appendChild(cv);
+      cv.style.zIndex = 420;
+      renderVector3dOnCanvas(state.map, cv, active3d);
+    }
+
+    function _syncLayout3dOverlay() {
+      if (!window.layoutLeafletMap) return;
+      const hasLockedSnap = !!(layoutConfig?.viewLocked && Array.isArray(layoutConfig?.lockedLayersSnapshot));
+      const hasLockedLayers = !!(layoutConfig?.viewLocked && Array.isArray(layoutConfig?.lockedLayerIds));
+      const layersSrc = hasLockedSnap
+        ? layoutConfig.lockedLayersSnapshot
+        : (state.layers || []).filter(l => hasLockedLayers ? layoutConfig.lockedLayerIds.includes(l.id) : (l.visible !== false));
+      const active3d = layersSrc.filter(l => l.type === 'vector' && l.geoJson?.features?.length && l.effect3d?.enabled).slice().reverse();
+      const container = window.layoutLeafletMap.getContainer();
+      let cv = window._layout3dCanvas;
+      if (!active3d.length) {
+        if (cv) {
+          const c0 = cv.getContext('2d');
+          c0 && c0.clearRect(0, 0, cv.width, cv.height);
+          cv.style.display = 'none';
+        }
+        return;
+      }
+      if (!cv || !container.contains(cv)) {
+        cv = document.createElement('canvas');
+        cv.id = 'layoutEffect3dCanvas';
+        cv.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:420;';
+        container.appendChild(cv);
+        window._layout3dCanvas = cv;
+      }
+      renderVector3dOnCanvas(window.layoutLeafletMap, cv, active3d);
+    }
+
+    window.renderVector3dOnCanvas = renderVector3dOnCanvas;
+    window._syncLayout3dOverlay = _syncLayout3dOverlay;
     window.updateFloating3dEffect = updateFloating3dEffect;
     window.applyFloating3dPreset = applyFloating3dPreset;
     window.syncVector3dOverlay = syncVector3dOverlay;
     window._syncFloating3dUI = _syncFloating3dUI;
+
+    // ─── Styled KML & Reprojected GeoJSON Export ──────────────────────────
+    function _hexToKmlAbgr(hex, alpha = 1) {
+      let c = String(hex || '#38bdf8').trim();
+      if (c.startsWith('hsl') && typeof hslToHex === 'function') c = hslToHex(c);
+      c = c.replace('#', '');
+      if (c.length === 3) c = c.split('').map(x => x + x).join('');
+      const r = c.slice(0, 2).padStart(2, '0'), g = c.slice(2, 4).padStart(2, '0'), b = c.slice(4, 6).padStart(2, '0');
+      const a = Math.max(0, Math.min(255, Math.round(alpha * 255))).toString(16).padStart(2, '0');
+      return `${a}${b}${g}${r}`;
+    }
+
+    function exportFloatingLayerKml() {
+      const layer = getActiveFloatingLayer();
+      if (!layer || !layer.geoJson?.features) return;
+      const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const coordsToStr = (ring) => ring.map(c => `${c[0]},${c[1]},0`).join(' ');
+      const pms = layer.geoJson.features.map((f, i) => {
+        if (!f?.geometry) return '';
+        const st = getVectorFeatureStyle(layer, f) || {};
+        const pCol = _hexToKmlAbgr(st.fillColor || layer.color || '#38bdf8', st.fillOpacity ?? 0.8);
+        const lCol = _hexToKmlAbgr(st.color || layer.strokeColor || '#000000', st.opacity ?? 1);
+        const lw = Math.max(1, st.weight || 1.5);
+        const props = f.properties || {};
+        const firstK = Object.keys(props).find(k => !k.startsWith('_'));
+        const nm = firstK ? props[firstK] : `Elemento ${i + 1}`;
+        const ext = Object.entries(props).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `<Data name="${esc(k)}"><value>${esc(v)}</value></Data>`).join('');
+        let geomXml = '';
+        const gt = f.geometry.type, co = f.geometry.coordinates;
+        if (gt === 'Point') geomXml = `<Point><coordinates>${co[0]},${co[1]},0</coordinates></Point>`;
+        else if (gt === 'LineString') geomXml = `<LineString><coordinates>${coordsToStr(co)}</coordinates></LineString>`;
+        else if (gt === 'Polygon') geomXml = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsToStr(co[0])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+        else if (gt === 'MultiPolygon') geomXml = `<MultiGeometry>${co.map(p => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsToStr(p[0])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join('')}</MultiGeometry>`;
+        return `<Placemark><name>${esc(nm)}</name><Style><LineStyle><color>${lCol}</color><width>${lw}</width></LineStyle><PolyStyle><color>${pCol}</color></PolyStyle></Style><ExtendedData>${ext}</ExtendedData>${geomXml}</Placemark>`;
+      }).join('\n');
+      const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(layer.name)}</name>\n${pms}\n</Document></kml>`;
+      const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `${(layer.name || 'capa').replace(/[^a-zA-Z0-9_-]/g, '_')}.kml`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (typeof toast === 'function') toast('KML exportado con estilos', 'success');
+    }
+
+    function exportFloatingLayerGeoJsonReproj(epsg = 'EPSG:9377') {
+      const layer = getActiveFloatingLayer();
+      if (!layer || !layer.geoJson?.features) return;
+      const reprojCoord = (c) => {
+        if (typeof _fcReprojectPoint === 'function') return _fcReprojectPoint(c[0], c[1], epsg);
+        return c;
+      };
+      const mapCoords = (arr) => (typeof arr[0] === 'number' ? reprojCoord(arr) : arr.map(mapCoords));
+      const out = {
+        type: 'FeatureCollection',
+        crs: { type: 'name', properties: { name: epsg } },
+        features: layer.geoJson.features.map(f => ({
+          ...f,
+          geometry: f?.geometry ? { ...f.geometry, coordinates: mapCoords(f.geometry.coordinates) } : null
+        }))
+      };
+      const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/geo+json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `${(layer.name || 'capa').replace(/[^a-zA-Z0-9_-]/g, '_')}_${epsg.replace(':', '_')}.geojson`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (typeof toast === 'function') toast(`GeoJSON exportado en ${epsg}`, 'success');
+    }
+
+    // ─── Project Version History (localStorage snapshots) ────────────────
+    function _getProjVerKey() {
+      const pid = (typeof _currentProject !== 'undefined' && _currentProject?.id) ? _currentProject.id : 'default';
+      return `zima_proj_versions_${pid}`;
+    }
+    function saveProjectVersion(label) {
+      const key = _getProjVerKey();
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
+      const snap = {
+        id: 'v_' + Date.now(),
+        ts: Date.now(),
+        label: label || `Versión ${new Date().toLocaleString('es')}`,
+        center: state.map ? state.map.getCenter() : null,
+        zoom: state.map ? state.map.getZoom() : null,
+        layers: (state.layers || []).filter(l => l.type === 'vector').map(l => ({
+          id: l.id, name: l.name, color: l.color, strokeColor: l.strokeColor, strokeWidth: l.strokeWidth,
+          fillOpacity: l.fillOpacity, strokeOpacity: l.strokeOpacity, opacity: l.opacity,
+          fillPattern: l.fillPattern || null, symbologyType: l.symbologyType, symbologyField: l.symbologyField,
+          symbologyMap: l.symbologyMap, graduatedClasses: l.graduatedClasses, rules: l.rules,
+          labelStyle: l.labelStyle, effect3d: l.effect3d || null, visible: l.visible
+        }))
+      };
+      list.unshift(snap);
+      localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
+      if (typeof toast === 'function') toast('Versión del proyecto guardada', 'success');
+      return snap;
+    }
+    function restoreProjectVersion(verId) {
+      const key = _getProjVerKey();
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
+      const snap = list.find(v => v.id === verId);
+      if (!snap) return;
+      (snap.layers || []).forEach(sl => {
+        const l = (state.layers || []).find(x => String(x.id) === String(sl.id) || x.name === sl.name);
+        if (!l) return;
+        ['color','strokeColor','strokeWidth','fillOpacity','strokeOpacity','opacity','fillPattern','symbologyType','symbologyField','symbologyMap','graduatedClasses','rules','labelStyle','effect3d','visible'].forEach(k => {
+          if (sl[k] !== undefined) l[k] = sl[k];
+        });
+        refreshLayerOnMap(l);
+      });
+      if (snap.center && snap.zoom != null && state.map) state.map.setView([snap.center.lat, snap.center.lng], snap.zoom);
+      if (typeof syncVector3dOverlay === 'function') syncVector3dOverlay();
+      if (typeof toast === 'function') toast(`Restaurada: ${snap.label}`, 'success');
+      document.getElementById('zimaProjVersionsModal')?.remove();
+    }
+    function openProjectVersionsModal() {
+      document.getElementById('zimaProjVersionsModal')?.remove();
+      const key = _getProjVerKey();
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
+      const m = document.createElement('div');
+      m.id = 'zimaProjVersionsModal';
+      m.style.cssText = 'position:fixed;inset:0;z-index:100010;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+      const rows = list.length ? list.map(v => `<div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">
+        <div><div class="font-bold text-zinc-800">${v.label}</div><div class="text-[10px] text-zinc-400">${v.layers?.length || 0} capas guardadas</div></div>
+        <button type="button" onclick="restoreProjectVersion('${v.id}')" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">Restaurar</button>
+      </div>`).join('') : '<div class="text-xs text-zinc-400 italic text-center py-6">Aún no hay versiones guardadas.</div>';
+      m.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3">
+        <div class="flex items-center justify-between"><h3 class="font-black text-sm text-zinc-900 uppercase">Historial de Versiones</h3><button type="button" onclick="document.getElementById('zimaProjVersionsModal').remove()" class="text-zinc-400 hover:text-black font-bold text-lg">×</button></div>
+        <div class="space-y-2 max-h-64 overflow-y-auto">${rows}</div>
+        <button type="button" onclick="saveProjectVersion(); openProjectVersionsModal();" class="w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-black uppercase">+ Guardar snapshot actual</button>
+      </div>`;
+      document.body.appendChild(m);
+    }
+
+    // ─── Centralized API Error Logger ────────────────────────────────────
+    window.zimaLogApiError = function(endpoint, err) {
+      try {
+        const logs = JSON.parse(localStorage.getItem('zima_api_error_log') || '[]');
+        logs.unshift({ endpoint, message: err?.message || String(err), ts: new Date().toISOString() });
+        localStorage.setItem('zima_api_error_log', JSON.stringify(logs.slice(0, 30)));
+      } catch (_) {}
+      console.error(`[Zima API] ${endpoint}:`, err);
+    };
+
+    window.exportFloatingLayerKml = exportFloatingLayerKml;
+    window.exportFloatingLayerGeoJsonReproj = exportFloatingLayerGeoJsonReproj;
+    window.saveProjectVersion = saveProjectVersion;
+    window.restoreProjectVersion = restoreProjectVersion;
+    window.openProjectVersionsModal = openProjectVersionsModal;
 
     function copyFloatingVectorStyle() {
       const layer = getActiveFloatingLayer();
@@ -52482,6 +52717,8 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             panel.style.setProperty('--grad-end', layer.graduatedColorEnd);
             
             layer.symbologyField = document.getElementById('propGradField').value;
+        } else if (layer.symbologyType === 'rules' && typeof renderSymRulesList === 'function') {
+            renderSymRulesList(layer);
         }
         refreshLayerOnMap(layer);
     }
@@ -52886,6 +53123,86 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.updateAllCategoryPatternAngle = updateAllCategoryPatternAngle;
     window.toggleAllCategories = toggleAllCategories;
     window.invertCatColors = invertCatColors;
+
+    // ─── QGIS-style Rule-Based Symbology UI (with fillPattern) ───────────
+    function renderSymRulesList(layer) {
+      const box = document.getElementById('symRulesList');
+      const l = layer || state.layers.find(x => x.id === state.selectedLayerId);
+      if (!box || !l) return;
+      const rules = Array.isArray(l.rules) ? l.rules : [];
+      if (!rules.length) {
+        box.innerHTML = '<div class="text-[9px] text-zinc-400 italic text-center py-2">Sin reglas. Pulsa "+ Regla" para crear una condición.</div>';
+        return;
+      }
+      const pats = (typeof _CAT_PATTERN_TYPES !== 'undefined' ? _CAT_PATTERN_TYPES : [{ k: 'inherit', n: 'Heredar' }, { k: 'solid', n: 'Sólido' }, { k: 'diagonal', n: 'Rayas' }, { k: 'grid', n: 'Cuadrícula' }, { k: 'dots', n: 'Puntos' }, { k: 'hatch', n: 'Trama' }, { k: 'cross', n: 'Malla X' }, { k: 'brick', n: 'Ladrillo' }]);
+      box.innerHTML = rules.map((r, i) => {
+        const curP = r.fillPattern?.type || (r.fillPattern === null ? 'solid' : 'inherit');
+        const opts = pats.map(pt => `<option value="${pt.k}" ${curP === pt.k ? 'selected' : ''}>${pt.n}</option>`).join('');
+        const safeFilter = String(r.filter || '').replace(/"/g, '&quot;');
+        const safeLbl = String(r.label || '').replace(/"/g, '&quot;');
+        return `<div class="p-1.5 bg-white border border-zinc-200 rounded-lg space-y-1">
+          <div style="display:grid; grid-template-columns: 20px 24px 72px 1fr 18px; gap:3px; align-items:center;">
+            <input type="checkbox" ${r.visible !== false ? 'checked' : ''} onchange="updateSymRule(${i},'visible',this.checked)" class="accent-black">
+            <input type="color" value="${r.color || '#38bdf8'}" oninput="updateSymRule(${i},'color',this.value)" class="w-5 h-4 p-0 border border-zinc-200 rounded cursor-pointer">
+            <select onchange="updateSymRule(${i},'pattern',this.value)" class="bg-zinc-100 rounded px-1 py-0.5 text-[8px] font-bold border border-zinc-200 outline-none">${opts}</select>
+            <input type="text" value="${safeLbl}" oninput="updateSymRule(${i},'label',this.value)" placeholder="Etiqueta" class="bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[9px] font-bold outline-none min-w-0">
+            <button type="button" onclick="deleteSymRule(${i})" class="text-rose-500 font-bold text-xs">×</button>
+          </div>
+          <input type="text" value="${safeFilter}" onchange="updateSymRule(${i},'filter',this.value)" placeholder="Filtro ej: DPTO_CNMBR = 'ANTIOQUIA' o ELSE" class="w-full bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[8.5px] font-mono outline-none">
+        </div>`;
+      }).join('');
+    }
+    function addSymRule() {
+      const l = state.layers.find(x => x.id === state.selectedLayerId);
+      if (!l) return;
+      l.symbologyType = 'rules';
+      l.rules = Array.isArray(l.rules) ? l.rules : [];
+      const firstCol = Object.keys(l.geoJson?.features?.[0]?.properties || {}).find(k => !k.startsWith('_')) || 'id';
+      const firstVal = l.geoJson?.features?.[0]?.properties?.[firstCol];
+      l.rules.push({
+        label: `Regla ${l.rules.length + 1}`,
+        filter: l.rules.length === 0 ? `${firstCol} = '${firstVal ?? ''}'` : 'ELSE',
+        color: ['#ef4444','#10b981','#3b82f6','#f59e0b','#8b5cf6'][l.rules.length % 5],
+        visible: true,
+        fillPattern: { type: 'solid' }
+      });
+      renderSymRulesList(l);
+      refreshLayerOnMap(l);
+      if (typeof debouncedSave === 'function') debouncedSave(l);
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+    }
+    function updateSymRule(idx, field, val) {
+      const l = state.layers.find(x => x.id === state.selectedLayerId);
+      if (!l?.rules?.[idx]) return;
+      const r = l.rules[idx];
+      if (field === 'pattern') {
+        if (val === 'inherit') delete r.fillPattern;
+        else if (val === 'solid') r.fillPattern = { type: 'solid' };
+        else if (val === 'transparent') r.fillPattern = { type: 'transparent' };
+        else r.fillPattern = { type: val, patternColor: r.color || '#38bdf8', size: l.patternSize || 12, angle: 0 };
+      } else {
+        r[field] = val;
+        if (field === 'color' && r.fillPattern && !['solid','transparent','none'].includes(r.fillPattern.type)) {
+          r.fillPattern.patternColor = val;
+        }
+      }
+      refreshLayerOnMap(l);
+      if (typeof debouncedSave === 'function') debouncedSave(l);
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+    }
+    function deleteSymRule(idx) {
+      const l = state.layers.find(x => x.id === state.selectedLayerId);
+      if (!l?.rules) return;
+      l.rules.splice(idx, 1);
+      renderSymRulesList(l);
+      refreshLayerOnMap(l);
+      if (typeof debouncedSave === 'function') debouncedSave(l);
+      if (typeof layoutUpdateLegend === 'function') layoutUpdateLegend();
+    }
+    window.renderSymRulesList = renderSymRulesList;
+    window.addSymRule = addSymRule;
+    window.updateSymRule = updateSymRule;
+    window.deleteSymRule = deleteSymRule;
     window.applyGradRampPreset = applyGradRampPreset;
     window.invertGradRamp = invertGradRamp;
     window.updateGradClassColor = updateGradClassColor;
@@ -59368,6 +59685,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 makeGroup(`<div class="${classesBoxClass}" style="${classesBoxStyle}">${itemsHtml}</div>`);
             } else if (l.symbologyType === 'categorized' && l.symbologyMap && Object.keys(l.symbologyMap).length > 0) {
                 const entries = maybeRev(Object.entries(l.symbologyMap).filter(([, cat]) => cat && cat.visible !== false));
+                const autoCols = (cLay === 'wrap' || !cLay) ? (entries.length >= 28 ? 3 : (entries.length >= 16 ? 2 : 0)) : 0;
+                const effBoxClass = autoCols ? '' : classesBoxClass;
+                const effBoxStyle = autoCols
+                    ? `display:grid;grid-template-columns:repeat(${autoCols},minmax(0,1fr));column-gap:${Math.max(8, colGapPx)}px;row-gap:${Math.max(2, grpGapPx)}px;`
+                    : classesBoxStyle;
                 const itemsHtml = entries.map(([val, cat]) => {
                     const col = typeof cat === 'string' ? cat : (cat.color || '#888');
                     const sCol = (typeof cat === 'object' && cat.strokeColor) ? cat.strokeColor : 'rgba(0,0,0,0.3)';
@@ -59378,7 +59700,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                         `<span contenteditable="true" spellcheck="false" class="outline-none cursor-text" style="${labelTextStyle}">${_escLegendHtml(lbl)}</span>`
                     );
                 }).join('');
-                makeGroup(`<div class="${classesBoxClass}" style="${classesBoxStyle}">${itemsHtml}</div>`);
+                makeGroup(`<div class="${effBoxClass}" style="${effBoxStyle}">${itemsHtml}</div>`);
             } else if (l.rules && Array.isArray(l.rules) && l.rules.length > 0) {
                 const itemsHtml = maybeRev(l.rules.filter(r => r.visible !== false)).map(r => renderPair(
                     _renderLegendSwatchHtml(l, ls, design, '', r.color || '#888', r.strokeColor || 'rgba(0,0,0,0.3)', r.fillPattern),
@@ -59559,6 +59881,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 }
                 if (typeof _scheduleRefreshLayoutMapLabels === 'function') {
                     _scheduleRefreshLayoutMapLabels();
+                }
+                if (typeof _syncLayout3dOverlay === 'function') {
+                    _syncLayout3dOverlay();
                 }
             });
             window.layoutLeafletMap.on('zoomend', () => {
@@ -59933,6 +60258,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         window.layoutLeafletMap.invalidateSize({ animate: false, pan: false });
         updateLayoutZoomBadges();
         if (typeof syncLayoutOverviewLayers === 'function') syncLayoutOverviewLayers();
+        if (typeof _syncLayout3dOverlay === 'function') _syncLayout3dOverlay();
         _scheduleRefreshLayoutMapLabels();
     }
 
@@ -66317,6 +66643,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
 
         const formatCoord = (val, step, isLat) => {
             const centerCoord = m.getCenter();
+            if (coordFormat === 'epsg9377') {
+                const lon = isLat ? centerCoord.lng : val;
+                const lat = isLat ? val : centerCoord.lat;
+                const pt = typeof _fcReprojectPoint === 'function' ? _fcReprojectPoint(lon, lat, 'EPSG:9377') : [lon, lat];
+                const mVal = Math.round(isLat ? pt[1] : pt[0]).toLocaleString('en-US');
+                let s = `${mVal} m`;
+                if (config.showSuffix) s += isLat ? ' N' : ' E';
+                if (config.showPrefix) s = (isLat ? 'N: ' : 'E: ') + s;
+                return s;
+            }
             if (coordFormat === 'utm') {
                 const u = isLat ? _latLngToUtm(val, centerCoord.lng) : _latLngToUtm(centerCoord.lat, val);
                 const mVal = (isLat ? u.northing : u.easting).toLocaleString('en-US');
@@ -66937,6 +67273,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             });
 
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+            // Paridad 3D en exportación de alta resolución (300 DPI)
+            const active3dExport = visibleLayers.filter(l => l.type === 'vector' && l.geoJson?.features?.length && l.effect3d?.enabled);
+            if (active3dExport.length && typeof renderVector3dOnCanvas === 'function') {
+                const cv3d = document.createElement('canvas');
+                cv3d.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:420;';
+                tempDiv.appendChild(cv3d);
+                renderVector3dOnCanvas(tempMap, cv3d, active3dExport, 1, vectorScale);
+            }
 
             // Captura exacta a escala 1.0 del contenedor nativo
             const mapCanvas = await html2canvas(tempDiv, {
@@ -77073,6 +77418,56 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
             return bestProps ? _fcGetProp(bestProps, fieldName) : null;
         },
+        // Raster sampling / zonal helpers directly in Field Calculator
+        raster_sample: (layerName, bandIdx = 0) => {
+            const cur = window.__fcActiveFeature;
+            const rLayer = (state.layers || []).find(l => l.type === 'raster' && String(l.name || '').toLowerCase().includes(String(layerName || '').toLowerCase()));
+            const gd = rLayer?._gridData;
+            if (!cur?.geometry || !gd) return null;
+            const arr = (gd.bands && gd.bands[bandIdx]) || gd.values;
+            const b = gd.bounds || (rLayer.bounds ? { west: rLayer.bounds.getWest(), east: rLayer.bounds.getEast(), south: rLayer.bounds.getSouth(), north: rLayer.bounds.getNorth() } : null);
+            if (!arr || !b || !gd.width || !gd.height) return null;
+            let c = null;
+            try { c = cur.geometry.type === 'Point' ? cur.geometry.coordinates : turf.centroid(cur).geometry.coordinates; } catch (_) { return null; }
+            const [lon, lat] = c;
+            if (lon < b.west || lon > b.east || lat < b.south || lat > b.north) return null;
+            const px = Math.min(gd.width - 1, Math.max(0, Math.floor(((lon - b.west) / (b.east - b.west)) * gd.width)));
+            const py = Math.min(gd.height - 1, Math.max(0, Math.floor(((b.north - lat) / (b.north - b.south)) * gd.height)));
+            const v = arr[py * gd.width + px];
+            return (Number.isFinite(v) && v !== gd.noDataValue) ? Math.round(v * 1000) / 1000 : null;
+        },
+        raster_stats: (layerName, bandIdx = 0, mode = 'mean') => {
+            const cur = window.__fcActiveFeature;
+            const rLayer = (state.layers || []).find(l => l.type === 'raster' && String(l.name || '').toLowerCase().includes(String(layerName || '').toLowerCase()));
+            const gd = rLayer?._gridData;
+            if (!cur?.geometry || !gd) return null;
+            const arr = (gd.bands && gd.bands[bandIdx]) || gd.values;
+            const b = gd.bounds || (rLayer.bounds ? { west: rLayer.bounds.getWest(), east: rLayer.bounds.getEast(), south: rLayer.bounds.getSouth(), north: rLayer.bounds.getNorth() } : null);
+            if (!arr || !b || !gd.width || !gd.height) return null;
+            const bb = _fcGetFeatBbox(cur);
+            if (!bb) return null;
+            const x0 = Math.max(0, Math.floor(((bb[0] - b.west) / (b.east - b.west)) * gd.width));
+            const x1 = Math.min(gd.width - 1, Math.ceil(((bb[2] - b.west) / (b.east - b.west)) * gd.width));
+            const y0 = Math.max(0, Math.floor(((b.north - bb[3]) / (b.north - b.south)) * gd.height));
+            const y1 = Math.min(gd.height - 1, Math.ceil(((b.north - bb[1]) / (b.north - b.south)) * gd.height));
+            const stepX = Math.max(1, Math.floor((x1 - x0) / 16));
+            const stepY = Math.max(1, Math.floor((y1 - y0) / 16));
+            let sum = 0, mn = Infinity, mx = -Infinity, cnt = 0;
+            for (let y = y0; y <= y1; y += stepY) {
+                for (let x = x0; x <= x1; x += stepX) {
+                    const v = arr[y * gd.width + x];
+                    if (!Number.isFinite(v) || v === gd.noDataValue) continue;
+                    sum += v; if (v < mn) mn = v; if (v > mx) mx = v; cnt++;
+                }
+            }
+            if (!cnt) return null;
+            if (mode === 'min') return Math.round(mn * 1000) / 1000;
+            if (mode === 'max') return Math.round(mx * 1000) / 1000;
+            return Math.round((sum / cnt) * 1000) / 1000;
+        },
+        raster_mean: (layerName, bandIdx = 0) => _CALC_HELPERS.raster_stats(layerName, bandIdx, 'mean'),
+        raster_min: (layerName, bandIdx = 0) => _CALC_HELPERS.raster_stats(layerName, bandIdx, 'min'),
+        raster_max: (layerName, bandIdx = 0) => _CALC_HELPERS.raster_stats(layerName, bandIdx, 'max'),
         __ifFn: (cond, a, b) => (cond ? a : b),
         __ifErrFn: (fn, fallback) => { try { const r = typeof fn === 'function' ? fn() : fn; return (r === undefined || r === null || Number.isNaN(r) || r === Infinity || r === -Infinity) ? fallback : r; } catch (_) { return fallback; } },
         __ifErrCall: (fn, fallback) => { try { const r = typeof fn === 'function' ? fn() : fn; return (r === undefined || r === null || Number.isNaN(r) || r === Infinity || r === -Infinity) ? fallback : r; } catch (_) { return fallback; } },
@@ -77608,7 +78003,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             ['distance_to("CAPA")', `distance_to(${q('CAPA')})`],
             ['nearest_edge_distance', `nearest_edge_distance(${q('CAPA')})`],
             ['nearest_attr("CAPA","COL")', `nearest_attr(${q('CAPA')}${sep}${q('COL')})`],
-            ['distance_between', `distance_between($x${sep}$y${sep}-74.08${sep}4.71)`]
+            ['distance_between', `distance_between($x${sep}$y${sep}-74.08${sep}4.71)`],
+            ['raster_sample("RASTER",0)', `raster_sample(${q('RASTER')}${sep}0)`],
+            ['raster_mean("RASTER",0)', `raster_mean(${q('RASTER')}${sep}0)`],
+            ['raster_min / raster_max', `raster_min(${q('RASTER')}${sep}0)`]
         ];
         const dates = isExcel
             ? [['HOY()', 'HOY()'], ['AHORA()', 'AHORA()'], ['AÑO(d)', 'AÑO(HOY())'], ['MES(d)', 'MES(HOY())'], ['DIA(d)', 'DIA(HOY())'], ['quarter(d)', 'quarter(HOY())'], ['SI.ERROR(a;b)', 'SI.ERROR(; 0)']]
@@ -91392,6 +91790,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         renderCards(projects, false);
       } catch (e) {
         console.error('[loadProjects] Error al cargar proyectos:', e);
+        if (typeof window.zimaLogApiError === 'function') window.zimaLogApiError('/api/projects', e);
         let cached = null;
         try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch (_) {}
         if (Array.isArray(cached) && cached.length > 0) {
