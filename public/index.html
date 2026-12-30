@@ -5854,6 +5854,10 @@
               <button type="button" onclick="saveProjectVersion()" class="py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[8.5px] font-black uppercase">Guardar Versión</button>
               <button type="button" onclick="openProjectVersionsModal()" class="py-1.5 px-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-lg text-[8.5px] font-black uppercase">Versiones</button>
             </div>
+            <button type="button" onclick="openProGisPlusModal('sym')" class="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm transition-all flex items-center justify-center gap-1.5">
+              <span class="material-symbols-outlined text-[13px]">auto_awesome</span>
+              Suite Pro GIS+ (QGIS / ArcGIS)
+            </button>
           </div>
         </div>
       </div>
@@ -7421,6 +7425,10 @@
             <button onclick="openAttrFindReplaceModal()" class="px-2 py-1 hover:bg-amber-50 rounded-lg transition-colors flex items-center gap-1 text-amber-700 whitespace-nowrap" title="Buscar y reemplazar en tabla">
                 <span class="material-symbols-outlined text-[15px]">find_replace</span>
                 <span class="text-[9px] font-bold uppercase">Reemplazar</span>
+            </button>
+            <button onclick="openProGisPlusModal('sql')" class="px-2 py-1 hover:bg-indigo-50 rounded-lg transition-colors flex items-center gap-1 text-indigo-700 whitespace-nowrap" title="Consola SQL (JOIN / GROUP BY) y Dominios">
+                <span class="material-symbols-outlined text-[15px]">database</span>
+                <span class="text-[9px] font-bold uppercase">SQL Pro</span>
             </button>
             <button onclick="openAddAttrFieldModal()" class="px-2 py-1 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 text-emerald-700 whitespace-nowrap" title="Agregar nuevo campo">
                 <span class="material-symbols-outlined text-[15px]">add_box</span>
@@ -48155,7 +48163,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       // Get headers from first feature properties
       const headers = Object.keys(features[0].properties);
       $attrTableHead.innerHTML = headers.map(h => `
-    <th class="px-4 py-3 text-left border-b border-zinc-100 text-[10px] font-bold uppercase tracking-widest text-zinc-400 whitespace-nowrap min-w-[120px]">${h}</th>
+    <th data-col="${h}" class="px-4 py-3 text-left border-b border-zinc-100 text-[10px] font-bold uppercase tracking-widest text-zinc-400 whitespace-nowrap min-w-[120px]">
+      <div class="flex items-center justify-between gap-1"><span>${h}</span><button type="button" onclick="event.stopPropagation(); openExcelColumnFilter('${h.replace(/'/g, "\\'")}', this)" title="Filtrar columna" class="text-zinc-400 hover:text-indigo-600 text-[11px] leading-none px-1">▾</button></div>
+    </th>
   `).join('');
 
       $attrTableBody.innerHTML = features.slice(0, 500).map((f, idx) => {
@@ -59885,6 +59895,10 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                 if (typeof _syncLayout3dOverlay === 'function') {
                     _syncLayout3dOverlay();
                 }
+                if (typeof renderProSymbologyOnCanvas === 'function') {
+                    const _lcv = window._layoutProSymCanvas || (() => { const c = document.createElement('canvas'); c.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:415;'; window.layoutLeafletMap.getContainer().appendChild(c); window._layoutProSymCanvas = c; return c; })();
+                    renderProSymbologyOnCanvas(window.layoutLeafletMap, _lcv, (state.layers || []).filter(l => l.visible !== false && l.proSymbology?.enabled));
+                }
             });
             window.layoutLeafletMap.on('zoomend', () => {
                 updateLayoutZoomBadges();
@@ -67273,6 +67287,15 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             });
 
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+            // Paridad Pro Symbology en exportación de alta resolución (300 DPI)
+            const activeProSymExport = visibleLayers.filter(l => l.type === 'vector' && l.geoJson?.features?.length && l.proSymbology?.enabled);
+            if (activeProSymExport.length && typeof renderProSymbologyOnCanvas === 'function') {
+                const cvPs = document.createElement('canvas');
+                cvPs.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:415;';
+                tempDiv.appendChild(cvPs);
+                renderProSymbologyOnCanvas(tempMap, cvPs, activeProSymExport, 1, vectorScale);
+            }
 
             // Paridad 3D en exportación de alta resolución (300 DPI)
             const active3dExport = visibleLayers.filter(l => l.type === 'vector' && l.geoJson?.features?.length && l.effect3d?.enabled);
@@ -103738,6 +103761,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
   <script src="/js/pro-gis-symbology.js"></script>
   <script src="/js/pro-gis-crs.js"></script>
   <script src="/js/pro-gis-story-import.js"></script>
+  <script src="/js/pro-gis-qgis-arcgis.js"></script>
 
   <!-- ═══ MODAL: MIS ARCHIVOS Y CARPETAS ═══ -->
   <div id="userFilesModal" style="display: none;" class="fixed inset-0 z-[10005] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
