@@ -519,27 +519,27 @@
   }
 
   function _mountSymUxPanel() {
-    const symTab = document.getElementById('fvTabSymbology');
-    if (!symTab) return;
-    // Remove old simplified box if present
+    // Remove old combined containers so there is zero duplication
     document.getElementById('fvProSymBox')?.remove();
-    if (document.getElementById('proSymUxAccordions')) return;
+    document.getElementById('proSymUxAccordions')?.remove();
 
-    const wrap = document.createElement('div');
-    wrap.id = 'proSymUxAccordions';
-    wrap.className = 'mt-2.5 pt-2 border-t border-zinc-200/80 space-y-1.5';
-    const acc = (id, icon, title, bodyHtml) => `
-      <details class="rounded-xl border border-zinc-200 bg-zinc-50/70 overflow-hidden" id="${id}">
+    const makeAcc = (id, icon, title, bodyHtml) => {
+      const el = document.createElement('details');
+      el.id = id;
+      el.className = 'mt-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 overflow-hidden';
+      el.innerHTML = `
         <summary class="px-2.5 py-2 cursor-pointer select-none flex items-center justify-between text-[9px] font-black uppercase tracking-wider text-zinc-800 hover:bg-zinc-100">
           <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px] text-indigo-600">${icon}</span>${title}</span>
           <span class="text-zinc-400">▾</span>
         </summary>
-        <div class="p-2 bg-white border-t border-zinc-200/70 space-y-2 text-[9px]">${bodyHtml}</div>
-      </details>`;
+        <div class="p-2 bg-white border-t border-zinc-200/70 space-y-2 text-[9px]">${bodyHtml}</div>`;
+      return el;
+    };
 
-    wrap.innerHTML = [
-      // 1. Symbol Stack Drag & Drop
-      acc('psuxAccStack', 'layers', 'Symbol Stack (Drag & Drop)', `
+    // 1. BORDE (#fvTabStroke) -> Symbol Stack (Drag & Drop)
+    const strokeTab = document.getElementById('fvTabStroke');
+    if (strokeTab && !document.getElementById('psuxAccStack')) {
+      strokeTab.appendChild(makeAcc('psuxAccStack', 'layers', 'Symbol Stack (Drag & Drop)', `
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;">
           ${['autopista','ferrocarril','oleoducto','limite_parcelario','shapeburst_agua','off'].map(k => `<button type="button" onclick="applyProSymbolPreset('${k}'); setTimeout(()=>window.psuxRenderStack&&psuxRenderStack(),40);" class="py-1 px-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 text-[7.5px] font-bold uppercase">${k.replace('_',' ')}</button>`).join('')}
         </div>
@@ -549,16 +549,20 @@
           <button type="button" onclick="psuxAddStack('stroke')" class="py-1.5 bg-indigo-600 text-white rounded-lg font-black uppercase text-[8px]">+ Trazo</button>
           <button type="button" onclick="psuxAddStack('fill')" class="py-1.5 bg-sky-600 text-white rounded-lg font-black uppercase text-[8px]">+ Relleno</button>
         </div>
-      `),
+      `));
+      _renderStackEditor();
+    }
 
-      // 2. Custom SVG Uploader
-      acc('psuxAccSvg', 'upload_file', 'SVG Personalizado (Marcador / Trama)', `
+    // 2. RELLENO (#fvTabFill) -> SVG Personalizado (Trama / Marcador)
+    const fillTab = document.getElementById('fvTabFill');
+    if (fillTab && !document.getElementById('psuxAccSvg')) {
+      fillTab.appendChild(makeAcc('psuxAccSvg', 'upload_file', 'SVG Personalizado (Trama / Marcador)', `
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px;">
           ${Object.keys(STARTER_SVGS).map(k => `<button type="button" onclick="psuxLoadStarterSvg('${k}')" class="py-1 rounded bg-zinc-50 hover:bg-indigo-50 border border-zinc-200 text-[7.5px] font-bold uppercase">${k}</button>`).join('')}
         </div>
         <input type="file" accept=".svg,image/svg+xml" onchange="psuxHandleSvgFile(this)" class="w-full text-[8.5px]">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-          <select id="psuxSvgMode" onchange="psuxApplySvg()" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold"><option value="marker">Marcador</option><option value="pattern">Relleno de Trama</option></select>
+          <select id="psuxSvgMode" onchange="psuxApplySvg()" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold"><option value="pattern">Relleno de Trama</option><option value="marker">Marcador</option></select>
           <label class="flex items-center gap-1 text-[8.5px] font-bold"><input type="checkbox" id="psuxSvgOn" onchange="psuxApplySvg()" class="accent-indigo-600"> Activo</label>
         </div>
         <div style="display:grid;grid-template-columns:34px 34px 1fr 1fr;gap:4px;align-items:end;">
@@ -567,10 +571,13 @@
           <div><span class="text-[7px] text-zinc-400 font-bold block">Tam. px</span><input id="psuxSvgSize" type="number" min="8" max="80" value="24" onchange="psuxApplySvg()" class="w-full px-1 py-1 border rounded font-mono text-[8.5px]"></div>
           <div><span class="text-[7px] text-zinc-400 font-bold block">Espac.</span><input id="psuxSvgSpace" type="number" min="12" max="120" value="32" onchange="psuxApplySvg()" class="w-full px-1 py-1 border rounded font-mono text-[8.5px]"></div>
         </div>
-      `),
+      `));
+    }
 
-      // 3. Multivariate Charts on Polygons
-      acc('psuxAccChart', 'pie_chart', 'Gráficas sobre Polígonos', `
+    // 3. FORMA/PT (#fvTabExtra) -> Gráficas sobre Polígonos (junto a Gráficas sobre Puntos)
+    const extraTab = document.getElementById('fvTabExtra');
+    if (extraTab && !document.getElementById('psuxAccChart')) {
+      extraTab.appendChild(makeAcc('psuxAccChart', 'pie_chart', 'Gráficas sobre Polígonos', `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
           <select id="psuxChartType" onchange="psuxApplyPolyChart()" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold"><option value="pie">Torta (Pie)</option><option value="donut">Anillo (Donut)</option><option value="bar">Barras</option></select>
           <label class="flex items-center gap-1 text-[8.5px] font-bold"><input type="checkbox" id="psuxChartOn" onchange="psuxApplyPolyChart()" class="accent-indigo-600"> Activo</label>
@@ -581,10 +588,14 @@
           <div><span class="text-[7px] text-zinc-400 font-bold">Radio máx</span><input id="psuxChartMaxR" type="number" value="28" min="10" max="70" onchange="psuxApplyPolyChart()" class="w-full px-1.5 py-0.5 border rounded font-mono"></div>
         </div>
         <button type="button" onclick="psuxRefreshChartCols()" class="w-full py-1 bg-zinc-100 hover:bg-zinc-200 rounded-lg font-bold text-[8px] uppercase">Cargar columnas numéricas</button>
-      `),
+      `));
+      psuxRefreshChartCols();
+    }
 
-      // 4. Perceptual & Custom Color Ramps + Jenks/Quantiles/Log/StdDev
-      acc('psuxAccRamp', 'palette', 'Rampas Perceptuales y Personalizadas', `
+    // 4. SIMBOLOGÍA (#fvTabSymbology) -> Rampas Perceptuales y Personalizadas (Jenks/Cuantiles/Log/Desv)
+    const symTab = document.getElementById('fvTabSymbology');
+    if (symTab && !document.getElementById('psuxAccRamp')) {
+      symTab.appendChild(makeAcc('psuxAccRamp', 'palette', 'Rampas Perceptuales y Personalizadas', `
         <div id="psuxRampPreview" class="h-4 rounded-md border border-zinc-200"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
           <select id="psuxRampSel" onchange="psuxPreviewRamp()" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold"></select>
@@ -605,11 +616,15 @@
             <button type="button" onclick="psuxSaveNewRamp()" class="py-1 bg-emerald-600 text-white rounded text-[7.5px] font-black uppercase">Guardar</button>
           </div>
         </div>
-      `),
+      `));
+      psuxPopulateRampUI();
+    }
 
-      // 5. Selective Masking per Layer
-      acc('psuxAccMask', 'auto_fix_high', 'Máscara Selectiva por Capa', `
-        <p class="text-[7.5px] text-zinc-500 leading-snug">Recorta automáticamente solo esta capa (ej. curvas de nivel) detrás de etiquetas o geometrías, sin afectar el satélite.</p>
+    // 5. ETIQUETAS (#fvTabLabels) -> Máscara Selectiva por Capa (recorte detrás de etiquetas)
+    const lblTab = document.getElementById('fvTabLabels');
+    if (lblTab && !document.getElementById('psuxAccMask')) {
+      lblTab.appendChild(makeAcc('psuxAccMask', 'auto_fix_high', 'Máscara Selectiva por Capa', `
+        <p class="text-[7.5px] text-zinc-500 leading-snug">Recorta automáticamente solo esta capa (ej. curvas de nivel) detrás de etiquetas, sin afectar el satélite.</p>
         <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
           <select id="psuxMaskSrc" onchange="psuxApplyMask()" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold"></select>
           <label class="flex items-center gap-1 text-[8.5px] font-bold"><input type="checkbox" id="psuxMaskOn" onchange="psuxApplyMask()" class="accent-indigo-600"> Activa</label>
@@ -619,14 +634,9 @@
           <input id="psuxMaskPad" type="range" min="2" max="20" value="6" oninput="document.getElementById('psuxMaskPadVal').textContent=this.value+' px'; psuxApplyMask();" class="flex-1 accent-indigo-600 h-1.5 bg-zinc-200 rounded-full appearance-none">
           <span id="psuxMaskPadVal" class="font-mono text-[8px] w-8 text-right">6 px</span>
         </div>
-      `)
-    ].join('');
-
-    symTab.appendChild(wrap);
-    _renderStackEditor();
-    psuxPopulateRampUI();
-    psuxRefreshChartCols();
-    psuxRefreshMaskSources();
+      `));
+      psuxRefreshMaskSources();
+    }
   }
 
   // ── Public UI Handlers ───────────────────────────────────────────────────
