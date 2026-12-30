@@ -1099,7 +1099,12 @@
   function computeAtlasNeighbors(layer, featIdx) {
     const f = layer?.geoJson?.features?.[featIdx];
     if (!f) return { N: null, S: null, E: null, W: null };
-    const nameKey = Object.keys(f.properties || {}).find(k => /name|nombre|nmbr|mpio|dpto|id/i.test(k)) || Object.keys(f.properties || {})[0];
+    const sampleProps = f.properties || {};
+    const keys = Object.keys(sampleProps).filter(k => !k.startsWith('_'));
+    const nameKey = keys.find(k => /cnmbr|nombre|name|nom\b|label|titulo|desc/i.test(k) && typeof sampleProps[k] === 'string')
+      || keys.find(k => typeof sampleProps[k] === 'string' && !/^\d+$/.test(sampleProps[k].trim()))
+      || keys.find(k => /mpio|dpto|id/i.test(k))
+      || keys[0];
     const fc = turf.centroid(f).geometry.coordinates;
     const best = { N: { d: Infinity, n: null }, S: { d: Infinity, n: null }, E: { d: Infinity, n: null }, W: { d: Infinity, n: null } };
     layer.geoJson.features.forEach((o, i) => {
@@ -1411,8 +1416,161 @@ try{map.fitBounds(grp.getBounds().pad(0.1));}catch(e){}
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  //  8. UNIFIED LAUNCHER MODAL (openProGisPlusModal)
+  //  8. NATIVE INLINE MOUNTING IN "ESTILO & FORMA VECTORIAL" + DEDICATED MODALS
   // ══════════════════════════════════════════════════════════════════════════
+  function _mountControlsIntoFVTabs() {
+    // A) Mount Symbol Stack / MarkerLine / Shapeburst / GeomGen / Effects into #fvTabSymbology
+    const symTab = document.getElementById('fvTabSymbology');
+    if (symTab && !document.getElementById('fvProSymBox')) {
+      const box = document.createElement('div');
+      box.id = 'fvProSymBox';
+      box.className = 'mt-2.5 pt-2.5 border-t border-zinc-200/80 space-y-2';
+      box.innerHTML = `<div class="text-[9px] font-black uppercase tracking-wider text-indigo-700">Símbolos Multicapa y Efectos Pro</div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;">
+          ${Object.keys(PRO_SYMBOL_PRESETS).map(k => `<button type="button" onclick="applyProSymbolPreset('${k}')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 hover:border-indigo-300 font-bold text-[7.5px] uppercase">${k.replace('_', ' ')}</button>`).join('')}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 54px 66px;gap:4px;">
+          <select id="fvGgType" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold outline-none">
+            <option value="">Geom. normal</option><option value="centroid">Centroide</option><option value="bbox">Caja BBox</option><option value="convex_hull">Convex Hull</option><option value="buffer">Buffer (km)</option>
+          </select>
+          <input id="fvGgParam" type="number" value="10" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-mono outline-none" title="km">
+          <button type="button" onclick="const l=_getLayer(); if(!l) return; const t=document.getElementById('fvGgType').value; l.proSymbology=Object.assign(l.proSymbology||{enabled:true,stack:[{type:'stroke',color:'#7c3aed',width:2}]},{enabled:true,geometryGenerator:t?{type:t,param:parseFloat(document.getElementById('fvGgParam').value)||10}:null}); syncProSymbologyOverlay();" class="bg-indigo-600 text-white rounded-lg text-[8px] font-black uppercase">Aplicar</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
+          <button type="button" onclick="const l=_getLayer(); if(!l) return; l.proSymbology=Object.assign(l.proSymbology||{},{enabled:true,pointDisplacement:{enabled:true,radiusPx:22}}); syncProSymbologyOverlay();" class="py-1 px-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[7.5px] uppercase">Desplazar Pt</button>
+          <button type="button" onclick="const l=_getLayer(); if(!l) return; l.proSymbology=Object.assign(l.proSymbology||{enabled:true,stack:[{type:'stroke',color:'#0284c7',width:2}]},{enabled:true,drawEffects:[{type:'innerGlow',color:'#38bdf8',blur:18,width:6},{type:'dropShadow',blur:10,ox:2,oy:3}]}); syncProSymbologyOverlay();" class="py-1 px-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[7.5px] uppercase">Glow+Sombra</button>
+          <button type="button" onclick="const l=_getLayer(); if(!l) return; l.proSymbology=Object.assign(l.proSymbology||{enabled:true,stack:[{type:'stroke',color:'#0f172a',width:2}]},{enabled:true,selectiveMask:{enabled:true,color:'#ffffff',width:8}}); syncProSymbologyOverlay();" class="py-1 px-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[7.5px] uppercase">Knockout</button>
+        </div>`;
+      symTab.appendChild(box);
+    }
+    // B) Mount Obstacles + Convert to Annotations directly inside #fvTabLabels
+    const lblTab = document.getElementById('fvTabLabels');
+    if (lblTab && !document.getElementById('fvProLblBox')) {
+      const lbox = document.createElement('div');
+      lbox.id = 'fvProLblBox';
+      lbox.className = 'mt-2 pt-2 border-t border-zinc-200/80 space-y-1.5';
+      lbox.innerHTML = `<div class="text-[9px] font-black uppercase tracking-wider text-zinc-700">Etiquetas Pro</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+          <button type="button" onclick="const l=_getLayer(); if(!l) return; setLabelObstacleLayer(l.id, !window._proLabelObstacles.has(String(l.id)));" class="py-1.5 px-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-black text-[8px] uppercase">Obstáculo</button>
+          <button type="button" onclick="convertLabelsToAnnotations()" class="py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[8px] uppercase">A Anotaciones</button>
+        </div>`;
+      lblTab.appendChild(lbox);
+    }
+  }
+  setInterval(_mountControlsIntoFVTabs, 1200);
+  // Expose internal getter briefly for inline button handlers inside #fvProSymBox/#fvProLblBox
+  window._getLayer = _getLayer;
+
+  // Dedicated SQL & Domains Modal (ONLY SQL + CSV export + Create Layer + Domains)
+  function openProSqlConsoleModal() {
+    document.getElementById('proSqlModal')?.remove();
+    const layers = _vecLayers();
+    const cur = _getLayer();
+    const defName = cur?.name || layers[0]?.name || 'Capa';
+    const cols = Object.keys((cur || layers[0])?.geoJson?.features?.[0]?.properties || {}).filter(k => !k.startsWith('_'));
+    const col0 = cols[0] || '*';
+    const m = document.createElement('div');
+    m.id = 'proSqlModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    m.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden text-zinc-900">
+      <div class="px-5 py-3.5 bg-indigo-700 text-white flex items-center justify-between">
+        <div><h3 class="font-black text-sm uppercase tracking-wider">SQL Pro y Dominios de Tabla</h3><p class="text-[10px] text-indigo-200">SELECT · JOIN · WHERE · GROUP BY · ORDER BY · LIMIT · Exportar CSV · Dominios/Rangos</p></div>
+        <button type="button" id="psqlClose" class="text-indigo-200 hover:text-white text-xl font-bold">×</button>
+      </div>
+      <div class="p-4 space-y-2.5 flex-1 overflow-y-auto text-xs">
+        <div class="text-[10px] font-bold text-zinc-500">Capas disponibles: ${layers.map(l => `<code class="bg-zinc-100 px-1.5 py-0.5 rounded mr-1">${_esc(l.name)}</code>`).join('') || 'Ninguna'}</div>
+        <textarea id="psqlIn" rows="3" class="w-full p-2.5 border border-zinc-300 rounded-xl font-mono text-[11px] outline-none">SELECT ${col0}, COUNT(*) AS n FROM "${defName}" GROUP BY ${col0} ORDER BY n DESC LIMIT 25</textarea>
+        <div class="flex gap-2 flex-wrap">
+          <button type="button" id="psqlRun" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-black text-[10px] uppercase">Ejecutar SQL</button>
+          <button type="button" id="psqlCsv" class="px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg font-bold text-[10px] uppercase">Exportar CSV</button>
+          <button type="button" id="psqlDom" class="px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg font-bold text-[10px] uppercase">Definir Dominio / Rango</button>
+        </div>
+        <div id="psqlOut" class="overflow-x-auto max-h-72 border border-zinc-200 rounded-xl"></div>
+      </div>
+    </div>`;
+    document.body.appendChild(m);
+    let lastRes = null;
+    m.querySelector('#psqlClose').onclick = () => m.remove();
+    m.querySelector('#psqlRun').onclick = () => {
+      const out = m.querySelector('#psqlOut');
+      try {
+        lastRes = runProSqlQuery(m.querySelector('#psqlIn').value);
+        out.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:10.5px;"><thead><tr>${lastRes.columns.map(c => `<th style="background:#f1f5f9;border-bottom:1px solid #cbd5e1;padding:5px 8px;text-align:left;">${_esc(c)}</th>`).join('')}</tr></thead><tbody>${lastRes.rows.map(rw => `<tr>${lastRes.columns.map(c => `<td style="border-bottom:1px solid #f1f5f9;padding:4px 8px;">${_esc(rw[c] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      } catch (err) { out.innerHTML = `<div class="p-3 text-rose-600 font-bold">${_esc(err.message)}</div>`; }
+    };
+    m.querySelector('#psqlCsv').onclick = () => {
+      if (!lastRes?.rows?.length) return _toast('Ejecuta una consulta primero', 'warning');
+      const csv = [lastRes.columns.join(','), ...lastRes.rows.map(r => lastRes.columns.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'consulta_sql.csv'; a.click();
+    };
+    m.querySelector('#psqlDom').onclick = () => {
+      const l = cur || layers[0]; if (!l) return;
+      const f = prompt('Nombre del campo para dominio:', col0); if (!f) return;
+      const v = prompt('Lista de valores separados por coma (o rango min..max, ej: 0..100):', ''); if (!v) return;
+      if (/^-?\d+(\.\d+)?\.\.-?\d+(\.\d+)?$/.test(v.trim())) {
+        const [mn, mx] = v.trim().split('..').map(Number);
+        setFieldDomain(l.id, f, { type: 'range', min: mn, max: mx });
+      } else {
+        setFieldDomain(l.id, f, { type: 'list', values: v.split(',').map(s => s.trim()) });
+      }
+    };
+  }
+
+  // Dedicated Topology 6-Rules Modal
+  function openProTopologyModal(layerId = null) {
+    document.getElementById('proTopoModal')?.remove();
+    const lyr = _getLayer(layerId);
+    if (!lyr) return _toast('Selecciona una capa vectorial', 'warning');
+    const res = runProTopologyRules(lyr.id);
+    const m = document.createElement('div');
+    m.id = 'proTopoModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    m.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl p-5 space-y-3 text-zinc-900">
+      <div class="flex items-center justify-between"><h3 class="font-black text-sm uppercase">Topología (6 Reglas) — ${_esc(lyr.name)}</h3><button type="button" id="ptmClose" class="font-bold text-lg text-zinc-400">×</button></div>
+      <div class="p-2 rounded-lg bg-zinc-100 font-mono text-[10px]">${Object.entries(res.summary).map(([k, v]) => `${k}: ${v}`).join(' | ')}</div>
+      <div id="ptmList" class="space-y-1.5 max-h-64 overflow-y-auto text-[11px]">${res.errors.length ? res.errors.slice(0, 80).map((e, i) => `<div class="flex items-center justify-between p-1.5 border rounded-lg"><span><b>${e.rule}</b>: ${_esc(e.msg)}</span>${e.coord ? `<button type="button" data-zm="${i}" class="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded font-bold text-[9px]">Zoom</button>` : ''}</div>`).join('') : '<div class="text-center text-emerald-700 font-bold py-4">Sin errores topológicos detectados</div>'}</div>
+    </div>`;
+    document.body.appendChild(m);
+    m.querySelector('#ptmClose').onclick = () => m.remove();
+    m.querySelectorAll('[data-zm]').forEach(b => b.onclick = () => {
+      const c = res.errors[parseInt(b.dataset.zm, 10)].coord;
+      if (c && window.state?.map) window.state.map.setView([c[1], c[0]], Math.max(10, window.state.map.getZoom()));
+    });
+  }
+
+  // Dedicated Kriging Modal
+  function openKrigingModal(layerId = null) {
+    document.getElementById('proKrigModal')?.remove();
+    const lyr = _getLayer(layerId);
+    if (!lyr) return _toast('Selecciona una capa vectorial', 'warning');
+    const cols = Object.keys(lyr.geoJson?.features?.[0]?.properties || {}).filter(k => !k.startsWith('_'));
+    const m = document.createElement('div');
+    m.id = 'proKrigModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    m.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 text-zinc-900">
+      <div class="flex items-center justify-between"><h3 class="font-black text-sm uppercase">Kriging Ordinario — ${_esc(lyr.name)}</h3><button type="button" id="pkmClose" class="font-bold text-lg text-zinc-400">×</button></div>
+      <div style="display:grid;grid-template-columns:1fr 110px;gap:6px;">
+        <select id="pkmFld" class="px-2 py-1.5 border rounded-lg text-xs">${cols.map(c => `<option value="${_esc(c)}">${_esc(c)}</option>`).join('')}</select>
+        <button type="button" id="pkmRun" class="bg-emerald-600 text-white rounded-lg font-black text-[10px] uppercase">Ejecutar</button>
+      </div>
+      <div id="pkmOut" class="space-y-2 text-xs"></div>
+    </div>`;
+    document.body.appendChild(m);
+    m.querySelector('#pkmClose').onclick = () => m.remove();
+    m.querySelector('#pkmRun').onclick = () => {
+      const out = m.querySelector('#pkmOut');
+      try {
+        const res = runOrdinaryKriging(lyr.id, m.querySelector('#pkmFld').value);
+        const maxG = Math.max(...res.bins.map(b => b.g), res.model.sill, 1e-6);
+        const maxH = Math.max(...res.bins.map(b => b.h), res.model.range, 1e-6);
+        const ptsSvg = res.bins.map(b => `<circle cx="${30 + (b.h / maxH) * 260}" cy="${110 - (b.g / maxG) * 90}" r="4" fill="#0f766e"/>`).join('');
+        out.innerHTML = `<div class="p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-[10px] font-mono">Nugget: ${res.model.nugget.toFixed(2)} | Sill: ${res.model.sill.toFixed(2)} | Range: ${res.model.range.toFixed(4)}</div>
+          <svg width="310" height="125" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;"><line x1="30" y1="110" x2="295" y2="110" stroke="#94a3b8"/><line x1="30" y1="15" x2="30" y2="110" stroke="#94a3b8"/>${ptsSvg}<text x="140" y="122" font-size="9" fill="#475569">Distancia (h)</text><text x="4" y="14" font-size="9" fill="#475569">γ(h)</text></svg>`;
+        _toast('Kriging Ordinario agregado al mapa', 'success');
+      } catch (e) { out.innerHTML = `<div class="text-rose-600 font-bold">${_esc(e.message)}</div>`; }
+    };
+  }
+
   function openProGisPlusModal(initialTab = 'sym') {
     document.getElementById('proGisPlusModal')?.remove();
     const layers = _vecLayers();
@@ -1618,6 +1776,9 @@ try{map.fitBounds(grp.getBounds().pad(0.1));}catch(e){}
     applySolarShadowToLayer,
     runOrdinaryKriging,
     openTemporalControllerModal,
+    openProSqlConsoleModal,
+    openProTopologyModal,
+    openKrigingModal,
     openProGisPlusModal
   });
 
