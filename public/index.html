@@ -91248,7 +91248,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     let _currentProject = null;
 
     async function loadProjects() {
-      updateAdminUI();
+      if (typeof updateAdminUI === 'function') updateAdminUI();
       if (typeof renderSavedMapHistories === 'function') {
         renderSavedMapHistories();
       }
@@ -91259,11 +91259,16 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
         setTimeout(renderAllTemplateCanvasPreviews, 50);
       }
       const container = document.getElementById('projectsList');
-      try {
-        const uid = _currentUser?.id || 'guest';
-        const res = await fetch(`/api/projects?user_id=${encodeURIComponent(uid)}`);
-        const projects = await res.json();
-        if (!projects || projects.length === 0) {
+      if (!container) return;
+
+      const uid = (typeof _currentUser !== 'undefined' && _currentUser?.id)
+        ? _currentUser.id
+        : (window._currentUser?.id || 'guest');
+      const cacheKey = 'zima_projects_cache_' + uid;
+      const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      const renderCards = (projects, isOfflineCache) => {
+        if (!Array.isArray(projects) || projects.length === 0) {
           container.innerHTML = '<div class="text-center py-20 col-span-full text-sm" style="color:#999;">No tienes proyectos aún. Crea uno nuevo.</div>';
           return;
         }
@@ -91279,10 +91284,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           ['#1b4f72','#2980b9','#aed6f1'],
           ['#4a235a','#76448a','#c39bd3'],
         ];
-        container.innerHTML = projects.map((p, i) => {
+        const banner = isOfflineCache
+          ? `<div class="col-span-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;"><span>Mostrando proyectos guardados en caché (sin conexión al servidor).</span><button type="button" onclick="loadProjects()" class="px-2.5 py-1 rounded-lg font-bold" style="background:#f59e0b;color:#fff;">Reintentar</button></div>`
+          : '';
+        container.innerHTML = banner + projects.map((p, i) => {
           const palette = palettes[i % palettes.length];
           const previewStyle = `linear-gradient(135deg, ${palette[0]} 0%, ${palette[1]} 50%, ${palette[2]} 100%)`;
-          const date = new Date(p.updated_at).toLocaleDateString('es', { day:'numeric', month:'short', year:'numeric' });
+          let date = '';
+          try {
+            const rawDt = p.updated_at ? String(p.updated_at) : '';
+            const parsedDt = rawDt ? new Date(rawDt.includes('T') ? rawDt : rawDt.replace(' ', 'T') + 'Z') : null;
+            date = (parsedDt && !isNaN(parsedDt.getTime())) ? parsedDt.toLocaleDateString('es', { day:'numeric', month:'short', year:'numeric' }) : '';
+          } catch (_) {}
           let thumbData = null;
           try { thumbData = localStorage.getItem('project_thumb_' + p.id); } catch(e) {}
           const mapLines = thumbData ? '' : Array.from({length:6}, (_,j) => `<div style="position:absolute;left:0;right:0;top:${20+j*25}px;height:1px;background:rgba(255,255,255,0.08);"></div>`).join('');
@@ -91290,8 +91303,11 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             const l = 10 + (j*37 % 80); const t = 15 + (j*23 % 70);
             return `<div style="position:absolute;left:${l}%;top:${t}%;width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,0.15);"></div>`;
           }).join('');
+          const safeId = escHtml(p.id);
+          const safeName = escHtml(p.name || 'Sin nombre');
+          const safeDesc = escHtml(p.description || 'Sin descripción');
           return `
-            <div onclick="openProject('${p.id}')" class="group rounded-xl overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1" style="background:#fff;border:1px solid #e8e8e0;">
+            <div onclick="openProject('${safeId}')" class="group rounded-xl overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-1" style="background:#fff;border:1px solid #e8e8e0;">
               <div class="relative h-44 overflow-hidden" style="background:${previewStyle};">
                 ${thumbData ? `<img src="${thumbData}" alt="preview" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />` : ''}
                 <div class="absolute inset-0" style="background:radial-gradient(circle at 30% 40%, rgba(255,255,255,0.15) 0%, transparent 60%);"></div>
@@ -91305,23 +91321,23 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
                     <span class="text-[11px] text-white font-medium">${p.access_role === 'member' ? 'Compartido conmigo' : 'GIS Project'}</span>
                   </div>
                 </div>
-                <button onclick="event.stopPropagation(); convertProjectToGeovisor('${p.id}')" title="Convertir en Geovisor público y compartir link" class="absolute top-2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-indigo-600 text-white" style="background:rgba(0,0,0,0.5);right:72px;">
+                <button onclick="event.stopPropagation(); convertProjectToGeovisor('${safeId}')" title="Convertir en Geovisor público y compartir link" class="absolute top-2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-indigo-600 text-white" style="background:rgba(0,0,0,0.5);right:72px;">
                   <span class="material-symbols-outlined text-white" style="font-size:14px;">public</span>
                 </button>
-                <button onclick="event.stopPropagation(); openShareModal('${p.id}')" title="Compartir proyecto (colaboración)" class="absolute top-2 right-10 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" style="background:rgba(0,0,0,0.4);">
+                <button onclick="event.stopPropagation(); openShareModal('${safeId}')" title="Compartir proyecto (colaboración)" class="absolute top-2 right-10 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" style="background:rgba(0,0,0,0.4);">
                   <span class="material-symbols-outlined text-white" style="font-size:14px;">person_add</span>
                 </button>
-                <button onclick="event.stopPropagation(); deleteProject('${p.id}')" class="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" style="background:rgba(0,0,0,0.4);">
+                <button onclick="event.stopPropagation(); deleteProject('${safeId}')" class="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" style="background:rgba(0,0,0,0.4);">
                   <span class="material-symbols-outlined text-white" style="font-size:14px;">delete</span>
                 </button>
               </div>
               <div class="p-4">
-                <h3 class="text-sm font-semibold truncate" style="color:#1a1c1f;">${p.name}</h3>
-                <p class="text-xs mt-1 line-clamp-2" style="color:#999;">${p.description || 'Sin descripción'}</p>
+                <h3 class="text-sm font-semibold truncate" style="color:#1a1c1f;">${safeName}</h3>
+                <p class="text-xs mt-1 line-clamp-2" style="color:#999;">${safeDesc}</p>
                 <div class="flex items-center justify-between mt-3 pt-3" style="border-top:1px solid #f0f0eb;">
                   <span class="text-[10px]" style="color:#bbb;">${date}</span>
                   <div class="flex items-center gap-2">
-                    <button onclick="event.stopPropagation(); convertProjectToGeovisor('${p.id}')" class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5" title="Convertir a Geovisor público">
+                    <button onclick="event.stopPropagation(); convertProjectToGeovisor('${safeId}')" class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5" title="Convertir a Geovisor público">
                       <span class="material-symbols-outlined text-[13px]">public</span> Geovisor
                     </button>
                     <span class="text-[10px] font-medium" style="color:#ccc;">Abrir →</span>
@@ -91330,8 +91346,64 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
               </div>
             </div>`;
         }).join('');
+      };
+
+      const fetchOnce = async () => {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+        try {
+          const res = await fetch(`/api/projects?user_id=${encodeURIComponent(uid)}`, {
+            signal: ctrl ? ctrl.signal : undefined,
+            cache: 'no-store'
+          });
+          let data = null;
+          try { data = await res.json(); } catch (_) {}
+          if (!res.ok) {
+            throw new Error((data && data.error) ? data.error : `HTTP ${res.status}`);
+          }
+          if (!Array.isArray(data)) {
+            throw new Error((data && data.error) ? data.error : 'Respuesta inválida del servidor');
+          }
+          return data;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
+
+      try {
+        let projects = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            projects = await fetchOnce();
+            lastErr = null;
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 600));
+          }
+        }
+        if (lastErr) throw lastErr;
+        try {
+          // Cache lightweight metadata only
+          const slim = projects.map(p => ({ id: p.id, name: p.name, description: p.description, updated_at: p.updated_at, access_role: p.access_role }));
+          localStorage.setItem(cacheKey, JSON.stringify(slim));
+        } catch (_) {}
+        renderCards(projects, false);
       } catch (e) {
-        container.innerHTML = '<div class="text-center py-20 col-span-full text-sm" style="color:#e74c3c;">Error al cargar proyectos</div>';
+        console.error('[loadProjects] Error al cargar proyectos:', e);
+        let cached = null;
+        try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch (_) {}
+        if (Array.isArray(cached) && cached.length > 0) {
+          renderCards(cached, true);
+          return;
+        }
+        const detail = escHtml(e?.name === 'AbortError' ? 'Tiempo de espera agotado' : (e?.message || 'Error de conexión'));
+        container.innerHTML = `<div class="text-center py-16 col-span-full space-y-3">
+          <div class="text-sm font-semibold" style="color:#e74c3c;">Error al cargar proyectos</div>
+          <div class="text-xs" style="color:#999;">${detail}</div>
+          <button type="button" onclick="loadProjects()" class="px-4 py-2 rounded-xl text-xs font-bold" style="background:#1a1c1f;color:#fff;">Reintentar</button>
+        </div>`;
       }
     }
 

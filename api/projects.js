@@ -140,47 +140,7 @@ module.exports = async (req, res) => {
         if (!updated.rows?.length) return res.status(404).json({ error: 'Geovisor no encontrado' });
         return res.status(200).json(fmtGeo(updated.rows[0]));
       }
-      if (req.method === 'PATCH' || req.method === 'PUT') {
-    const id = req.query?.id || body.id;
-    if (!id) return res.status(400).json({ error: 'id required' });
-    try {
-      const { rows } = await db.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
-      if (!rows || rows.length === 0) return res.status(404).json({ error: 'Proyecto no encontrado' });
-      const row = rows[0];
-      let existingCfg = {};
-      try { existingCfg = typeof row.config === 'string' ? JSON.parse(row.config) : (row.config || {}); } catch (_) {}
-
-      const fields = [];
-      const args = [];
-      if (body.name !== undefined) { fields.push('name = ?'); args.push(body.name); }
-      if (body.description !== undefined) { fields.push('description = ?'); args.push(body.description); }
-      if (body.config && typeof body.config === 'object') {
-        const mergedCfg = { ...existingCfg, ...body.config };
-        fields.push('config = ?');
-        args.push(JSON.stringify(mergedCfg));
-      } else if (body.lastView && typeof body.lastView === 'object') {
-        const mergedCfg = { ...existingCfg, lastView: body.lastView };
-        fields.push('config = ?');
-        args.push(JSON.stringify(mergedCfg));
-      }
-      if (fields.length === 0) {
-        return res.status(200).json({ ...row, config: existingCfg });
-      }
-      fields.push("updated_at = datetime('now')");
-      args.push(id);
-      await db.execute({ sql: `UPDATE projects SET ${fields.join(', ')} WHERE id = ?`, args });
-      const updated = await db.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
-      const uRow = updated.rows[0];
-      return res.status(200).json({
-        ...uRow,
-        config: typeof uRow.config === 'string' ? JSON.parse(uRow.config) : uRow.config
-      });
-    } catch (e) {
-      return res.status(500).json({ error: e.message });
-    }
-  }
-
-  if (req.method === 'DELETE') {
+      if (req.method === 'DELETE') {
         const id = req.query?.id || body.id;
         if (!id) return res.status(400).json({ error: 'id required' });
         await db.execute({ sql: 'DELETE FROM geovisors WHERE id = ?', args: [id] });
@@ -245,42 +205,52 @@ module.exports = async (req, res) => {
       });
     }
 
+    const safeParseCfg = (v) => {
+      if (v == null) return {};
+      if (typeof v === 'object') return v;
+      try { return JSON.parse(v); } catch (_) { return {}; }
+    };
     const { user_id } = req.query;
     let rows = [];
 
-    if (user_id && user_id !== 'guest') {
-      try {
-        const query = `
-          SELECT p.*, 
-            CASE WHEN p.user_id = ? THEN 'owner' ELSE 'member' END as access_role
-          FROM projects p
-          WHERE p.user_id = ?
-             OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ?)
-          ORDER BY p.updated_at DESC
-        `;
-        const result = await db.execute({ sql: query, args: [user_id, user_id, user_id] });
+    try {
+      if (user_id && user_id !== 'guest') {
+        try {
+          const query = `
+            SELECT p.*, 
+              CASE WHEN p.user_id = ? THEN 'owner' ELSE 'member' END as access_role
+            FROM projects p
+            WHERE p.user_id = ?
+               OR p.id IN (SELECT project_id FROM project_members WHERE user_id = ?)
+            ORDER BY p.updated_at DESC
+          `;
+          const result = await db.execute({ sql: query, args: [user_id, user_id, user_id] });
+          rows = result.rows || [];
+        } catch (err) {
+          console.warn('[Projects] Fallback query:', err.message);
+          const result = await db.execute({ sql: "SELECT *, 'owner' as access_role FROM projects WHERE user_id = ? ORDER BY updated_at DESC", args: [user_id] });
+          rows = result.rows || [];
+        }
+      } else if (user_id === 'guest') {
+        const query = "SELECT *, 'owner' as access_role FROM projects WHERE user_id = 'guest' OR user_id = '00000000-0000-0000-0000-000000000000' OR user_id IS NULL ORDER BY updated_at DESC";
+        const result = await db.execute({ sql: query, args: [] });
         rows = result.rows || [];
-      } catch (err) {
-        console.warn('[Projects] Fallback query:', err.message);
-        const result = await db.execute({ sql: "SELECT *, 'owner' as access_role FROM projects WHERE user_id = ? ORDER BY updated_at DESC", args: [user_id] });
+      } else {
+        const query = "SELECT *, 'owner' as access_role FROM projects ORDER BY updated_at DESC";
+        const result = await db.execute({ sql: query, args: [] });
         rows = result.rows || [];
       }
-    } else if (user_id === 'guest') {
-      const query = "SELECT *, 'owner' as access_role FROM projects WHERE user_id = 'guest' OR user_id = '00000000-0000-0000-0000-000000000000' OR user_id IS NULL ORDER BY updated_at DESC";
-      const result = await db.execute({ sql: query, args: [] });
-      rows = result.rows || [];
-    } else {
-      const query = "SELECT *, 'owner' as access_role FROM projects ORDER BY updated_at DESC";
-      const result = await db.execute({ sql: query, args: [] });
-      rows = result.rows || [];
+
+      const data = rows.map(row => ({
+        ...row,
+        config: safeParseCfg(row.config)
+      }));
+
+      return res.status(200).json(data);
+    } catch (e) {
+      console.error('[Projects GET] Error:', e);
+      return res.status(500).json({ error: e.message || 'Error al consultar proyectos' });
     }
-
-    const data = rows.map(row => ({
-      ...row,
-      config: typeof row.config === 'string' ? JSON.parse(row.config) : row.config
-    }));
-
-    return res.status(200).json(data);
   }
 
   if (req.method === 'POST' && isShare) {
