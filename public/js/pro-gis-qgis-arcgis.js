@@ -1419,30 +1419,7 @@ try{map.fitBounds(grp.getBounds().pad(0.1));}catch(e){}
   //  8. NATIVE INLINE MOUNTING IN "ESTILO & FORMA VECTORIAL" + DEDICATED MODALS
   // ══════════════════════════════════════════════════════════════════════════
   function _mountControlsIntoFVTabs() {
-    // A) Mount Symbol Stack / MarkerLine / Shapeburst / GeomGen / Effects into #fvTabSymbology
-    const symTab = document.getElementById('fvTabSymbology');
-    if (symTab && !document.getElementById('fvProSymBox')) {
-      const box = document.createElement('div');
-      box.id = 'fvProSymBox';
-      box.className = 'mt-2.5 pt-2.5 border-t border-zinc-200/80 space-y-2';
-      box.innerHTML = `<div class="text-[9px] font-black uppercase tracking-wider text-indigo-700">Símbolos Multicapa y Efectos Pro</div>
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;">
-          ${Object.keys(PRO_SYMBOL_PRESETS).map(k => `<button type="button" onclick="applyProSymbolPreset('${k}')" class="py-1 px-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-indigo-50 hover:border-indigo-300 font-bold text-[7.5px] uppercase">${k.replace('_', ' ')}</button>`).join('')}
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 54px 66px;gap:4px;">
-          <select id="fvGgType" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-bold outline-none">
-            <option value="">Geom. normal</option><option value="centroid">Centroide</option><option value="bbox">Caja BBox</option><option value="convex_hull">Convex Hull</option><option value="buffer">Buffer (km)</option>
-          </select>
-          <input id="fvGgParam" type="number" value="10" class="bg-zinc-50 border border-zinc-200 rounded-lg px-1.5 py-1 text-[8.5px] font-mono outline-none" title="km">
-          <button type="button" onclick="const l=_getLayer(); if(!l) return; const t=document.getElementById('fvGgType').value; l.proSymbology=Object.assign(l.proSymbology||{enabled:true,stack:[{type:'stroke',color:'#7c3aed',width:2}]},{enabled:true,geometryGenerator:t?{type:t,param:parseFloat(document.getElementById('fvGgParam').value)||10}:null}); syncProSymbologyOverlay();" class="bg-indigo-600 text-white rounded-lg text-[8px] font-black uppercase">Aplicar</button>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
-          <button type="button" onclick="const l=_getLayer(); if(!l) return; l.proSymbology=Object.assign(l.proSymbology||{},{enabled:true,pointDisplacement:{enabled:true,radiusPx:22}}); syncProSymbologyOverlay();" class="py-1 px-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[7.5px] uppercase">Desplazar Pt</button>
-          <button type="button" onclick="const l=_getLayer(); if(!l) return; l.proSymbology=Object.assign(l.proSymbology||{enabled:true,stack:[{type:'stroke',color:'#0284c7',width:2}]},{enabled:true,drawEffects:[{type:'innerGlow',color:'#38bdf8',blur:18,width:6},{type:'dropShadow',blur:10,ox:2,oy:3}]}); syncProSymbologyOverlay();" class="py-1 px-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[7.5px] uppercase">Glow+Sombra</button>
-          <button type="button" onclick="const l=_getLayer(); if(!l) return; l.proSymbology=Object.assign(l.proSymbology||{enabled:true,stack:[{type:'stroke',color:'#0f172a',width:2}]},{enabled:true,selectiveMask:{enabled:true,color:'#ffffff',width:8}}); syncProSymbologyOverlay();" class="py-1 px-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[7.5px] uppercase">Knockout</button>
-        </div>`;
-      symTab.appendChild(box);
-    }
+    // Symbol Stack / SVG / Charts / Ramps / Selective Masking are now mounted cleanly by pro-symbology-ux.js
     // B) Mount Obstacles + Convert to Annotations directly inside #fvTabLabels
     const lblTab = document.getElementById('fvTabLabels');
     if (lblTab && !document.getElementById('fvProLblBox')) {
