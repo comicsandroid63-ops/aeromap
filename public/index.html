@@ -5808,26 +5808,67 @@
             </span>
             <span id="fvCurrentGeomBadge" class="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[8px] font-black uppercase">Vector</span>
           </div>
-          <select id="fvTargetGeomType" onchange="if(this.value.includes('arrow')) convertFloatingVectorGeometry()" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
+          <!-- Vista previa interactiva Antes -> Después -->
+          <div class="rounded-xl border border-zinc-200 bg-zinc-50/90 p-1.5 space-y-1">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[7.5px] font-black uppercase tracking-wider text-zinc-400">Antes</span>
+              <span id="fvConvCountBadge" class="text-[8px] font-mono font-bold text-indigo-600">Elige una conversión</span>
+              <span class="text-[7.5px] font-black uppercase tracking-wider text-indigo-600">Después</span>
+            </div>
+            <canvas id="fvGeomConvertPreview" width="320" height="86" class="w-full h-[86px] rounded-lg bg-white border border-zinc-200/80 block"></canvas>
+            <div id="fvConvWarn" style="display:none;" class="px-2 py-1 rounded-md bg-amber-50 border border-amber-200 text-[8px] font-bold text-amber-800"></div>
+          </div>
+          <!-- Accesos rápidos -->
+          <div id="fvConvQuickPills" style="display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:4px;">
+            <button type="button" onclick="selectGeomConvertMode('line_to_arrow')" class="py-1 px-1 rounded-lg bg-white hover:bg-indigo-50 border border-zinc-200 text-[8px] font-black uppercase text-zinc-700">→ Flecha</button>
+            <button type="button" onclick="selectGeomConvertMode('line_to_double_arrow')" class="py-1 px-1 rounded-lg bg-white hover:bg-indigo-50 border border-zinc-200 text-[8px] font-black uppercase text-zinc-700">↔ Doble</button>
+            <button type="button" onclick="selectGeomConvertMode('line_to_curve')" class="py-1 px-1 rounded-lg bg-white hover:bg-indigo-50 border border-zinc-200 text-[8px] font-black uppercase text-zinc-700">∿ Curva</button>
+            <button type="button" onclick="selectGeomConvertMode('to_centroids')" class="py-1 px-1 rounded-lg bg-white hover:bg-indigo-50 border border-zinc-200 text-[8px] font-black uppercase text-zinc-700">• Centro</button>
+          </div>
+          <select id="fvTargetGeomType" onchange="updateGeomConvertPreview()" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-700 outline-none">
             <option value="">-- Elegir conversión --</option>
             <option value="line_to_arrow">Línea → Flecha (Punta al final)</option>
             <option value="line_to_double_arrow">Línea → Doble Flecha (Inicio y fin)</option>
             <option value="line_to_curve">Línea → Curva Suave (Spline)</option>
             <option value="arrow_to_line">Flecha → Línea normal</option>
             <option value="line_to_poly">Línea → Polígono (Cerrar)</option>
-            <option value="line_to_buffer">Línea → Polígono (Buffer 50 m)</option>
+            <option value="line_to_buffer">Línea → Polígono (Buffer configurable)</option>
             <option value="poly_to_line">Polígono → Línea (Contorno)</option>
             <option value="to_centroids">Polígono / Línea → Puntos (Centroides)</option>
             <option value="to_vertices">Polígono / Línea → Puntos (Vértices)</option>
             <option value="points_to_line">Puntos → Línea (Conectar en orden)</option>
             <option value="points_to_poly">Puntos → Polígono (Envolvente)</option>
           </select>
-          <div class="flex items-center justify-between gap-2">
-            <label class="flex items-center gap-1.5 text-[9px] font-semibold text-zinc-600 cursor-pointer">
-              <input type="checkbox" id="fvGeomAsNewLayer" class="accent-indigo-600 rounded">
-              <span>Crear como capa nueva</span>
-            </label>
-            <button type="button" onclick="convertFloatingVectorGeometry()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm transition-all">Convertir</button>
+          <!-- Parámetros dinámicos según el modo -->
+          <div id="fvConvParams" style="display:none;" class="p-2 rounded-lg bg-indigo-50/50 border border-indigo-100 space-y-1.5">
+            <div id="fvConvParamArrow" style="display:none;" class="space-y-1">
+              <div class="flex items-center justify-between text-[7.5px] font-bold uppercase text-indigo-800"><span>Tamaño punta</span><span id="fvConvArrowSizeVal" class="font-mono">12 px</span></div>
+              <input type="range" id="fvConvArrowSize" min="6" max="30" value="12" oninput="document.getElementById('fvConvArrowSizeVal').textContent=this.value+' px'; updateGeomConvertPreview();" class="w-full accent-indigo-600 h-1.5 bg-indigo-200 rounded-full appearance-none cursor-pointer">
+            </div>
+            <div id="fvConvParamCurve" style="display:none;" class="space-y-1">
+              <div class="flex items-center justify-between text-[7.5px] font-bold uppercase text-indigo-800"><span>Suavidad curva</span><span id="fvConvCurveAmtVal" class="font-mono">80%</span></div>
+              <input type="range" id="fvConvCurveAmt" min="10" max="100" value="80" oninput="document.getElementById('fvConvCurveAmtVal').textContent=this.value+'%'; updateGeomConvertPreview();" class="w-full accent-indigo-600 h-1.5 bg-indigo-200 rounded-full appearance-none cursor-pointer">
+            </div>
+            <div id="fvConvParamBuffer" style="display:none;" class="space-y-1">
+              <div class="flex items-center justify-between text-[7.5px] font-bold uppercase text-indigo-800"><span>Radio buffer (m)</span><span id="fvConvBufferMVal" class="font-mono">50 m</span></div>
+              <input type="range" id="fvConvBufferM" min="10" max="2000" step="10" value="50" oninput="document.getElementById('fvConvBufferMVal').textContent=this.value+' m'; updateGeomConvertPreview();" class="w-full accent-indigo-600 h-1.5 bg-indigo-200 rounded-full appearance-none cursor-pointer">
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5">
+              <label class="flex items-center gap-1 text-[8.5px] font-semibold text-zinc-600 cursor-pointer">
+                <input type="checkbox" id="fvGeomAsNewLayer" class="accent-indigo-600 rounded">
+                <span>Capa nueva</span>
+              </label>
+              <label class="flex items-center gap-1 text-[8.5px] font-semibold text-indigo-700 cursor-pointer">
+                <input type="checkbox" id="fvConvMapGhost" checked onchange="updateGeomConvertPreview()" class="accent-indigo-600 rounded">
+                <span>Ver en mapa</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="clearGeomConvertPreview()" class="px-2 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-lg text-[8.5px] font-bold uppercase">Limpiar</button>
+              <button type="button" onclick="convertFloatingVectorGeometry()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[9px] font-black uppercase tracking-wider shadow-sm transition-all">Aplicar</button>
+            </div>
           </div>
           <div class="pt-2.5 mt-2 border-t border-zinc-200/80 space-y-1.5">
             <span class="text-[9px] font-black uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
@@ -37912,6 +37953,7 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     }
 
     function closeFloatingVectorStylePanel() {
+      if (typeof clearGeomConvertPreview === 'function') clearGeomConvertPreview();
       const panel = document.getElementById('floatingVectorStylePanel');
       if (panel) panel.style.display = 'none';
       const adv = document.getElementById('pointChartAdvancedWindow');
@@ -37994,6 +38036,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
       }
       if (t === 'effect3d' && layer && typeof _syncFloating3dUI === 'function') {
         _syncFloating3dUI(layer);
+      }
+      if (t === 'convert' && typeof updateGeomConvertPreview === 'function') {
+        setTimeout(() => updateGeomConvertPreview(), 20);
       }
       const map = {
         stroke: 'fvTabStroke',
@@ -39983,20 +40028,252 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
     window.syncLineArrowsOnMap = syncLineArrowsOnMap;
     window.buildArrowGroupForLayer = buildArrowGroupForLayer;
 
+    let _geomConvGhostGroup = null;
+
+    function clearGeomConvertPreview() {
+      if (_geomConvGhostGroup && state?.map) {
+        try { state.map.removeLayer(_geomConvGhostGroup); } catch (_) {}
+      }
+      _geomConvGhostGroup = null;
+      const sel = document.getElementById('fvTargetGeomType');
+      if (sel) sel.value = '';
+      const pm = document.getElementById('fvConvParams'); if (pm) pm.style.display = 'none';
+      const w = document.getElementById('fvConvWarn'); if (w) w.style.display = 'none';
+      const b = document.getElementById('fvConvCountBadge'); if (b) b.textContent = 'Elige una conversión';
+      _drawGeomConvertPreviewCanvas(null, '');
+    }
+
+    function selectGeomConvertMode(mode) {
+      const sel = document.getElementById('fvTargetGeomType');
+      if (sel) sel.value = mode;
+      updateGeomConvertPreview();
+    }
+
+    function _drawGeomConvertPreviewCanvas(layer, mode) {
+      const cv = document.getElementById('fvGeomConvertPreview');
+      if (!cv) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = 320, H = 86;
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      }
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      // Background subtle grid
+      ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 1;
+      for (let x = 16; x < W; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 16; y < H; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      // Center divider arrow
+      ctx.strokeStyle = '#cbd5e1'; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(W / 2, 6); ctx.lineTo(W / 2, H - 6); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#6366f1'; ctx.beginPath(); ctx.moveTo(W / 2 - 4, H / 2 - 5); ctx.lineTo(W / 2 + 5, H / 2); ctx.lineTo(W / 2 - 4, H / 2 + 5); ctx.closePath(); ctx.fill();
+
+      const col = layer?.color || '#4f46e5';
+      const arrowPx = parseFloat(document.getElementById('fvConvArrowSize')?.value || '12') || 12;
+      const curvePct = (parseFloat(document.getElementById('fvConvCurveAmt')?.value || '80') || 80) / 100;
+      const bufM = parseFloat(document.getElementById('fvConvBufferM')?.value || '50') || 50;
+
+      // Schematic helper for left (Antes) and right (Después)
+      const drawArrowHead = (x, y, ang, sz, color) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+        ctx.fillStyle = color; ctx.beginPath();
+        ctx.moveTo(2, 0); ctx.lineTo(-sz, -sz * 0.55); ctx.lineTo(-sz * 0.72, 0); ctx.lineTo(-sz, sz * 0.55);
+        ctx.closePath(); ctx.fill(); ctx.restore();
+      };
+
+      const drawSample = (x0, side) => {
+        const cx = x0 + 70, cy = H / 2;
+        const pts = [[x0 + 18, cy + 20], [x0 + 54, cy - 18], [x0 + 88, cy + 14], [x0 + 122, cy - 14]];
+        const stroke = side === 'after' ? '#4f46e5' : '#64748b';
+        const fill = side === 'after' ? 'rgba(99,102,241,0.22)' : 'rgba(100,116,139,0.16)';
+        ctx.strokeStyle = stroke; ctx.fillStyle = fill; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+        const drawPoly = (ox = 0) => {
+          ctx.beginPath();
+          ctx.moveTo(x0 + 26 + ox, cy + 18); ctx.lineTo(x0 + 46 + ox, cy - 22);
+          ctx.lineTo(x0 + 108 + ox, cy - 18); ctx.lineTo(x0 + 122 + ox, cy + 14);
+          ctx.lineTo(x0 + 68 + ox, cy + 26); ctx.closePath();
+        };
+
+        if (side === 'before') {
+          if (mode === 'poly_to_line') { drawPoly(); ctx.fill(); ctx.stroke(); }
+          else if (mode === 'points_to_line' || mode === 'points_to_poly') {
+            pts.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2); ctx.fillStyle = stroke; ctx.fill(); });
+          } else if (mode === 'arrow_to_line') {
+            ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+            const a = Math.atan2(pts[3][1] - pts[2][1], pts[3][0] - pts[2][0]);
+            drawArrowHead(pts[3][0], pts[3][1], a, Math.min(13, arrowPx * 0.7), stroke);
+          } else if (mode === 'to_centroids' || mode === 'to_vertices') {
+            const gt = layer?.geoJson?.features?.[0]?.geometry?.type || 'Polygon';
+            if (/Polygon/.test(gt)) { drawPoly(); ctx.fill(); ctx.stroke(); }
+            else { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
+          } else {
+            ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+          }
+          return;
+        }
+
+        // After preview
+        if (!mode) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('Vista previa', cx, cy + 4);
+        } else if (mode === 'line_to_arrow' || mode === 'line_to_double_arrow') {
+          ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+          const sz = Math.max(8, Math.min(18, arrowPx * 0.75));
+          const aEnd = Math.atan2(pts[3][1] - pts[2][1], pts[3][0] - pts[2][0]);
+          drawArrowHead(pts[3][0], pts[3][1], aEnd, sz, stroke);
+          if (mode === 'line_to_double_arrow') {
+            const aSt = Math.atan2(pts[0][1] - pts[1][1], pts[0][0] - pts[1][0]);
+            drawArrowHead(pts[0][0], pts[0][1], aSt, sz, stroke);
+          }
+        } else if (mode === 'line_to_curve') {
+          ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i], p1 = pts[i + 1];
+            const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+            const cpx = p0[0] + (mx - p0[0]) * (1 - curvePct * 0.5);
+            const cpy = p0[1] + (my - p0[1]) * (1 + curvePct * 0.9);
+            ctx.quadraticCurveTo(cpx, cpy, mx, my);
+          }
+          ctx.lineTo(pts[3][0], pts[3][1]); ctx.stroke();
+        } else if (mode === 'arrow_to_line') {
+          ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+        } else if (mode === 'line_to_poly') {
+          ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        } else if (mode === 'line_to_buffer') {
+          const bw = Math.max(10, Math.min(34, 8 + Math.log10(Math.max(10, bufM)) * 8));
+          ctx.save(); ctx.strokeStyle = 'rgba(99,102,241,0.35)'; ctx.lineWidth = bw; ctx.beginPath();
+          pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore();
+          ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.lineWidth = 1.6; ctx.stroke();
+        } else if (mode === 'poly_to_line') {
+          drawPoly(); ctx.strokeStyle = '#0ea5e9'; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]);
+        } else if (mode === 'to_centroids') {
+          drawPoly(); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.beginPath(); ctx.arc(cx, cy + 1, 6, 0, Math.PI * 2); ctx.fillStyle = '#4f46e5'; ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+        } else if (mode === 'to_vertices') {
+          drawPoly(); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
+          [[x0 + 26, cy + 18], [x0 + 46, cy - 22], [x0 + 108, cy - 18], [x0 + 122, cy + 14], [x0 + 68, cy + 26]].forEach(p => {
+            ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, Math.PI * 2); ctx.fillStyle = '#4f46e5'; ctx.fill();
+          });
+        } else if (mode === 'points_to_line') {
+          ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+          pts.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], 3.2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); });
+        } else if (mode === 'points_to_poly') {
+          ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[3][0], pts[3][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+      };
+
+      drawSample(8, 'before');
+      drawSample(W / 2 + 8, 'after');
+    }
+
+    function updateGeomConvertPreview() {
+      const layer = getActiveFloatingLayer();
+      const mode = document.getElementById('fvTargetGeomType')?.value || '';
+      const pm = document.getElementById('fvConvParams');
+      const pA = document.getElementById('fvConvParamArrow');
+      const pC = document.getElementById('fvConvParamCurve');
+      const pB = document.getElementById('fvConvParamBuffer');
+      const warn = document.getElementById('fvConvWarn');
+      const badge = document.getElementById('fvConvCountBadge');
+      if (pm) pm.style.display = ['line_to_arrow', 'line_to_double_arrow', 'line_to_curve', 'line_to_buffer'].includes(mode) ? 'block' : 'none';
+      if (pA) pA.style.display = (mode === 'line_to_arrow' || mode === 'line_to_double_arrow') ? 'block' : 'none';
+      if (pC) pC.style.display = mode === 'line_to_curve' ? 'block' : 'none';
+      if (pB) pB.style.display = mode === 'line_to_buffer' ? 'block' : 'none';
+
+      _drawGeomConvertPreviewCanvas(layer, mode);
+
+      if (_geomConvGhostGroup && state?.map) {
+        try { state.map.removeLayer(_geomConvGhostGroup); } catch (_) {}
+        _geomConvGhostGroup = null;
+      }
+      if (!layer?.geoJson || !mode) {
+        if (warn) warn.style.display = 'none';
+        if (badge) badge.textContent = 'Elige una conversión';
+        return;
+      }
+
+      const src = layer._origLineGeoJson || layer.geoJson;
+      const feats = Array.isArray(src) ? (src[0]?.features || []) : (src?.features || []);
+      const gt0 = feats[0]?.geometry?.type || '';
+      const isLine = /Line/i.test(gt0);
+      const isPoly = /Polygon/i.test(gt0);
+      const isPt = /Point/i.test(gt0);
+      let msg = '';
+      if (['line_to_arrow', 'line_to_double_arrow', 'line_to_curve', 'arrow_to_line', 'line_to_poly', 'line_to_buffer'].includes(mode) && !isLine) {
+        msg = `Tu capa actual es ${gt0 || 'vectorial'}. Esta conversión requiere líneas (LineString).`;
+      } else if (mode === 'poly_to_line' && !isPoly) {
+        msg = `Tu capa actual es ${gt0 || 'vectorial'}. Esta conversión requiere polígonos.`;
+      } else if (['points_to_line', 'points_to_poly'].includes(mode) && !isPt) {
+        msg = `Tu capa actual es ${gt0 || 'vectorial'}. Esta conversión requiere puntos.`;
+      }
+      if (warn) { warn.style.display = msg ? 'block' : 'none'; warn.textContent = msg; }
+      if (badge) badge.textContent = msg ? 'Incompatible' : `${feats.length} elem.`;
+
+      // Render temporary ghost preview directly on map when checked
+      if (!msg && document.getElementById('fvConvMapGhost')?.checked && state?.map && typeof L !== 'undefined') {
+        try {
+          const bufKm = Math.max(0.01, (parseFloat(document.getElementById('fvConvBufferM')?.value || '50') || 50) / 1000);
+          let ghostFeats = [];
+          const sample = feats.slice(0, 60);
+          if (mode === 'line_to_arrow' || mode === 'line_to_double_arrow') {
+            const arrowVal = mode === 'line_to_double_arrow' ? 'both' : 'end';
+            const arrowSz = parseFloat(document.getElementById('fvConvArrowSize')?.value || '12') || 12;
+            const ghostL = { ...layer, lineArrow: arrowVal, lineArrowSize: arrowSz };
+            const ag = buildArrowGroupForLayer(ghostL);
+            if (ag) { _geomConvGhostGroup = ag.addTo(state.map); if (badge) badge.textContent = `Vista previa (${arrowSz} px)`; }
+          } else if (mode === 'line_to_buffer') {
+            sample.forEach(f => { const b = turf.buffer(f, bufKm, { units: 'kilometers' }); if (b) ghostFeats.push(b); });
+          } else if (mode === 'poly_to_line') {
+            sample.forEach(f => { const l = turf.polygonToLine(f); if (l?.type === 'FeatureCollection') ghostFeats.push(...l.features); else if (l) ghostFeats.push(l); });
+          } else if (mode === 'to_centroids') {
+            sample.forEach(f => ghostFeats.push(turf.centroid(f)));
+          } else if (mode === 'to_vertices') {
+            const ex = turf.explode(turf.featureCollection(sample)); if (ex?.features) ghostFeats = ex.features.slice(0, 300);
+          } else if (mode === 'points_to_line' && sample.length >= 2) {
+            ghostFeats.push(turf.lineString(sample.map(f => f.geometry.coordinates)));
+          } else if (mode === 'points_to_poly' && sample.length >= 3) {
+            const h = turf.convex(turf.featureCollection(sample)); if (h) ghostFeats.push(h);
+          } else if (mode === 'line_to_poly') {
+            sample.forEach(f => { if (f.geometry?.type === 'LineString' && f.geometry.coordinates.length >= 3) { const r = f.geometry.coordinates.slice(); if (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) r.push([r[0][0], r[0][1]]); ghostFeats.push(turf.polygon([r])); } });
+          }
+          if (ghostFeats.length) {
+            _geomConvGhostGroup = L.geoJSON(turf.featureCollection(ghostFeats), {
+              style: { color: '#6366f1', weight: 2.5, dashArray: '6,4', fillColor: '#818cf8', fillOpacity: 0.25 },
+              pointToLayer: (ft, ll) => L.circleMarker(ll, { radius: 5, fillColor: '#6366f1', color: '#ffffff', weight: 2, fillOpacity: 0.9 })
+            }).addTo(state.map);
+            if (badge) badge.textContent = `${feats.length} → ${ghostFeats.length} elem.`;
+          }
+        } catch (_) {}
+      }
+    }
+    window.clearGeomConvertPreview = clearGeomConvertPreview;
+    window.selectGeomConvertMode = selectGeomConvertMode;
+    window.updateGeomConvertPreview = updateGeomConvertPreview;
+
     async function convertFloatingVectorGeometry() {
       const layer = getActiveFloatingLayer();
       if (!layer || !layer.geoJson) return;
       const mode = document.getElementById('fvTargetGeomType')?.value;
       const asNew = !!document.getElementById('fvGeomAsNewLayer')?.checked;
+      // Save undo snapshot before mutating geometry
+      if (typeof window.ProUndoManager !== 'undefined' && !asNew) window.ProUndoManager.push(layer, `Convertir: ${mode}`);
       // Use original un-curved geometry for arrow bearing so curving the line never rotates the arrowhead
       const arrowSource = layer._origLineGeoJson || layer.geoJson;
       const feats = Array.isArray(arrowSource) ? (arrowSource[0]?.features || []) : (arrowSource?.features || (arrowSource?.type === 'Feature' ? [arrowSource] : []));
       if (!feats.length) return;
 
       if (mode === 'line_to_curve') {
-        setFloatingLineCurve(80);
-        const cvSl = document.getElementById('fvLineCurveSlider'); if (cvSl) cvSl.value = 80;
-        if (typeof toast === 'function') toast('Línea suavizada en curva (80%)', 'success');
+        const cvPct = parseFloat(document.getElementById('fvConvCurveAmt')?.value || '80') || 80;
+        setFloatingLineCurve(cvPct);
+        const cvSl = document.getElementById('fvLineCurveSlider'); if (cvSl) cvSl.value = cvPct;
+        clearGeomConvertPreview();
+        if (typeof toast === 'function') toast(`Línea suavizada en curva (${cvPct}%)`, 'success');
         return;
       }
 
@@ -40007,15 +40284,18 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
           return;
         }
         const arrowVal = mode === 'arrow_to_line' ? null : (mode === 'line_to_double_arrow' ? 'both' : 'end');
+        const arrowSz = parseFloat(document.getElementById('fvConvArrowSize')?.value || '12') || 12;
         if (asNew && typeof addVectorLayer === 'function') {
           const cloned = JSON.parse(JSON.stringify(layer.geoJson));
           const nl = await addVectorLayer(cloned, `${layer.name}_${mode}`, { color: layer.color });
-          if (nl) { nl.lineArrow = arrowVal; syncLineArrowsOnMap(nl); openFloatingVectorStylePanel(nl.id); }
+          if (nl) { nl.lineArrow = arrowVal; nl.lineArrowSize = arrowSz; syncLineArrowsOnMap(nl); clearGeomConvertPreview(); openFloatingVectorStylePanel(nl.id); }
           return;
         }
         layer.lineArrow = arrowVal;
+        layer.lineArrowSize = arrowSz;
         syncLineArrowsOnMap(layer);
         if (typeof layoutSyncMapLayers === 'function' && window.layoutLeafletMap) layoutSyncMapLayers();
+        clearGeomConvertPreview();
         openFloatingVectorStylePanel(layer.id);
         if (typeof debouncedSave === 'function') debouncedSave(layer);
         if (typeof toast === 'function') toast(arrowVal ? 'Línea convertida a Flecha' : 'Flecha restaurada a Línea', 'success');
@@ -40045,8 +40325,9 @@ L.GeoTIFFTileLayer = L.GridLayer.extend({
             }
           });
         } else if (mode === 'line_to_buffer') {
+          const bufKm = Math.max(0.01, (parseFloat(document.getElementById('fvConvBufferM')?.value || '50') || 50) / 1000);
           feats.forEach(f => {
-            const b = turf.buffer(f, 0.05, { units: 'kilometers' });
+            const b = turf.buffer(f, bufKm, { units: 'kilometers' });
             if (b) { b.properties = { ...(f.properties || {}) }; outFeats.push(b); }
           });
         } else if (mode === 'poly_to_line') {
